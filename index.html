@@ -3,241 +3,392 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Đặt tour du lịch</title>
-<meta name="description" content="Đặt tour du lịch trực tuyến: chọn điểm đến, ngày đi, số khách và xem chi phí ước tính ngay.">
+<title>Vịnh Travel — Căn hộ, villa và vé du thuyền Hạ Long</title>
+<meta name="description" content="Vịnh Travel: căn hộ, homestay, villa cạnh vịnh Hạ Long, vé du thuyền và combo phòng + tàu. Xem giá theo ngày và gửi yêu cầu đặt trực tuyến.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
-/* VOICE: thân thiện, rõ ràng, như quầy lữ hành tốt.
-   IDEA: tấm vé lên máy bay (boarding pass) được in ra khi bạn điền form.
-   PICTURE: form một cột + vé sống động bên cạnh, cập nhật theo từng ô.
-   COLOUR and TYPE: xanh biển sâu, cát sáng, san hô làm điểm nhấn; Be Vietnam Pro.
-   LAYOUT: dải tiêu đề màu biển, dưới là form và vé; dưới 760px xếp chồng. */
-:root{color-scheme:light dark;--bg:light-dark(#f7f3ec,#0d1c22);--card:light-dark(#fff,#13272f);--ink:light-dark(#10262e,#eaf2f1);--mute:light-dark(#56707a,#9db4b8);--sea:light-dark(#0b5563,#0e4a55);--sea2:light-dark(#e3efee,#18343c);--coral:#ff6b4a;--line:light-dark(#d9d3c7,#24414a)}
+/* VOICE: ấm, rõ ràng, như một đại lý địa phương đáng tin.
+   IDEA: tấm áp phích du lịch vịnh — núi đá vôi nhiều lớp, mặt nước, con tàu.
+   PICTURE: cảnh vịnh lúc bình minh vẽ bằng SVG, lấp đầy phần đầu trang.
+   COLOUR and TYPE: xanh vịnh sâu, cát sáng, san hô bình minh; Be Vietnam Pro đậm.
+   LAYOUT: thanh menu, cảnh vịnh + tiêu đề, dải tìm nhanh, phòng, tàu, combo, form đặt, chân trang. */
+:root{color-scheme:light dark;--bg:light-dark(#fbf7f1,#0b1a1e);--card:light-dark(#fff,#12262b);--ink:light-dark(#0f2a30,#e9f1f0);--mute:light-dark(#5a6f74,#9db2b5);--line:light-dark(#e6ded2,#23393e);--sea:#0b4f5a;--sea2:light-dark(#e3efee,#173a40);--coral:#ff6b4a;--sand:light-dark(#f3e6d3,#1b2f33)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Be Vietnam Pro",system-ui,sans-serif;overflow-x:clip}
-.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
-.wrap{max-width:1180px;margin:0 auto}
-h1,h2{line-height:1.08;text-wrap:balance;margin:0}
-.scroll{overflow-x:auto}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Be Vietnam Pro",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.08;margin:0;text-wrap:balance}
+a{color:inherit}
+.wrap{max-width:1200px;margin:0 auto;padding:0 max(4vw,16px)}
+.band{padding:clamp(48px,7vw,96px) 0}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 22px;border-radius:999px;border:0;background:var(--coral);color:#fff;font:inherit;font-weight:700;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.ghost{background:transparent;color:inherit;box-shadow:inset 0 0 0 2px currentColor}
+.btn:focus-visible,a:focus-visible{outline:3px solid var(--coral);outline-offset:3px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
 </style>
-<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
 
 <style>
-.top{background:var(--sea);color:#f3faf9;padding-bottom:clamp(70px,9vw,110px)}
-.top h1{font-size:clamp(32px,5vw,50px);font-weight:800}
-.top p{margin:10px 0 28px;max-width:60ch;color:#cfe5e3;font-size:17px}
+.nav{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--sea) 94%,transparent);backdrop-filter:blur(8px);color:#f3faf9}
+.nav .wrap{display:flex;align-items:center;gap:20px;min-height:64px;flex-wrap:wrap}
+.logo{font-weight:800;font-size:20px;text-decoration:none;display:flex;align-items:center;gap:10px}
+.logo svg{width:30px;height:30px}
+.nav nav{display:flex;gap:4px;flex-wrap:wrap;margin-left:auto}
+.nav nav a{text-decoration:none;padding:8px 12px;border-radius:999px;font-weight:500;font-size:15px}
+.nav nav a:hover{background:#ffffff1a}
+.nav .btn{min-height:40px;padding:0 18px}
+@media(max-width:760px){.nav nav{display:none}.nav .btn{margin-left:auto}}
 </style>
-<header class="band top">
+<header class="nav">
   <div class="wrap">
-    <h1>Đặt tour du lịch</h1>
-    <p>Điền thông tin chuyến đi, xem chi phí ước tính ngay bên cạnh và gửi yêu cầu. Chúng tôi sẽ liên hệ lại để xác nhận.</p>
+    <a class="logo" href="#top"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 24c3-9 5-15 8-15s3 6 5 6 3-9 6-9 5 10 7 18z" fill="#9fd3cf"/><path d="M2 25c4 2 8 2 14 0s10-2 14 0" stroke="#ff8a5c" stroke-width="2.4" fill="none" stroke-linecap="round"/></svg>Vịnh Travel</a>
+    <nav aria-label="Chính"><a href="#phong">Căn hộ &amp; villa</a><a href="#tau">Vé du thuyền</a><a href="#combo">Combo</a><a href="#lien-he">Liên hệ</a></nav>
+    <a class="btn" href="#dat">Đặt ngay</a>
   </div>
 </header>
 
 <style>
-.main{margin-top:calc(-1 * clamp(70px,9vw,110px));padding-top:0}
-.grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:clamp(18px,3vw,36px);align-items:start}
-@media(max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}}
-form{background:var(--card);border-radius:18px;padding:clamp(20px,3vw,34px);box-shadow:0 10px 40px #0b556322;border:1px solid var(--line)}
-fieldset{border:0;padding:0;margin:0 0 22px}
-legend{font-weight:700;font-size:19px;margin-bottom:12px;padding:0}
-.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px}
-label{display:block;font-weight:500;font-size:14px;margin-bottom:6px}
-label .req{color:var(--coral);white-space:nowrap}
-input,select,textarea{width:100%;font:inherit;font-size:16px;min-height:46px;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
-textarea{min-height:90px;resize:vertical}
-input:focus-visible,select:focus-visible,textarea:focus-visible{outline:none;border-color:var(--sea);box-shadow:0 0 0 3px #0b556333}
-.err{color:#d23c1f;font-size:13px;min-height:1em;margin-top:4px}
-.stepper{display:flex;align-items:center;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);min-height:46px}
-.stepper button{width:44px;height:44px;border:0;background:none;color:var(--ink);font-size:22px;cursor:pointer}
-.stepper output{flex:1;text-align:center;font-weight:700}
-.chips{display:flex;flex-wrap:wrap;gap:8px}
-.chips label{margin:0;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border:1.5px solid var(--line);border-radius:999px;cursor:pointer;font-weight:500}
-.chips input{width:18px;min-height:0;height:18px;accent-color:var(--sea)}
-.chips label:has(input:checked){border-color:var(--sea);background:var(--sea2)}
-.submit{width:100%;min-height:52px;border:0;border-radius:12px;background:var(--coral);color:#fff;font:inherit;font-weight:700;font-size:17px;cursor:pointer}
-.submit:disabled{opacity:.6;cursor:wait}
-.submit:focus-visible{outline:3px solid var(--sea);outline-offset:2px}
-.note{font-size:13px;color:var(--mute);margin-top:10px}
-.done{background:var(--sea2);border-radius:14px;padding:18px 20px;margin-top:16px}
-form{position:relative}
+.hero{position:relative;background:#f6c6a3;color:#0d2f36;overflow:hidden}
+.hero svg.scene{display:block;width:100%;height:clamp(260px,33vw,450px);margin-top:0}
+.hero .copy{position:relative;z-index:1;padding-top:clamp(36px,5vw,64px)}
+.hero h1{font-size:clamp(34px,5.4vw,58px);font-weight:800;max-width:15ch;color:#0d2f36}
+.hero p{font-size:clamp(16px,1.6vw,19px);max-width:44ch;margin:16px 0 24px;color:#22474e}
+.hero .cta{display:flex;gap:12px;flex-wrap:wrap}
+.hero .btn.ghost{color:#0d2f36}
+@media(max-width:600px){.hero svg.scene{height:240px;margin-top:8px}.hero .copy{padding-top:28px}}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .hero{background:#1d3a44}}
 </style>
-<main class="band main">
-<div class="wrap">
-<section id="view-form" class="grid">
-  <form id="f" novalidate>
-    <fieldset>
-      <legend>Chuyến đi</legend>
-      <div class="row">
-        <div><label for="dest">Điểm đến <span class="req">*</span></label>
-          <select id="dest" name="dest" required></select><div class="err" id="e-dest"></div></div>
-        <div><label for="from">Khởi hành từ</label>
-          <select id="from" name="from"><option>TP. Hồ Chí Minh</option><option>Hà Nội</option><option>Đà Nẵng</option><option>Cần Thơ</option><option>Hải Phòng</option></select></div>
-      </div>
-      <div class="row" style="margin-top:14px">
-        <div><label for="d1">Ngày đi <span class="req">*</span></label><input type="date" id="d1" name="d1" required><div class="err" id="e-d1"></div></div>
-        <div><label for="d2">Ngày về <span class="req">*</span></label><input type="date" id="d2" name="d2" required><div class="err" id="e-d2"></div></div>
-      </div>
-      <div class="row" style="margin-top:14px">
-        <div><label id="l-ad">Người lớn</label><div class="stepper" aria-labelledby="l-ad"><button type="button" data-s="ad" data-d="-1" aria-label="Bớt người lớn">−</button><output id="ad">2</output><button type="button" data-s="ad" data-d="1" aria-label="Thêm người lớn">+</button></div></div>
-        <div><label id="l-ch">Trẻ em (dưới 12 tuổi)</label><div class="stepper" aria-labelledby="l-ch"><button type="button" data-s="ch" data-d="-1" aria-label="Bớt trẻ em">−</button><output id="ch">0</output><button type="button" data-s="ch" data-d="1" aria-label="Thêm trẻ em">+</button></div></div>
-      </div>
-      <div style="margin-top:14px"><label>Hạng phòng</label>
-        <div class="chips" id="room">
-          <label><input type="radio" name="room" value="Tiêu chuẩn" checked> Tiêu chuẩn</label>
-          <label><input type="radio" name="room" value="Cao cấp"> Cao cấp</label>
-          <label><input type="radio" name="room" value="Resort"> Resort</label>
-        </div></div>
-    </fieldset>
-    <fieldset>
-      <legend>Liên hệ</legend>
-      <div class="row">
-        <div><label for="name">Họ và tên <span class="req">*</span></label><input id="name" name="name" autocomplete="name" required><div class="err" id="e-name"></div></div>
-        <div><label for="phone">Số điện thoại <span class="req">*</span></label><input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" required><div class="err" id="e-phone"></div></div>
-      </div>
-      <div style="margin-top:14px"><label for="email">Email</label><input id="email" name="email" type="email" autocomplete="email"><div class="err" id="e-email"></div></div>
-      <div style="margin-top:4px"><label for="note">Ghi chú (ăn chay, xe đưa đón, dị ứng…)</label><textarea id="note" name="note"></textarea></div>
-    </fieldset>
-    <input name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px">
-    <button class="submit" id="go" type="submit">Gửi yêu cầu đặt tour</button>
-    <p class="note" id="status">Giá hiển thị là giá ước tính, nhân viên sẽ báo giá chính xác khi liên hệ.</p>
-  </form>
-
-<style>
-.pass{position:sticky;top:20px;background:var(--card);border-radius:18px;overflow:hidden;border:1px solid var(--line);box-shadow:0 10px 40px #0b556322}
-@media(max-width:760px){.pass{position:static}}
-.pass .hd{background:var(--coral);color:#fff;padding:14px 20px;display:flex;justify-content:space-between;font-weight:700;font-size:14px}
-.route{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:10px;padding:22px 20px 8px}
-.route b{display:block;font-size:clamp(20px,2.6vw,28px);font-weight:800;line-height:1.1}
-.route small{color:var(--mute);font-size:13px}
-.route .r{text-align:end}
-.route svg{width:64px;height:24px;color:var(--sea)}
-.kv{display:grid;grid-template-columns:1fr 1fr;gap:14px 16px;padding:14px 20px 20px}
-.kv small{display:block;color:var(--mute);font-size:13px}
-.kv span{font-weight:700;white-space:nowrap}
-.tear{border-top:2px dashed var(--line);margin:0 14px;position:relative}
-.tear::before,.tear::after{content:"";position:absolute;top:-12px;width:22px;height:22px;border-radius:50%;background:var(--bg)}
-.tear::before{left:-26px}.tear::after{right:-26px}
-.total{padding:18px 20px 22px}
-.total small{color:var(--mute);font-size:13px}
-.total b{display:block;font-size:clamp(30px,4vw,42px);font-weight:800;color:var(--sea);white-space:nowrap;line-height:1.1}
-:root[data-theme=dark] .total b{color:#7fd3cf}
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .total b{color:#7fd3cf}}
-.total p{margin:6px 0 0;font-size:13px;color:var(--mute)}
-</style>
-  <aside class="pass" aria-live="polite">
-    <div class="hd"><span>VÉ TOUR</span><span id="p-code">—</span></div>
-    <div class="route">
-      <div><small>Từ</small><b id="p-from">TP. HCM</b></div>
-      <svg viewBox="0 0 64 24" aria-hidden="true"><path d="M2 12h52" stroke="currentColor" stroke-width="2" stroke-dasharray="4 4"/><path d="M50 5l10 7-10 7z" fill="currentColor"/></svg>
-      <div class="r"><small>Đến</small><b id="p-dest">—</b></div>
-    </div>
-    <div class="kv">
-      <div><small>Ngày đi</small><span id="p-d1">—</span></div>
-      <div><small>Ngày về</small><span id="p-d2">—</span></div>
-      <div><small>Số đêm</small><span id="p-n">—</span></div>
-      <div><small>Khách</small><span id="p-pax">2 người lớn</span></div>
-      <div><small>Phòng</small><span id="p-room">Tiêu chuẩn</span></div>
-      <div><small>Hành khách</small><span id="p-name">—</span></div>
-    </div>
-    <div class="tear"></div>
-    <div class="total"><small>Chi phí ước tính</small><b id="p-total">0 ₫</b><p id="p-unit">Chọn điểm đến và ngày để xem giá.</p></div>
-  </aside>
+<section class="hero" id="top">
+  <div class="copy"><div class="wrap" style="width:100%">
+    <h1>Căn hộ, villa và vé du thuyền Hạ Long</h1>
+    <p>Lưu trú cạnh vịnh, vé tàu tham quan và combo phòng + tàu trong một lần đặt. Xem giá theo đúng ngày bạn đi, gửi yêu cầu và nhận xác nhận từ Vịnh Travel.</p>
+    <div class="cta"><a class="btn" href="#dat">Xem giá &amp; đặt</a><a class="btn ghost" href="#combo">Xem combo</a></div>
+  </div></div>
+  <svg class="scene" viewBox="0 190 1200 450" preserveAspectRatio="xMidYMin slice" role="img" aria-label="Cảnh vịnh lúc bình minh với núi đá vôi và một con tàu du lịch">
+    <defs>
+      <linearGradient id="sky" gradientUnits="userSpaceOnUse" x1="0" y1="190" x2="0" y2="430"><stop offset="0" stop-color="#f6c6a3"/><stop offset="1" stop-color="#fae6d3"/></linearGradient>
+      <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4e9aa0"/><stop offset="1" stop-color="#0b4550"/></linearGradient>
+      <linearGradient id="k1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b9d3cf"/><stop offset="1" stop-color="#9cc2c0"/></linearGradient>
+      <linearGradient id="k2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#78a9a8"/><stop offset="1" stop-color="#4f8c8e"/></linearGradient>
+      <linearGradient id="k3" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2b7279"/><stop offset="1" stop-color="#15535c"/></linearGradient>
+      <linearGradient id="k4" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#165a63"/><stop offset="1" stop-color="#0a3c45"/></linearGradient>
+      <radialGradient id="sun" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffb08a"/><stop offset=".6" stop-color="#ff8a5c" stop-opacity=".9"/><stop offset="1" stop-color="#ff8a5c" stop-opacity="0"/></radialGradient>
+    </defs>
+    <rect width="1200" height="640" fill="url(#sky)"/>
+    <circle cx="880" cy="330" r="110" fill="url(#sun)"/><circle cx="880" cy="330" r="50" fill="#ff8f62"/>
+    <g fill="#fff" opacity=".55"><ellipse cx="300" cy="250" rx="90" ry="9"/><ellipse cx="1040" cy="230" rx="120" ry="8"/><ellipse cx="680" cy="270" rx="70" ry="6"/></g>
+    <g transform="translate(0 430) scale(1 .62) translate(0 -430)">
+    <path fill="url(#k1)" d="M520 430c10-70 22-120 40-120s24 50 34 50 14-80 36-80 28 90 40 150zM960 430c8-60 18-110 34-110 14 0 18 40 28 40 10 0 14-70 34-70 22 0 26 80 40 140z"/>
+    <path fill="url(#k2)" d="M610 430c6-90 20-150 46-150 20 0 22 50 36 50s18-110 50-110c30 0 34 120 52 210zM1080 430c10-80 24-140 50-140 22 0 30 60 70 70v70z"/>
+    <path fill="url(#k3)" d="M-10 430V250c30-40 50-70 80-70 34 0 40 60 64 60 22 0 30-120 70-120 46 0 58 150 86 310zM760 430c14-110 34-190 66-190 26 0 30 60 50 60 16 0 24-60 50-60 34 0 50 110 70 190z"/>
+    <path fill="url(#k4)" d="M300 440c10-120 30-210 66-210 30 0 34 70 54 70 18 0 26-40 50-40 30 0 44 90 58 180z"/>
+    <path fill="#0d4a54" opacity=".35" d="M300 440h228l-24-40c-30 10-60 14-100 6-40-8-70-2-104 34z"/>
+    </g>
+    <rect y="428" width="1200" height="212" fill="url(#sea)"/>
+    <g fill="#0b4550" opacity=".45"><path d="M-10 430h336l-30 26c-90 8-200 6-306-4z"/><path d="M300 440h228l-20 22c-60 6-140 6-200-2z"/><path d="M760 430h236l-20 20c-60 6-150 6-216-2z"/></g>
+    <g stroke="#ffd7bf" stroke-linecap="round" opacity=".7"><path d="M840 470h80M820 492h130M856 516h60M800 540h150" stroke-width="3"/></g>
+    <g stroke="#bfe3e0" stroke-linecap="round" opacity=".35" stroke-width="2"><path d="M120 500h90M260 560h140M560 520h100M1000 580h120M640 600h80"/></g>
+    <g transform="translate(560 452)">
+      <path d="M-120 34h250l-26 30h-200z" fill="#0b3038"/>
+      <path d="M-104 6h208v28h-208z" fill="#f7f1e8"/><path d="M-86-18h160v24h-160z" fill="#fffaf3"/><path d="M-62-36h104v18h-104z" fill="#f7f1e8"/>
+      <g fill="#2b6d76"><rect x="-96" y="13" width="16" height="9" rx="2"/><rect x="-72" y="13" width="16" height="9" rx="2"/><rect x="-48" y="13" width="16" height="9" rx="2"/><rect x="-24" y="13" width="16" height="9" rx="2"/><rect x="0" y="13" width="16" height="9" rx="2"/><rect x="24" y="13" width="16" height="9" rx="2"/><rect x="48" y="13" width="16" height="9" rx="2"/><rect x="72" y="13" width="16" height="9" rx="2"/><rect x="-76" y="-11" width="22" height="9" rx="2"/><rect x="-46" y="-11" width="22" height="9" rx="2"/><rect x="-16" y="-11" width="22" height="9" rx="2"/><rect x="14" y="-11" width="22" height="9" rx="2"/><rect x="44" y="-11" width="22" height="9" rx="2"/></g>
+      <path d="M-6-36v-26M-6-62l26 8-26 8" stroke="#ff6b4a" stroke-width="3" fill="#ff6b4a"/>
+      <path d="M-140 72c40 6 220 6 280 0" stroke="#e8f4f3" stroke-width="2.5" opacity=".6" fill="none"/>
+    </g>
+    <g transform="translate(980 520)" opacity=".9"><path d="M-30 10h60l-10 10h-40z" fill="#0b3038"/><path d="M-4 10V-30l26 34z" fill="#c4502f"/><path d="M-6 10V-22l-20 28z" fill="#e07a4f"/></g>
+  </svg>
 </section>
 
+<style>
+.quick{margin-top:-34px;position:relative;z-index:2}
+.qbox{background:var(--card);border-radius:18px;box-shadow:0 18px 50px #0b455026;border:1px solid var(--line);padding:16px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) auto;gap:12px;align-items:end}
+@media(max-width:860px){.qbox{grid-template-columns:repeat(2,minmax(0,1fr))}.qbox .btn{grid-column:1/-1}}
+label{display:flex;flex-direction:column;gap:5px;font-size:14px;font-weight:500}
+input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:12px;min-height:48px;padding:10px 12px;width:100%}
+textarea{min-height:90px;resize:vertical}
+input:focus-visible,select:focus-visible,textarea:focus-visible{outline:none;border-color:var(--sea);box-shadow:0 0 0 3px #0b4f5a33}
+</style>
+<div class="wrap quick">
+  <form class="qbox" id="qf">
+    <label>Nhận phòng<input type="date" id="qFrom" required></label>
+    <label>Trả phòng<input type="date" id="qTo" required></label>
+    <label>Số khách<select id="qGuests"><option value="2">2 khách</option><option value="3">3 khách</option><option value="4">4 khách</option><option value="6">5–6 khách</option><option value="12">7–12 khách</option></select></label>
+    <label>Đi tàu<select id="qShip"><option value="">Không cần vé tàu</option><option value="DOL">Tour ngày</option><option value="DOL-N">Tàu 2 ngày 1 đêm</option></select></label>
+    <button class="btn" type="submit">Xem giá</button>
+  </form>
 </div>
-</main>
+
+<style>
+.head{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:12px;margin-bottom:28px}
+.head h2{font-size:clamp(30px,3.6vw,44px);font-weight:800}
+.head p{margin:8px 0 0;color:var(--mute);max-width:60ch}
+.rooms{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:18px}
+.room{background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden;display:flex;flex-direction:column}
+.room svg{display:block;width:100%;height:170px}
+.room .in{padding:16px 18px 18px;display:flex;flex-direction:column;gap:6px;flex:1}
+.room h3{font-size:21px}
+.room ul{margin:4px 0 8px;padding:0;list-style:none;color:var(--mute);font-size:14px}
+.room li::before{content:"·";margin-right:6px;color:var(--coral);font-weight:800}
+.room .price{margin-top:auto;display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:10px}
+.room .price b{font-size:22px;white-space:nowrap}.room .price small{display:block;color:var(--mute);font-size:13px}
+.room .btn{min-height:42px;padding:0 16px}
+.sample{font-size:13px;color:var(--mute);margin-top:14px}
+</style>
+<section class="band" id="phong">
+  <div class="wrap">
+    <div class="head"><div><h2>Căn hộ, homestay, villa</h2><p>Giá dưới đây là giá thấp điểm ngày thường cho khách lẻ. Cuối tuần, lễ và mùa hè giá cao hơn; form đặt sẽ tính đúng từng đêm.</p></div><p id="qInfo" style="margin:0;font-weight:600"></p></div>
+    <div class="rooms" id="rooms"></div>
+    <p class="sample">Hình minh họa và mô tả là nội dung mẫu, thay bằng ảnh và tiện ích thật của từng căn.</p>
+  </div>
+</section>
+
+<style>
+.ship{background:var(--sea);color:#eef7f6}
+.ship .head p{color:#b8d8d6}
+.tickets{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:18px}
+.ticket{display:grid;grid-template-columns:minmax(0,1fr) 172px;background:#fffaf3;color:#10303a;border-radius:18px;overflow:hidden}
+.ticket .l{padding:22px}.ticket h3{font-size:22px}
+.ticket ul{margin:10px 0 0;padding-left:18px;font-size:15px;color:#3e5a60}
+.ticket .r{border-left:2px dashed #d9cbb6;padding:22px 16px;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;background:#f5ead9;position:relative}
+.ticket .r::before,.ticket .r::after{content:"";position:absolute;left:-12px;width:22px;height:22px;border-radius:50%;background:var(--sea)}
+.ticket .r::before{top:-11px}.ticket .r::after{bottom:-11px}
+.ticket .r small{font-size:13px;color:#6b7c7f}.ticket .r b{font-size:20px;white-space:nowrap;display:block}
+.ticket .btn{min-height:40px;padding:0 14px;font-size:14px}
+@media(max-width:480px){.ticket{grid-template-columns:minmax(0,1fr)}.ticket .r{border-left:0;border-top:2px dashed #d9cbb6;flex-direction:row;align-items:center}.ticket .r::before,.ticket .r::after{display:none}}
+</style>
+<section class="band ship" id="tau">
+  <div class="wrap">
+    <div class="head"><div><h2>Vé du thuyền</h2><p>Vé từ nhà tàu đối tác, giữ chỗ theo quỹ vé còn hạn. Trẻ em, phụ thu và điều kiện hoàn hủy theo từng nhà tàu.</p></div></div>
+    <div class="tickets" id="tickets"></div>
+    <p class="sample" style="color:#b8d8d6">Hành trình là nội dung mẫu — cập nhật theo lịch trình thật của nhà tàu.</p>
+  </div>
+</section>
+
+<style>
+.combos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:18px}
+.combo{background:var(--sand);border-radius:18px;padding:22px;display:flex;flex-direction:column;gap:8px}
+.combo h3{font-size:22px}
+.combo .parts{color:var(--mute);font-size:15px}
+.combo .tot{margin-top:auto;display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:10px;padding-top:10px}
+.combo .tot b{font-size:26px;white-space:nowrap}
+.combo .tot small{display:block;color:var(--mute);font-size:13px}
+</style>
+<section class="band" id="combo">
+  <div class="wrap">
+    <div class="head"><div><h2>Combo phòng + tàu</h2><p>Một booking gồm cả chỗ ở và vé tàu, thanh toán một lần. Giá tính theo ngày gần nhất còn thấp điểm; chọn ngày khác trong form để xem giá đúng.</p></div></div>
+    <div class="combos" id="combos"></div>
+  </div>
+</section>
+
+<style>
+.book{background:var(--sea2)}
+.bgrid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:clamp(18px,3vw,36px);align-items:start}
+@media(max-width:860px){.bgrid{grid-template-columns:minmax(0,1fr)}}
+.bform{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:clamp(18px,3vw,30px)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:18px}
+.tabs button{font:inherit;font-weight:600;min-height:44px;padding:0 18px;border-radius:999px;border:1.5px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+.tabs button[aria-pressed=true]{background:var(--sea);border-color:var(--sea);color:#fff}
+.fg{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:14px}
+.fg .full{grid-column:1/-1}
+.req{color:var(--coral)}
+.err{color:#c2361a;font-size:13px;min-height:1em}
+.sum{position:sticky;top:84px;background:var(--card);border:1px solid var(--line);border-radius:20px;overflow:hidden}
+.sum .t{background:var(--sea);color:#eef7f6;padding:16px 20px;font-weight:700}
+.sum .lines{padding:16px 20px;display:grid;gap:8px;font-size:15px}
+.sum .ln{display:flex;justify-content:space-between;gap:12px}.sum .ln span:last-child{white-space:nowrap;font-weight:600}
+.sum .nights{font-size:13px;color:var(--mute)}
+.sum .total{border-top:2px dashed var(--line);padding:16px 20px 20px}
+.sum .total b{display:block;font-size:clamp(30px,3.6vw,40px);font-weight:800;color:var(--sea);white-space:nowrap;line-height:1.1}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .sum .total b{color:#86d3cd}}
+:root[data-theme=dark] .sum .total b{color:#86d3cd}
+.sum .total p{margin:6px 0 0;font-size:13px;color:var(--mute)}
+.done{background:var(--sea2);border-radius:14px;padding:16px 18px;margin-top:14px}
+@media(max-width:860px){.sum{position:static}}
+</style>
+<section class="band book" id="dat">
+  <div class="wrap">
+    <div class="head"><div><h2>Gửi yêu cầu đặt</h2><p>Chọn sản phẩm và ngày, xem tạm tính từng đêm. Nhân viên Vịnh Travel kiểm tra quỹ phòng, quỹ vé và liên hệ xác nhận, hướng dẫn đặt cọc.</p></div></div>
+    <div class="bgrid">
+      <form class="bform" id="bf" novalidate>
+        <div class="tabs" role="group" aria-label="Loại đặt">
+          <button type="button" data-k="room" aria-pressed="true">Phòng</button>
+          <button type="button" data-k="ship" aria-pressed="false">Vé tàu</button>
+          <button type="button" data-k="combo" aria-pressed="false">Combo phòng + tàu</button>
+        </div>
+        <div class="fg">
+          <label data-show="room combo">Loại căn<select id="type"></select></label>
+          <label data-show="room combo">Số khách<select id="guests"></select></label>
+          <label data-show="room combo"><span>Nhận phòng <span class="req">*</span></span><input type="date" id="from"><span class="err" id="e-from"></span></label>
+          <label data-show="room combo"><span>Trả phòng <span class="req">*</span></span><input type="date" id="to"><span class="err" id="e-to"></span></label>
+          <label data-show="ship combo">Tàu<select id="prod"></select></label>
+          <label data-show="ship combo">Số vé<input type="number" id="qty" min="1" max="40" value="2" inputmode="numeric"></label>
+          <label data-show="ship combo"><span>Ngày đi tàu <span class="req">*</span></span><input type="date" id="tdate"><span class="err" id="e-tdate"></span></label>
+          <label><span>Họ và tên <span class="req">*</span></span><input id="name" autocomplete="name"><span class="err" id="e-name"></span></label>
+          <label><span>Điện thoại / Zalo <span class="req">*</span></span><input id="phone" type="tel" autocomplete="tel" inputmode="tel"><span class="err" id="e-phone"></span></label>
+          <label class="full">Email<input id="email" type="email" autocomplete="email"><span class="err" id="e-email"></span></label>
+          <label class="full">Ghi chú (giờ đến, trẻ em, xe đưa đón…)<textarea id="note"></textarea></label>
+        </div>
+        <input name="website" id="hp" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px">
+        <button class="btn" id="go" type="submit" style="width:100%;margin-top:18px">Gửi yêu cầu đặt</button>
+        <p class="sample" id="status">Gửi yêu cầu chưa phải thanh toán. Giá cuối cùng theo xác nhận của nhân viên.</p>
+      </form>
+      <aside class="sum" aria-live="polite">
+        <div class="t" id="sTitle">Tạm tính</div>
+        <div class="lines" id="sLines"></div>
+        <div class="total"><small>Tổng tạm tính</small><b id="sTotal">0 ₫</b><p id="sNote">Chọn ngày để xem giá.</p></div>
+      </aside>
+    </div>
+  </div>
+</section>
+
+<style>
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:18px;counter-reset:s}
+.step{border-top:3px solid var(--sea);padding-top:14px}
+.step h3{font-size:19px;margin-bottom:6px}
+.step p{margin:0;color:var(--mute);font-size:15px}
+</style>
+<section class="band" style="padding-top:clamp(40px,5vw,64px)">
+  <div class="wrap">
+    <div class="head"><div><h2>Đặt như thế nào</h2></div></div>
+    <div class="steps">
+      <div class="step"><h3>Gửi yêu cầu</h3><p>Chọn phòng, tàu hoặc combo, xem tạm tính và gửi thông tin liên hệ.</p></div>
+      <div class="step"><h3>Nhận xác nhận</h3><p>Nhân viên kiểm tra quỹ phòng, quỹ vé và gọi lại để chốt giá, giữ chỗ.</p></div>
+      <div class="step"><h3>Đặt cọc</h3><p>Chuyển khoản tiền cọc theo hướng dẫn; phần còn lại thanh toán khi nhận phòng.</p></div>
+      <div class="step"><h3>Nhận phòng, lên tàu</h3><p>Nhân viên check-in tại căn; vé tàu gửi qua điện thoại trước ngày đi.</p></div>
+    </div>
+  </div>
+</section>
+
+<style>
+.foot{background:#08343c;color:#cfe3e1;padding:44px 0 30px;font-size:15px}
+.foot .g{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:24px}
+.foot h3{color:#fff;font-size:17px;margin-bottom:8px}
+.foot p{margin:4px 0}
+.foot small{display:block;margin-top:26px;color:#8fb3b1}
+</style>
+<footer class="foot" id="lien-he">
+  <div class="wrap">
+    <div class="g">
+      <div><h3>Vịnh Travel</h3><p>Thương hiệu vận hành của Công ty TNHH NESTAR Việt Nam.</p></div>
+      <div><h3>Liên hệ</h3><p>Hotline / Zalo: <b>(cập nhật số)</b></p><p>Email: <b>(cập nhật email)</b></p><p>Địa chỉ: <b>(cập nhật địa chỉ)</b></p></div>
+      <div><h3>Sản phẩm</h3><p><a href="#phong">Căn hộ, homestay, villa</a></p><p><a href="#tau">Vé du thuyền</a></p><p><a href="#combo">Combo phòng + tàu</a></p></div>
+      <div><h3>Nội bộ</h3><p><a href="erp/">NESTAR ERP (bản demo)</a></p><p><a href="erp/#cong-ctv">Cổng CTV</a> · <a href="erp/#chu-nha">Cổng chủ nhà</a></p></div>
+    </div>
+    <small>© <span id="yr"></span> Công ty TNHH NESTAR Việt Nam. Giá và hình ảnh trên trang là minh họa.</small>
+  </div>
+</footer>
 
 <script src="config.js"></script>
+<script src="erp/core.js"></script>
 <script>
 {
-const DEST=[ // giá mẫu / người lớn / đêm (VNĐ)
- {n:"Đà Lạt",p:900000},{n:"Phú Quốc",p:1500000},{n:"Hạ Long",p:1300000},{n:"Hội An",p:1100000},
- {n:"Nha Trang",p:1200000},{n:"Sa Pa",p:1000000},{n:"Côn Đảo",p:1800000},{n:"Bangkok (Thái Lan)",p:2200000},
- {n:"Singapore",p:3200000},{n:"Seoul (Hàn Quốc)",p:3800000}];
-const ROOM={"Tiêu chuẩn":1,"Cao cấp":1.35,"Resort":1.8};
-const $=id=>document.getElementById(id);
-const f=$("f"),esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const vnd=n=>Math.round(n).toLocaleString("vi-VN")+" ₫";
-const today=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
-const parse=s=>{if(!s)return null;const[y,m,d]=s.split("-").map(Number);return new Date(y,m-1,d)};
-const fmt=s=>{const d=parse(s);return d?d.toLocaleDateString("vi-VN",{day:"2-digit",month:"2-digit",year:"numeric"}):"—"};
-$("dest").innerHTML='<option value="">Chọn điểm đến…</option>'+DEST.map(d=>`<option>${esc(d.n)}</option>`).join("");
-$("d1").min=today();$("d2").min=today();
-const cnt={ad:2,ch:0};
-document.querySelectorAll(".stepper button").forEach(b=>b.addEventListener("click",()=>{const k=b.dataset.s,min=k==="ad"?1:0;cnt[k]=Math.max(min,Math.min(20,cnt[k]+Number(b.dataset.d)));$(k).value=cnt[k];$(k).textContent=cnt[k];calc()}));
+const N = window.NESTAR, $ = id => document.getElementById(id), esc = N.esc, vnd = N.vnd, T = N.today();
+// Dùng bảng giá của ERP nếu trình duyệt này đã mở ERP (thấy ngay giá đã sửa); nếu chưa thì dùng bảng giá mẫu, không lưu gì.
+let db = null; try { db = JSON.parse(localStorage.getItem('nestar-erp-v1') || 'null'); } catch (_) {}
+if (!db || !db.priceGroups) db = N.seed();
+$('yr').textContent = T.slice(0, 4);
+const TYPES = [
+  { t: 'Studio', name: 'Studio hướng vịnh', guests: 2, feats: ['1 giường đôi, bếp nhỏ', 'Ban công nhìn biển', 'Phù hợp cặp đôi'], sky: '#f6c6a3', bed: 1 },
+  { t: '1PN', name: 'Căn hộ 1 phòng ngủ', guests: 3, feats: ['Phòng khách riêng', 'Bếp đầy đủ, máy giặt', 'Gia đình nhỏ'], sky: '#f3d9b0', bed: 1 },
+  { t: '2PN', name: 'Căn hộ 2 phòng ngủ', guests: 4, feats: ['2 phòng ngủ, 2 WC', 'Bếp và bàn ăn 6 chỗ', 'Gia đình, nhóm bạn'], sky: '#e9cfb9', bed: 2 },
+  { t: '3PN', name: 'Căn hộ 3 phòng ngủ', guests: 6, feats: ['3 phòng ngủ rộng', 'Phòng khách lớn', 'Nhóm đông người'], sky: '#f1c9b4', bed: 3 },
+  { t: 'Villa', name: 'Villa nguyên căn', guests: 12, feats: ['Nhiều phòng ngủ, sân vườn', 'Bể bơi, khu BBQ', 'Đoàn, sự kiện nhỏ'], sky: '#f4d4a8', bed: 4 }];
+// Mỗi loại căn đề xuất một căn cụ thể để tính giá và chuyển vào ERP; nhân viên có thể đổi căn khi xác nhận.
+const unitFor = t => db.units.find(u => u.type === t && u.status !== 'Bảo trì') || db.units.find(u => u.type === t) || { id: '', type: t };
+const lowPrice = t => Math.round(db.priceGroups[0].low[0] * N.TYPE_MULT[t] / 1e4) * 1e4;
+const nextLow = () => { let d = addD(T, 1); for (let i = 0; i < 120; i++, d = addD(d, 1)) if (!N.isPeak(d) && !N.isWeekend(d)) return d; return addD(T, 1); };
+const addD = N.addDays;
 
-function nights(){const a=parse($("d1").value),b=parse($("d2").value);return a&&b?Math.round((b-a)/864e5):0}
-function calc(){
-  const d=DEST.find(x=>x.n===$("dest").value),n=nights(),room=f.room.value;
-  $("p-from").textContent=$("from").value.replace("TP. Hồ Chí Minh","TP. HCM");
-  $("p-dest").textContent=d?d.n.replace(/ \(.*\)/,""):"—";
-  $("p-d1").textContent=fmt($("d1").value);$("p-d2").textContent=fmt($("d2").value);
-  $("p-n").textContent=n>0?n+" đêm":"—";
-  $("p-pax").textContent=cnt.ad+" người lớn"+(cnt.ch?", "+cnt.ch+" trẻ em":"");
-  $("p-room").textContent=room;
-  $("p-name").textContent=$("name").value.trim()||"—";
-  $("p-code").textContent=d?d.n.slice(0,3).toUpperCase()+"-"+(n>0?n:0)+"N":"—";
-  let t=0;
-  if(d&&n>0){const per=d.p*ROOM[room];t=per*n*(cnt.ad+cnt.ch*0.6);$("p-unit").textContent=vnd(per)+" / người lớn / đêm · trẻ em 60%";}
-  else $("p-unit").textContent="Chọn điểm đến và ngày để xem giá.";
-  $("p-total").textContent=vnd(t);return t;
+function art(x, i) {
+  const beds = Array.from({ length: x.bed }, (_, k) => `<rect x="${60 + k * (180 / x.bed)}" y="118" width="${180 / x.bed - 14}" height="22" rx="6" fill="#fffaf3"/><rect x="${60 + k * (180 / x.bed)}" y="110" width="${(180 / x.bed - 14) * .4}" height="12" rx="4" fill="#f5ead9"/>`).join('');
+  return `<svg viewBox="0 0 300 170" aria-hidden="true" preserveAspectRatio="xMidYMid slice"><rect width="300" height="170" fill="${x.sky}"/><circle cx="${210 + i * 8}" cy="58" r="22" fill="#ff8f62"/>
+  <path d="M0 96c20-40 34-62 52-62s18 30 30 30 16-46 40-46 30 50 44 78z" fill="#79aaa9"/><path d="M150 96c14-30 26-50 42-50s18 22 28 22 14-34 34-34 30 40 46 62z" fill="#4f8c8e"/>
+  <rect y="94" width="300" height="76" fill="#2c7680"/><path d="M0 100h300" stroke="#bfe3e0" stroke-opacity=".5"/>
+  <rect x="40" y="100" width="220" height="70" fill="#0d4a54" opacity=".9"/><rect x="40" y="100" width="220" height="6" fill="#f5ead9"/>${beds}
+  <rect x="${x.t === 'Villa' ? 250 : 262}" y="${x.t === 'Villa' ? 112 : 126}" width="${x.t === 'Villa' ? 30 : 8}" height="${x.t === 'Villa' ? 18 : 30}" rx="3" fill="${x.t === 'Villa' ? '#7fd0d6' : '#e0b98a'}"/></svg>`;
 }
-f.addEventListener("input",calc);f.addEventListener("change",calc);
-$("d1").addEventListener("change",()=>{$("d2").min=$("d1").value||today()});
+$('rooms').innerHTML = TYPES.map((x, i) => `<article class="room">${art(x, i)}<div class="in"><h3>${esc(x.name)}</h3><span style="color:var(--mute);font-size:14px">Tối đa ${x.guests} khách · ${esc(x.t)}</span><ul>${x.feats.map(f => `<li>${esc(f)}</li>`).join('')}</ul>
+  <div class="price"><div><small>từ</small><b>${vnd(lowPrice(x.t))}</b><small>/ đêm</small></div><button class="btn" type="button" data-pick="${x.t}">Chọn</button></div></div></article>`).join('');
+const ITIN = { 'DOL': ['Đón tại cảng, tàu chạy khoảng 6 tiếng', 'Tham quan hang động, chèo kayak', 'Bữa trưa trên tàu'], 'DOL-N': ['Ngủ đêm trên tàu, cabin riêng', 'Kayak, lớp nấu ăn, câu mực đêm', 'Bao gồm các bữa chính theo lịch'] };
+$('tickets').innerHTML = db.ticketProducts.map(p => `<article class="ticket"><div class="l"><h3>${esc(p.name)}</h3><ul>${(ITIN[p.id] || []).map(x => `<li>${esc(x)}</li>`).join('')}</ul></div><div class="r"><div><small>Người lớn</small><b>${vnd(p.prices.le)}</b></div><button class="btn" type="button" data-ship="${p.id}">Đặt vé</button></div></article>`).join('');
+const COMBOS = [{ name: 'Studio 1 đêm + 2 vé tour ngày', t: 'Studio', n: 1, prod: 'DOL', q: 2 }, { name: 'Căn 2PN 2 đêm + 4 vé tour ngày', t: '2PN', n: 2, prod: 'DOL', q: 4 }, { name: 'Villa 1 đêm + 8 vé tàu 2N1Đ', t: 'Villa', n: 1, prod: 'DOL-N', q: 8 }];
+const d0 = nextLow();
+$('combos').innerHTML = COMBOS.map((c, i) => { const r = N.quoteStay(db, unitFor(c.t), d0, addD(d0, c.n), 'le').total, tk = c.q * N.ticketPrice(db, c.prod, 'le');
+  return `<article class="combo"><h3>${esc(c.name)}</h3><div class="parts">Phòng ${vnd(r)} + vé ${vnd(tk)}<br>Giá ngày ${N.fmtD(d0)} (thấp điểm)</div><div class="tot"><div><small>Trọn gói</small><b>${vnd(r + tk)}</b></div><button class="btn" type="button" data-combo="${i}">Chọn combo</button></div></article>`; }).join('');
 
-function check(){
-  const e={};const v=k=>$(k).value.trim();
-  if(!v("dest"))e.dest="Vui lòng chọn điểm đến.";
-  if(!v("d1"))e.d1="Chọn ngày đi."; else if(v("d1")<today())e.d1="Ngày đi đã qua.";
-  if(!v("d2"))e.d2="Chọn ngày về."; else if(v("d1")&&nights()<1)e.d2="Ngày về phải sau ngày đi.";
-  if(v("name").length<2)e.name="Nhập họ và tên.";
-  if(!/^(\+?84|0)\d{9,10}$/.test(v("phone").replace(/[\s.-]/g,"")))e.phone="Số điện thoại chưa đúng (VD: 0901234567).";
-  if(v("email")&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v("email")))e.email="Email chưa đúng.";
-  ["dest","d1","d2","name","phone","email"].forEach(k=>$("e-"+k).textContent=e[k]||"");
-  const first=Object.keys(e)[0];if(first)$(first).focus();
-  return !first;
-}
-
-const LS="tour-bookings";
-const ENDPOINT=(window.TOUR_CONFIG&&window.TOUR_CONFIG.endpoint)||"";
-const local=()=>{try{return JSON.parse(localStorage.getItem(LS)||"[]")}catch(_){return[]}};
-
-async function send(rec){
-  if(!ENDPOINT)return false;
-  if(ENDPOINT.includes("formspree.io")){
-    const r=await fetch(ENDPOINT,{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify(rec)});
-    return r.ok;
+// ---------- Form ----------
+let kind = 'room';
+$('type').innerHTML = TYPES.map(x => `<option value="${x.t}">${esc(x.name)}</option>`).join('');
+$('prod').innerHTML = db.ticketProducts.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
+const setGuests = () => { const x = TYPES.find(y => y.t === $('type').value); const cur = +$('guests').value || 2; $('guests').innerHTML = Array.from({ length: x.guests }, (_, i) => `<option${i + 1 === Math.min(cur, x.guests) ? ' selected' : ''}>${i + 1}</option>`).join(''); };
+setGuests();
+['from', 'to', 'tdate'].forEach(k => $(k).min = T);
+$('from').value = d0; $('to').value = addD(d0, 1); $('tdate').value = addD(d0, 1);
+$('qFrom').min = T; $('qTo').min = T; $('qFrom').value = d0; $('qTo').value = addD(d0, 1);
+function setKind(k) { kind = k; document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === k)); document.querySelectorAll('[data-show]').forEach(el => el.hidden = !el.dataset.show.split(' ').includes(k)); calc(); }
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => setKind(b.dataset.k));
+function calc() {
+  const L = [], notes = []; let total = 0;
+  if (kind !== 'ship') {
+    const t = $('type').value, f = $('from').value, to = $('to').value;
+    if (f && to && to > f) { const q = N.quoteStay(db, unitFor(t), f, to, 'le'); total += q.total;
+      L.push(`<div class="ln"><span>${esc(TYPES.find(x => x.t === t).name)} · ${q.nights.length} đêm</span><span>${vnd(q.total)}</span></div><div class="nights">${q.nights.map(n => N.fmtD(n.d).slice(0, 5) + ': ' + N.money(n.p)).join(' · ')}</div>`);
+      if (q.nights.some(n => N.isPeak(n.d))) notes.push('Có đêm cao điểm.'); }
+    else notes.push('Chọn ngày trả phòng sau ngày nhận phòng.');
   }
-  // Google Apps Script: text/plain tránh lỗi CORS preflight
-  const r=await fetch(ENDPOINT,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(rec)});
-  try{const j=await r.json();return j.ok===true}catch(_){return r.ok}
+  if (kind !== 'room') { const p = $('prod').value, q = Math.max(1, +$('qty').value || 1), pr = N.ticketPrice(db, p, 'le'); total += q * pr; L.push(`<div class="ln"><span>${esc(db.ticketProducts.find(x => x.id === p).name)} × ${q}</span><span>${vnd(q * pr)}</span></div>`); }
+  $('sLines').innerHTML = L.join('') || '<span style="color:var(--mute)">Chưa chọn sản phẩm.</span>';
+  $('sTotal').textContent = vnd(total);
+  $('sNote').textContent = (notes.join(' ') + ' Giá khách lẻ, chưa gồm phụ thu thêm người, trẻ em.').trim();
+  $('sTitle').textContent = kind === 'room' ? 'Tạm tính phòng' : kind === 'ship' ? 'Tạm tính vé tàu' : 'Tạm tính combo';
+  return total;
 }
-
-f.addEventListener("submit",async ev=>{
-  ev.preventDefault();if(!check())return;
-  if(f.website&&f.website.value)return; // bẫy chống spam
-  const rec={at:new Date().toISOString(),dest:$("dest").value,from:$("from").value,d1:$("d1").value,d2:$("d2").value,nights:nights(),
-    adults:cnt.ad,children:cnt.ch,room:f.room.value,name:$("name").value.trim(),phone:$("phone").value.trim(),email:$("email").value.trim(),note:$("note").value.trim(),estimate:Math.round(calc())};
-  $("go").disabled=true;$("go").textContent="Đang gửi…";
-  let ok=false;
-  try{ok=await send(rec)}catch(err){console.warn(err)}
-  if(!ok){try{const l=local();l.unshift(rec);localStorage.setItem(LS,JSON.stringify(l))}catch(_){}}
-  $("go").disabled=false;$("go").textContent="Gửi yêu cầu đặt tour";
-  const box=document.createElement("div");box.className="done";
-  box.innerHTML=ok?`<b>Đã gửi yêu cầu!</b><br>Cảm ơn ${esc(rec.name)}. Chúng tôi sẽ gọi lại số ${esc(rec.phone)} để xác nhận tour ${esc(rec.dest)}.`
-    :`<b>Chưa gửi được.</b><br>Kết nối đang gặp sự cố. Vui lòng thử lại sau ít phút hoặc gọi hotline của chúng tôi.`;
-  $("status").replaceWith(box);box.id="status";
-  if(ok){f.reset();cnt.ad=2;cnt.ch=0;$("ad").textContent=2;$("ch").textContent=0;calc()}
+$('type').onchange = () => { setGuests(); calc(); };
+$('bf').addEventListener('input', calc);
+$('from').addEventListener('change', () => { $('to').min = addD($('from').value || T, 1); if ($('to').value <= $('from').value) $('to').value = addD($('from').value, 1); if (kind === 'combo') $('tdate').value = $('to').value; calc(); });
+const go = (k, set) => { setKind(k); set && set(); calc(); document.getElementById('dat').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); };
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-pick],[data-ship],[data-combo]'); if (!t) return;
+  if (t.dataset.pick) go('room', () => { $('type').value = t.dataset.pick; setGuests(); });
+  if (t.dataset.ship) go('ship', () => { $('prod').value = t.dataset.ship; });
+  if (t.dataset.combo) { const c = COMBOS[+t.dataset.combo]; go('combo', () => { $('type').value = c.t; setGuests(); $('from').value = d0; $('to').value = addD(d0, c.n); $('prod').value = c.prod; $('qty').value = c.q; $('tdate').value = addD(d0, c.n); }); }
 });
+$('qf').addEventListener('submit', e => { e.preventDefault(); const g = +$('qGuests').value; const t = (TYPES.find(x => x.guests >= g) || TYPES[4]).t; const ship = $('qShip').value;
+  go(ship ? 'combo' : 'room', () => { $('type').value = t; setGuests(); $('guests').value = String(Math.min(g, TYPES.find(x => x.t === t).guests)); $('from').value = $('qFrom').value; $('to').value = $('qTo').value > $('qFrom').value ? $('qTo').value : addD($('qFrom').value, 1); if (ship) { $('prod').value = ship; $('qty').value = Math.min(g, 12); $('tdate').value = $('to').value; } });
+  $('qInfo').textContent = 'Gợi ý cho ' + g + ' khách: ' + TYPES.find(x => x.t === t).name; });
 
-calc();
+function check() {
+  const e = {}, v = k => $(k).value.trim();
+  if (kind !== 'ship') { if (!v('from')) e.from = 'Chọn ngày nhận phòng.'; else if (v('from') < T) e.from = 'Ngày đã qua.'; if (!v('to') || v('to') <= v('from')) e.to = 'Ngày trả phòng phải sau ngày nhận phòng.'; }
+  if (kind !== 'room') { if (!v('tdate')) e.tdate = 'Chọn ngày đi tàu.'; else if (v('tdate') < T) e.tdate = 'Ngày đã qua.'; }
+  if (v('name').length < 2) e.name = 'Nhập họ và tên.';
+  if (!/^(\+?84|0)\d{9,10}$/.test(v('phone').replace(/[\s.-]/g, ''))) e.phone = 'Số điện thoại chưa đúng (VD: 0901234567).';
+  if (v('email') && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v('email'))) e.email = 'Email chưa đúng.';
+  ['from', 'to', 'tdate', 'name', 'phone', 'email'].forEach(k => $('e-' + k).textContent = e[k] || '');
+  const f = Object.keys(e)[0]; if (f) $(f).focus(); return !f;
+}
+async function send(rec) {
+  const ep = (window.TOUR_CONFIG && window.TOUR_CONFIG.endpoint) || ''; if (!ep) return false;
+  const r = await fetch(ep, ep.includes('formspree.io') ? { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(rec) } : { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(rec) });
+  try { const j = await r.json(); return j.ok === true || r.ok; } catch (_) { return r.ok; }
+}
+$('bf').addEventListener('submit', async ev => {
+  ev.preventDefault(); if ($('hp').value) return; if (!check()) return;
+  const t = $('type').value, u = unitFor(t);
+  const rec = { id: 'W' + Date.now(), at: new Date().toISOString(), kind, name: $('name').value.trim(), phone: $('phone').value.trim(), email: $('email').value.trim(), note: $('note').value.trim(), guests: kind === 'ship' ? '' : $('guests').value,
+    unitType: kind === 'ship' ? '' : t, unit: kind === 'ship' ? '' : u.id, from: kind === 'ship' ? '' : $('from').value, to: kind === 'ship' ? '' : $('to').value,
+    product: kind === 'room' ? '' : $('prod').value, productName: kind === 'room' ? '' : db.ticketProducts.find(p => p.id === $('prod').value).name, qty: kind === 'room' ? 0 : Math.max(1, +$('qty').value || 1), tdate: kind === 'room' ? '' : $('tdate').value, estimate: calc() };
+  $('go').disabled = true; $('go').textContent = 'Đang gửi…';
+  let ok = false; try { ok = await send(rec); } catch (err) { console.warn(err); }
+  N.pushWeb(rec); // để ERP demo trên cùng trình duyệt nhận đơn
+  $('go').disabled = false; $('go').textContent = 'Gửi yêu cầu đặt';
+  const box = document.createElement('div'); box.className = 'done'; box.id = 'status';
+  box.innerHTML = ok ? `<b>Đã gửi yêu cầu.</b><br>Cảm ơn ${esc(rec.name)}. Vịnh Travel sẽ liên hệ số ${esc(rec.phone)} để xác nhận và hướng dẫn đặt cọc.`
+    : `<b>Chưa gửi được tới máy chủ.</b><br>Yêu cầu đã được lưu tạm trên trình duyệt này. Vui lòng gọi hotline hoặc thử lại sau ít phút.`;
+  $('status').replaceWith(box);
+});
+setKind('room');
 }
 </script>
 </body>

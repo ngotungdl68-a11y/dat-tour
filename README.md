@@ -1,88 +1,59 @@
-# Website đặt tour du lịch
+# Vịnh Travel — web bán hàng + NESTAR ERP (bản demo)
 
-Trang web tĩnh (HTML/CSS/JS thuần, không cần cài đặt gì). Khách điền form, dữ liệu được gửi về **Google Sheet** của bạn.
+Dựng theo tài liệu "NESTAR ERP — Bản thiết kế phần mềm" của Công ty TNHH NESTAR Việt Nam.
 
 ```
-index.html               ← trang web
-config.js                ← nơi dán địa chỉ nhận dữ liệu
-google-apps-script.gs    ← mã dán vào Google Sheet (không đưa lên host cũng được)
-README.md                ← hướng dẫn này
+index.html               ← web bán hàng công khai (phòng, villa, vé du thuyền, combo, form đặt)
+config.js                ← nơi dán địa chỉ nhận đơn (Google Apps Script hoặc Formspree)
+google-apps-script.gs    ← mã dán vào Google Sheet để nhận đơn
+erp/index.html           ← NESTAR ERP bản demo (vào tại /erp/)
+erp/app.js, erp/style.css← giao diện ERP
+erp/core.js              ← dữ liệu mẫu + công thức tính (dùng chung cho web và ERP)
 ```
 
----
+## NESTAR ERP bản demo có gì
 
-## Bước 1 — Tạo Google Sheet nhận đơn (5 phút)
+Chạy hoàn toàn trên trình duyệt, dữ liệu mẫu lấy theo tài liệu (số liệu minh họa). Đổi **Vai trò** ở góc trên để xem đúng góc nhìn: Giám đốc, Kế toán, Quản lý vận hành, Sale, Chủ nhà, CTV.
 
-1. Vào https://sheets.new để tạo một Google Sheet mới, đặt tên ví dụ **"Đơn đặt tour"**.
-2. Menu **Tiện ích mở rộng → Apps Script** (Extensions → Apps Script).
-3. Xoá hết mã có sẵn, dán toàn bộ nội dung file `google-apps-script.gs` vào, bấm **Lưu**.
-   - Muốn nhận email khi có khách đặt: điền email vào dòng `NOTIFY_EMAIL = ''`.
-4. Bấm **Triển khai → Tùy chọn triển khai mới** (Deploy → New deployment):
-   - Loại: **Ứng dụng web** (Web app)
-   - Thực thi dưới dạng: **Tôi** (Me)
-   - Người có quyền truy cập: **Bất kỳ ai** (Anyone)
-5. Bấm **Triển khai**, cấp quyền cho tài khoản Google của bạn (nếu hiện "Google chưa xác minh ứng dụng" → *Nâng cao* → *Đi tới… (không an toàn)* — đây là script của chính bạn).
-6. Sao chép **URL ứng dụng web** (dạng `https://script.google.com/macros/s/…/exec`).
-7. Mở file `config.js`, dán URL đó vào `endpoint: "..."`.
+| Nhóm | Màn hình |
+|---|---|
+| Kinh doanh | Dashboard giám đốc, lịch phòng, booking (phòng + vé + phụ thu, chống bán trùng, giá sàn cần duyệt), bảng giá theo nhóm/mùa/cuối tuần, vé du thuyền theo hợp đồng – đợt – lô |
+| Nguồn căn & vốn | Danh mục căn, hợp đồng thuê và **phân bổ giá vốn theo ngày** (28/29/30/31 ngày, năm nhuận, hợp đồng giữa tháng, qua năm), thu hồi vốn |
+| Vận hành | Điều phối check-in/out, dọn phòng (nội bộ hoặc đội thuê ngoài), phân bổ lương cuối tháng theo lượt hoặc hệ số, đối soát đội thuê ngoài, kho – cấp phát theo bộ vật tư, giặt là, điện nước |
+| Đối tác & tài chính | Cổng chủ nhà, đối soát chủ nhà theo quy trình 7 bước, khách hàng/CTV, cổng CTV, thu chi, công nợ, báo cáo hiệu quả từng căn và từng bộ phận |
+| Hệ thống | Phân quyền, nhật ký thao tác, sao lưu/khôi phục JSON, đặt lại dữ liệu mẫu |
 
-> Kiểm tra: dán URL vào trình duyệt, thấy dòng `"ok":true` là được.
-> Mỗi lần sửa mã Apps Script phải **Triển khai → Quản lý triển khai → Chỉnh sửa → Phiên bản mới**.
+**Giới hạn của bản demo:** dữ liệu lưu trong trình duyệt (mỗi máy một bản riêng), chưa có đăng nhập thật. Bản chính thức cần máy chủ + cơ sở dữ liệu (ví dụ Supabase/Firebase), xác thực, phân quyền phía máy chủ, sao lưu tự động. Cần thống nhất với kế toán: phân bổ lương, giá xuất kho, ghi nhận doanh thu ủy thác.
 
-## Bước 2 — Đưa lên GitHub
+Đơn gửi từ web bán hàng trên **cùng trình duyệt** sẽ hiện trong ERP (Bán hàng & booking, trạng thái "Báo giá"), để minh họa luồng dữ liệu. Đơn thật của khách được gửi về Google Sheet (bước 1).
 
-1. Tạo tài khoản tại https://github.com (nếu chưa có).
-2. Bấm **New repository**, đặt tên ví dụ `dat-tour`, chọn **Public**, bấm **Create repository**.
-3. Bấm **uploading an existing file**, kéo thả `index.html`, `config.js`, `README.md` vào, bấm **Commit changes**.
+## Bước 1 — Nhận đơn về Google Sheet
 
-Hoặc dùng dòng lệnh:
+1. Vào https://sheets.new tạo Google Sheet mới.
+2. **Tiện ích mở rộng → Apps Script**, xoá mã có sẵn, dán toàn bộ `google-apps-script.gs`, **Lưu**.
+3. **Triển khai → Tùy chọn triển khai mới → Ứng dụng web**; Thực thi: **Tôi**; Quyền truy cập: **Bất kỳ ai** → Triển khai, cấp quyền.
+4. Sao chép **URL ứng dụng web** (`https://script.google.com/macros/s/…/exec`), dán vào `config.js` ở `endpoint: "..."`.
 
-```bash
-git init
-git add .
-git commit -m "Website đặt tour"
-git branch -M main
-git remote add origin https://github.com/TEN-CUA-BAN/dat-tour.git
-git push -u origin main
-```
+## Bước 2 — GitHub Pages
 
-## Bước 3 — Bật GitHub Pages (miễn phí)
+Repo đã bật Pages từ nhánh `main`. Mỗi lần sửa file, trang tự cập nhật sau khoảng 1 phút.
 
-1. Trong repo: **Settings → Pages**.
-2. Source: **Deploy from a branch**, Branch: **main**, thư mục **/ (root)** → **Save**.
-3. Đợi 1–2 phút, trang chạy tại `https://TEN-CUA-BAN.github.io/dat-tour/`.
+## Bước 3 — Gắn tên miền riêng
 
-## Bước 4 — Gắn tên miền riêng
+Tại nhà cung cấp tên miền, thêm bản ghi DNS:
 
-Ví dụ tên miền của bạn là `dulichabc.vn`.
+| Loại  | Tên | Giá trị |
+|-------|-----|---------|
+| A     | @   | 185.199.108.153 |
+| A     | @   | 185.199.109.153 |
+| A     | @   | 185.199.110.153 |
+| A     | @   | 185.199.111.153 |
+| CNAME | www | TEN-GITHUB.github.io |
 
-**Tại nhà cung cấp tên miền** (Mắt Bão, PA Việt Nam, Tenten, iNET, Namecheap…), vào phần quản lý DNS và thêm:
+Trên GitHub: **Settings → Pages → Custom domain** → nhập tên miền → Save → khi DNS nhận, tích **Enforce HTTPS**. Không cần mua hosting.
 
-| Loại  | Tên (Host) | Giá trị                  |
-|-------|-----------|--------------------------|
-| A     | @         | 185.199.108.153          |
-| A     | @         | 185.199.109.153          |
-| A     | @         | 185.199.110.153          |
-| A     | @         | 185.199.111.153          |
-| CNAME | www       | TEN-CUA-BAN.github.io    |
+## Tuỳ chỉnh nhanh
 
-**Trên GitHub**: Settings → Pages → **Custom domain** → nhập `dulichabc.vn` → Save. GitHub sẽ tự tạo file `CNAME` trong repo. Khi DNS đã nhận (vài phút đến 24 giờ), tích **Enforce HTTPS**.
-
-> Lưu ý: dùng GitHub Pages thì **không cần mua hosting** — GitHub host miễn phí. Bạn chỉ cần mua tên miền.
-
-### Nếu bạn vẫn dùng hosting riêng (cPanel/DirectAdmin)
-
-Vào **File Manager → public_html**, tải lên `index.html` và `config.js`. Trỏ tên miền về IP của hosting theo hướng dẫn nhà cung cấp. Không cần làm Bước 3–4.
-
----
-
-## Tuỳ chỉnh
-
-- **Điểm đến và giá**: trong `index.html`, tìm `const DEST=[` — mỗi dòng là `{n:"Tên",p:giá_một_người_lớn_một_đêm}`.
-- **Hệ số hạng phòng**: tìm `const ROOM=` (Tiêu chuẩn ×1, Cao cấp ×1.35, Resort ×1.8).
-- **Giá trẻ em**: tìm `cnt.ch*0.6` (60% giá người lớn).
-- **Nơi khởi hành**: tìm `<select id="from"`.
-- **Màu sắc**: đầu file, `--sea` (xanh biển) và `--coral` (cam san hô).
-
-## Dùng Formspree thay Google Sheet (tuỳ chọn)
-
-Đăng ký https://formspree.io, tạo form, dán địa chỉ `https://formspree.io/f/xxxx` vào `config.js`. Đơn sẽ về email của bạn (gói miễn phí: 50 đơn/tháng).
+- Căn, hợp đồng, nhân sự, giá mẫu: `erp/core.js`, hàm `seed()`. Sau khi sửa, vào ERP → Nhật ký & dữ liệu → **Đặt lại dữ liệu mẫu**.
+- Bảng giá phòng: sửa ngay trong ERP (Bảng giá) hoặc `priceGroups` trong `erp/core.js`.
+- Thông tin liên hệ chân trang web: tìm `(cập nhật số)` trong `index.html`.
