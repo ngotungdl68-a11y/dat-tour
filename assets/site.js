@@ -80,5 +80,21 @@
       <div><h3>Nội bộ</h3><p><a href="${W.VT_BASE || ''}admin/">Quản trị website</a></p><p><a href="${W.VT_BASE || ''}erp/">NESTAR ERP (bản demo)</a></p></div>
     </div><small>© ${today().slice(0, 4)} ${esc(C.brand.company)}. Giá và hình ảnh trên trang có thể thay đổi theo thời điểm.</small></div>`;
   }
-  W.VT = { esc, money, vnd, addDays, today, fmtD, peaks, isPeak, isWeekend, nightPrice, quote, img, sanitize, load, roomArt, coverArt, pic, reveal, nav, footer };
+  // Ô ngày: hiện chữ ngày gọn, căn giữa đều trên mọi máy (iPhone Safari hay lệch); ô chọn ngày thật nằm trong suốt bên trên.
+  const WD = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+  const dLabel = v => v ? WD[dow(v)] + ', ' + fmtD(v) : 'Chọn ngày';
+  function enhanceDates(root) {
+    (root || document).querySelectorAll('input[type=date]:not([data-dt])').forEach(inp => {
+      inp.dataset.dt = '1';
+      const box = document.createElement('span'); box.className = 'dt';
+      const shown = document.createElement('span'); shown.className = 'dv'; shown.setAttribute('aria-hidden', 'true');
+      inp.parentNode.insertBefore(box, inp); box.appendChild(inp); box.appendChild(shown);
+      const upd = () => { shown.textContent = dLabel(inp.value); shown.classList.toggle('ph', !inp.value); };
+      inp.addEventListener('input', upd); inp.addEventListener('change', upd);
+      inp.addEventListener('click', () => { try { inp.showPicker && inp.showPicker(); } catch (_) {} });
+      inp._dt = upd; upd();
+    });
+  }
+  const syncDates = () => document.querySelectorAll('input[data-dt]').forEach(i => i._dt && i._dt());
+  W.VT = { enhanceDates, syncDates, esc, money, vnd, addDays, today, fmtD, peaks, isPeak, isWeekend, nightPrice, quote, img, sanitize, load, roomArt, coverArt, pic, reveal, nav, footer };
 })(window);
