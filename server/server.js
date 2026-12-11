@@ -1,0 +1,344 @@
+/* NESTAR ERP — máy chủ API (Node.js + PostgreSQL).
+   Chạy sau Nginx tại erp.vinhtravel.vn/api. Không phụ thuộc framework; chỉ cần thư viện pg.
+   Lệnh: node server.js            chạy máy chủ
+         node server.js init       tạo bảng, nạp dữ liệu mẫu nếu trống
+         node server.js create-user <tên> <vai trò> "<Họ tên>" [liên kết]   (mật khẩu lấy từ biến NEWPASS) */
+'use strict';
+const http = require('http'), crypto = require('crypto'), fs = require('fs'), path = require('path'), vm = require('vm');
+
+// ---------- Cấu hình ----------
+const ENV_FILE = process.env.ENV_FILE || '/opt/nestar/.env';
+try { for (const l of fs.readFileSync(ENV_FILE, 'utf8').split('\n')) { const m = l.match(/^\s*([A-Z_]+)\s*=\s*(.*)\s*$/); if (m && !(m[1] in process.env)) process.env[m[1]] = m[2]; } } catch (_) {}
+const PORT = +process.env.PORT || 3100;
+const ORIGINS = (process.env.WEB_ORIGINS || 'https://vinhtravel.vn,https://www.vinhtravel.vn').split(',');
+const SECURE = process.env.COOKIE_SECURE !== '0';
+const { Pool } = require('pg');
+const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 8 });
+
+// ---------- Lõi tính toán dùng chung với giao diện ----------
+const ctx = { window: {}, console };
+vm.createContext(ctx);
+vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'erp', 'core.js'), 'utf8'), ctx);
+const N = ctx.window.NESTAR;
+const plain = x => JSON.parse(JSON.stringify(x));
+
+const ROLES = { gd: 'Giám đốc', kt: 'Kế toán', vh: 'Quản lý vận hành', sale: 'Sale / Admin booking', cn: 'Chủ nhà', ctv: 'CTV / đại lý' };
+const INTERNAL = ['gd', 'kt', 'vh', 'sale'];
+const COLLS = ['priceGroups', 'units', 'owners', 'contracts', 'ownerContracts', 'staff', 'teams', 'items', 'laundryPrices', 'ticketProducts', 'ticketContracts', 'ticketLots', 'customers', 'bookings', 'jobs', 'issues', 'laundry', 'stockIn', 'utilities', 'ledger', 'statements'];
+const CONFIG = ['kits', 'ownerPrices', 'capacity', 'seededAt'];
+
+// ---------- CSDL ----------
+const SCHEMA = `
+create sequence if not exists docs_seq;
+create table if not exists docs(coll text not null, id text not null, data jsonb not null, seq bigint not null, pos bigint not null, deleted boolean not null default false, updated_at timestamptz not null default now(), updated_by text, primary key(coll, id));
+create index if not exists docs_seq_idx on docs(seq);
+create table if not exists users(id serial primary key, username text unique not null, name text not null, role text not null, link text, pass text not null, active boolean not null default true, must_change boolean not null default false, created_at timestamptz not null default now(), last_login timestamptz);
+create table if not exists sessions(token text primary key, user_id int not null references users(id) on delete cascade, created_at timestamptz not null default now(), expires_at timestamptz not null, ip text, ua text);
+create table if not exists audit(id bigserial primary key, at timestamptz not null default now(), user_id int, username text, role text, coll text, item_id text, action text, before jsonb, after jsonb, note text);
+create index if not exists audit_at_idx on audit(at desc);
+create table if not exists web_orders(id bigserial primary key, at timestamptz not null default now(), ip text, data jsonb, booking_id text);`;
+async function migrate() { await pool.query(SCHEMA); }
+
+async function loadAll(client) {
+  const { rows } = await (client || pool).query('select coll, id, data, seq from docs where not deleted order by pos');
+  const db = { v: 1, log: [] }, meta = {};
+  for (const c of COLLS) { db[c] = []; meta[c] = {}; }
+  let version = 0;
+  for (const r of rows) {
+    version = Math.max(version, +r.seq);
+    if (r.coll === 'config') db[r.id] = r.data.value;
+    else if (r.coll === 'log') db.log.push(r.data);
+    else if (db[r.coll]) { db[r.coll].push(r.data); meta[r.coll][r.id] = +r.seq; }
+  }
+  db.log.sort((a, b) => String(b.at).localeCompare(String(a.at))); db.log = db.log.slice(0, 400);
+  for (const k of CONFIG) if (db[k] === undefined) db[k] = k === 'seededAt' ? N.today() : {};
+  return { db, meta, version };
+}
+async function maxSeq() { const { rows } = await pool.query('select coalesce(max(seq),0) v from docs'); return +rows[0].v; }
+async function putDoc(client, coll, id, data, by) {
+  await client.query(`insert into docs(coll,id,data,seq,pos,updated_by) values($1,$2,$3,nextval('docs_seq'),nextval('docs_seq'),$4)
+    on conflict(coll,id) do update set data=excluded.data, seq=nextval('docs_seq'), deleted=false, updated_at=now(), updated_by=excluded.updated_by`, [coll, id, JSON.stringify(data), by]);
+}
+async function seedIfEmpty() {
+  const { rows } = await pool.query('select count(*) n from docs'); if (+rows[0].n) return false;
+  const s = plain(N.seed()); const c = await pool.connect();
+  try {
+    await c.query('begin');
+    for (const coll of COLLS) for (const it of s[coll] || []) await putDoc(c, coll, String(it.id), it, 'hệ thống');
+    for (const k of CONFIG) await putDoc(c, 'config', k, { value: s[k] }, 'hệ thống');
+    await c.query('commit');
+  } catch (e) { await c.query('rollback'); throw e; } finally { c.release(); }
+  return true;
+}
+
+// ---------- Mật khẩu, phiên ----------
+const hashPass = p => { const salt = crypto.randomBytes(16); const h = crypto.scryptSync(p, salt, 64, { N: 16384, r: 8, p: 1 }); return 'scrypt$' + salt.toString('hex') + '$' + h.toString('hex'); };
+const checkPass = (p, stored) => { try { const [, s, h] = stored.split('$'); const x = crypto.scryptSync(p, Buffer.from(s, 'hex'), 64, { N: 16384, r: 8, p: 1 }); return crypto.timingSafeEqual(x, Buffer.from(h, 'hex')); } catch (_) { return false; } };
+const sha = t => crypto.createHash('sha256').update(t).digest('hex');
+const cookies = req => Object.fromEntries((req.headers.cookie || '').split(';').map(x => x.trim().split('=')).filter(x => x[0]).map(([k, ...v]) => [k, decodeURIComponent(v.join('='))]));
+async function auth(req) {
+  const t = cookies(req).nsid; if (!t) return null;
+  const { rows } = await pool.query('select u.* from sessions s join users u on u.id=s.user_id where s.token=$1 and s.expires_at>now() and u.active', [sha(t)]);
+  return rows[0] || null;
+}
+const pubUser = u => ({ id: u.id, username: u.username, name: u.name, role: u.role, link: u.link || '', must_change: u.must_change, active: u.active, last_login: u.last_login });
+const fails = new Map();
+const limited = (key, max, ms) => { const now = Date.now(); const a = (fails.get(key) || []).filter(t => now - t < ms); fails.set(key, a); return a.length >= max; };
+const hit = key => { const a = fails.get(key) || []; a.push(Date.now()); fails.set(key, a); };
+
+// ---------- Phạm vi dữ liệu theo vai trò ----------
+function project(db, u) {
+  if (INTERNAL.includes(u.role)) return db;
+  const out = { v: 1, log: [], kits: db.kits, ownerPrices: db.ownerPrices, capacity: {}, seededAt: db.seededAt, priceGroups: db.priceGroups };
+  for (const c of COLLS) if (!out[c]) out[c] = [];
+  const maskB = (b, keep) => ({ id: b.id, status: b.status, group: b.group, customer: '', guest: '', source: '', createdAt: b.createdAt, payments: [], items: b.items.filter(keep).map(i => ({ ...i })) });
+  if (u.role === 'cn') {
+    const mine = new Set(db.units.filter(x => x.owner === u.link).map(x => x.id));
+    out.units = db.units.filter(x => mine.has(x.id));
+    out.owners = db.owners.filter(o => o.id === u.link);
+    out.ownerContracts = db.ownerContracts.filter(c => c.owner === u.link);
+    out.bookings = db.bookings.filter(b => b.items.some(i => i.kind === 'room' && mine.has(i.unit))).map(b => {
+      const m = maskB(b, i => i.kind === 'room' && mine.has(i.unit)); const tot = N.bkTotal(b) || 1, roomAmt = m.items.reduce((s, i) => s + i.amount, 0);
+      const paid = Math.min(N.bkPaid(b), tot); m.payments = paid ? [{ date: '', amount: Math.round(paid / tot * roomAmt), method: '', note: 'Đã thu' }] : []; return m; });
+    out.jobs = db.jobs.filter(j => mine.has(j.unit)).map(j => ({ id: j.id, unit: j.unit, type: j.type, date: j.date, time: j.time, status: j.status, source: '', booking: '' }));
+    out.issues = db.issues.filter(r => mine.has(r.unit)); out.laundry = db.laundry.filter(r => mine.has(r.unit)).map(r => ({ ...r, team: '' }));
+    out.utilities = db.utilities.filter(r => mine.has(r.unit));
+    out.items = db.items.map(i => ({ ...i, cost: 0 })); out.laundryPrices = db.laundryPrices.map(i => ({ ...i, cost: 0 }));
+    out.statements = db.statements.filter(s => s.owner === u.link);
+    out.ledger = db.ledger.filter(l => [...mine].some(id => String(l.ref || '').startsWith('owner:' + id + ':'))).map(l => ({ id: l.id, date: l.date, type: l.type, amount: l.amount, ref: l.ref, cat: l.cat, party: '', note: l.note }));
+  } else if (u.role === 'ctv') {
+    out.units = db.units.map(x => ({ id: x.id, building: x.building, type: x.type, guests: x.guests, mode: x.mode, status: x.status }));
+    out.ticketProducts = db.ticketProducts; out.ticketLots = db.ticketLots.map(l => ({ ...l, cost: 0 }));
+    out.customers = db.customers.filter(c => c.id === u.link);
+    out.bookings = db.bookings.filter(b => N.isActive(b) || b.customer === u.link).map(b => b.customer === u.link ? b : maskB(b, () => true));
+  }
+  return out;
+}
+
+// ---------- Kiểm tra trùng lịch phía máy chủ ----------
+function overlapIn(bookings, b) {
+  if (!N.isActive(b)) return null;
+  for (const i of b.items) if (i.kind === 'room') {
+    const o = bookings.find(x => x.id !== b.id && N.isActive(x) && x.items.some(j => j.kind === 'room' && j.unit === i.unit && j.from < i.to && i.from < j.to));
+    if (o) return { unit: i.unit, other: o.id };
+  }
+  return null;
+}
+const nextNum = (ids, pre, w) => pre + String(ids.reduce((m, id) => { const k = id.startsWith(pre) ? parseInt(id.slice(pre.length)) : NaN; return isNaN(k) ? m : Math.max(m, k); }, 0) + 1).padStart(w, '0');
+function deepReplace(o, a, b) { if (Array.isArray(o)) return o.map(x => deepReplace(x, a, b)); if (o && typeof o === 'object') { const r = {}; for (const k in o) r[k] = deepReplace(o[k], a, b); return r; } return o === a ? b : o; }
+
+// ---------- Ghi thay đổi ----------
+class HttpErr extends Error { constructor(code, msg, extra) { super(msg); this.code = code; this.extra = extra; } }
+async function applyPatch(u, p) {
+  const c = await pool.connect();
+  try {
+    await c.query('begin'); await c.query('select pg_advisory_xact_lock(4242)');
+    const { db } = await loadAll(c);
+    const { rows: seqRows } = await c.query('select coll,id,seq,deleted from docs');
+    const cur = {}; for (const r of seqRows) (cur[r.coll] = cur[r.coll] || {})[r.id] = r;
+    const colls = p.colls || {}, remap = {};
+    const internal = INTERNAL.includes(u.role);
+    if (!internal && u.role !== 'ctv') throw new HttpErr(403, 'Tài khoản này chỉ được xem, không được sửa dữ liệu.');
+    if (!internal) {
+      for (const k of Object.keys(colls)) if (!['bookings', 'jobs'].includes(k) || (colls[k].del || []).length) throw new HttpErr(403, 'CTV chỉ được gửi yêu cầu giữ phòng.');
+      if (p.config && Object.keys(p.config).length) throw new HttpErr(403, 'Không có quyền sửa cấu hình.');
+    }
+    // Xung đột và đổi mã khi hai người cùng tạo
+    for (const [coll, ch] of Object.entries(colls)) {
+      if (!COLLS.includes(coll)) throw new HttpErr(400, 'Danh mục không hợp lệ: ' + coll);
+      for (const up of ch.upsert || []) {
+        const id = String(up.item.id || ''), row = (cur[coll] || {})[id];
+        if (!id) throw new HttpErr(400, 'Thiếu mã bản ghi trong ' + coll);
+        if (up.v == null) {
+          if (row && !row.deleted) {
+            const m = id.match(/^(.*?)(\d+)$/); if (!m) throw new HttpErr(409, 'Mã ' + id + ' đã tồn tại.');
+            const all = Object.keys(cur[coll] || {}).concat((ch.upsert || []).map(x => String(x.item.id)));
+            const nid = nextNum(all, m[1], m[2].length); remap[id] = nid;
+            (cur[coll] = cur[coll] || {})[nid] = { seq: -1 };
+          }
+        } else if (!row || +row.seq !== +up.v) throw new HttpErr(409, `Bản ghi ${id} vừa được người khác sửa.`, { conflict: coll + ':' + id });
+        if (!internal && up.v != null) throw new HttpErr(403, 'CTV không được sửa booking đã có.');
+      }
+      for (const d of ch.del || []) { const row = (cur[coll] || {})[d.id]; if (row && +row.seq !== +d.v) throw new HttpErr(409, `Bản ghi ${d.id} vừa được người khác sửa.`); }
+    }
+    let P = { colls, config: p.config || {}, log: p.log || [] };
+    for (const [a, b] of Object.entries(remap)) P = deepReplace(P, a, b);
+    // CTV: chỉ booking của mình, trạng thái giữ chỗ, giá tính lại theo bảng giá CTV
+    if (!internal) {
+      const newB = new Set();
+      for (const up of P.colls.bookings?.upsert || []) {
+        const b = up.item; if (b.customer !== u.link) throw new HttpErr(403, 'Booking phải thuộc tài khoản CTV này.');
+        b.status = 'Giữ chỗ'; b.source = 'Cổng CTV'; b.payments = []; b.group = (db.customers.find(x => x.id === u.link) || {}).group || 'ctv';
+        for (const i of b.items) {
+          if (i.kind === 'room') { const unit = db.units.find(x => x.id === i.unit); if (!unit) throw new HttpErr(400, 'Căn không tồn tại.'); const q = N.quoteStay(db, unit, i.from, i.to, b.group); i.nights = plain(q.nights); i.amount = q.total; }
+          if (i.kind === 'ticket') { i.price = N.ticketPrice(db, i.product, b.group); i.amount = i.qty * i.price; }
+        }
+        newB.add(b.id);
+      }
+      for (const up of P.colls.jobs?.upsert || []) if (!newB.has(up.item.booking) || up.item.status !== 'Chờ') throw new HttpErr(403, 'Không hợp lệ.');
+    }
+    // Chống bán trùng phòng
+    const merged = db.bookings.filter(b => !(P.colls.bookings?.del || []).some(d => d.id === b.id));
+    for (const up of P.colls.bookings?.upsert || []) { const k = merged.findIndex(b => b.id === up.item.id); if (k >= 0) merged[k] = up.item; else merged.push(up.item); }
+    for (const up of P.colls.bookings?.upsert || []) { const o = overlapIn(merged, up.item); if (o) throw new HttpErr(409, `Căn ${o.unit} đã có booking ${o.other} trùng ngày.`); }
+    // Ghi
+    const by = u.username, before = {};
+    for (const [coll, ch] of Object.entries(P.colls)) {
+      for (const up of ch.upsert || []) {
+        const id = String(up.item.id); const old = db[coll].find(x => String(x.id) === id);
+        await putDoc(c, coll, id, up.item, by);
+        await c.query('insert into audit(user_id,username,role,coll,item_id,action,before,after) values($1,$2,$3,$4,$5,$6,$7,$8)', [u.id, u.username, u.role, coll, id, old ? 'Sửa' : 'Thêm', old ? JSON.stringify(old) : null, JSON.stringify(up.item)]);
+      }
+      for (const d of ch.del || []) {
+        const old = db[coll].find(x => String(x.id) === String(d.id));
+        await c.query("update docs set deleted=true, seq=nextval('docs_seq'), updated_at=now(), updated_by=$3 where coll=$1 and id=$2", [coll, String(d.id), by]);
+        await c.query('insert into audit(user_id,username,role,coll,item_id,action,before) values($1,$2,$3,$4,$5,$6,$7)', [u.id, u.username, u.role, coll, String(d.id), 'Xoá', old ? JSON.stringify(old) : null]);
+      }
+    }
+    if (internal) for (const [k, v] of Object.entries(P.config)) if (CONFIG.includes(k)) { await putDoc(c, 'config', k, { value: v }, by); await c.query('insert into audit(user_id,username,role,coll,item_id,action,before,after) values($1,$2,$3,$4,$5,$6,$7,$8)', [u.id, u.username, u.role, 'config', k, 'Sửa', JSON.stringify(db[k] ?? null), JSON.stringify(v)]); }
+    for (const l of P.log.slice(0, 50)) await putDoc(c, 'log', Date.now().toString(36) + crypto.randomBytes(4).toString('hex'), { at: new Date().toISOString(), role: u.name + ' (' + (ROLES[u.role] || u.role) + ')', action: String(l.action || '').slice(0, 200), detail: String(l.detail || '').slice(0, 500) }, by);
+    await c.query('commit');
+    const seqs = {};
+    for (const [coll, ch] of Object.entries(P.colls)) { const ids = (ch.upsert || []).map(x => String(x.item.id)); if (!ids.length) continue; const { rows } = await pool.query('select id, seq from docs where coll=$1 and id = any($2)', [coll, ids]); seqs[coll] = Object.fromEntries(rows.map(r => [r.id, +r.seq])); }
+    return { ok: true, remap, seqs, version: await maxSeq() };
+  } catch (e) { await c.query('rollback').catch(() => {}); throw e; } finally { c.release(); }
+}
+
+// ---------- Đơn từ website ----------
+async function webOrder(o, ip) {
+  const s = v => String(v == null ? '' : v).slice(0, 300).trim();
+  const name = s(o.name), phone = s(o.phone);
+  if (name.length < 2 || !/^[+\d][\d\s.-]{7,16}$/.test(phone)) throw new HttpErr(400, 'Thiếu họ tên hoặc số điện thoại.');
+  const c = await pool.connect();
+  try {
+    await c.query('begin'); await c.query('select pg_advisory_xact_lock(4242)');
+    const { db } = await loadAll(c);
+    const items = [], ok = d => /^\d{4}-\d{2}-\d{2}$/.test(d || '');
+    let unit = db.units.find(x => x.id === s(o.unit)) || db.units.find(x => x.type === s(o.unitType) && x.status !== 'Bảo trì');
+    if (unit && ok(o.from) && ok(o.to) && o.to > o.from && N.diff(o.from, o.to) <= 60) { const q = N.quoteStay(db, unit, o.from, o.to, 'le'); items.push({ kind: 'room', unit: unit.id, from: o.from, to: o.to, nights: plain(q.nights), amount: q.total }); }
+    const qty = Math.min(60, Math.max(0, parseInt(o.qty) || 0)), prod = db.ticketProducts.find(p => p.id === s(o.product));
+    if (prod && qty && ok(o.tdate)) { const lot = N.pickLot(db, prod.id, qty, o.tdate); items.push({ kind: 'ticket', product: prod.id, date: o.tdate, qty, price: prod.prices.le, amount: qty * prod.prices.le, lot: lot ? lot.id : '' }); }
+    const room = items.find(i => i.kind === 'room'), ov = room && overlapIn(db.bookings.concat([{ id: '_new', status: 'Xác nhận', items: [room] }]), { id: '_new', status: 'Xác nhận', items: [room] });
+    const id = nextNum(db.bookings.map(b => b.id), 'BK-', 6);
+    const note = ['Đơn từ website', s(o.note), o.email ? 'Email: ' + s(o.email) : '', o.guests ? s(o.guests) + ' khách' : '', ov ? 'CẢNH BÁO: trùng lịch với ' + ov.other + ' — chọn căn khác' : '', !items.length ? 'Khách gửi: ' + s(o.unitType || o.productName || o.kind) : ''].filter(Boolean).join(' · ');
+    const b = { id, webId: s(o.id), customer: db.customers.some(x => x.id === 'KH001') ? 'KH001' : '', guest: name, phone, group: 'le', source: 'Website', items, payments: [], status: 'Báo giá', createdAt: N.today(), note, commission: 0 };
+    await putDoc(c, 'bookings', id, b, 'website');
+    await c.query('insert into web_orders(ip,data,booking_id) values($1,$2,$3)', [ip, JSON.stringify(o), id]);
+    await c.query("insert into audit(username,role,coll,item_id,action,after) values('website','web','bookings',$1,'Đơn website',$2)", [id, JSON.stringify(b)]);
+    await putDoc(c, 'log', Date.now().toString(36) + crypto.randomBytes(4).toString('hex'), { at: new Date().toISOString(), role: 'Website', action: 'Đơn mới từ website', detail: id + ' · ' + name }, 'website');
+    await c.query('commit');
+    return id;
+  } catch (e) { await c.query('rollback').catch(() => {}); throw e; } finally { c.release(); }
+}
+
+// ---------- HTTP ----------
+function send(res, code, obj, headers = {}) { const b = JSON.stringify(obj); res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers }); res.end(b); }
+const body = (req, max = 2e6) => new Promise((ok, no) => { let n = 0; const ch = []; req.on('data', d => { n += d.length; if (n > max) { no(new HttpErr(413, 'Dữ liệu quá lớn.')); req.destroy(); } else ch.push(d); }); req.on('end', () => { try { ok(ch.length ? JSON.parse(Buffer.concat(ch).toString('utf8')) : {}); } catch (_) { no(new HttpErr(400, 'Dữ liệu không đúng định dạng.')); } }); req.on('error', no); });
+const ipOf = req => String(req.headers['x-real-ip'] || req.socket.remoteAddress || '');
+const sessCookie = (t, age) => `nsid=${t}; Path=/api; HttpOnly; SameSite=Strict; Max-Age=${age}${SECURE ? '; Secure' : ''}`;
+
+const routes = {
+  'POST /api/login': async (req, res) => {
+    const ip = ipOf(req); if (limited('login:' + ip, 10, 15 * 60e3)) throw new HttpErr(429, 'Sai quá nhiều lần. Thử lại sau 15 phút.');
+    const { username, password } = await body(req, 1e4);
+    const { rows } = await pool.query('select * from users where lower(username)=lower($1)', [String(username || '').trim()]);
+    const u = rows[0];
+    if (!u || !u.active || !checkPass(String(password || ''), u.pass)) { hit('login:' + ip); throw new HttpErr(401, 'Sai tên đăng nhập hoặc mật khẩu.'); }
+    const t = crypto.randomBytes(32).toString('base64url');
+    await pool.query("insert into sessions(token,user_id,expires_at,ip,ua) values($1,$2,now()+interval '30 days',$3,$4)", [sha(t), u.id, ip, String(req.headers['user-agent'] || '').slice(0, 200)]);
+    await pool.query('update users set last_login=now() where id=$1', [u.id]);
+    await pool.query("delete from sessions where expires_at<now()");
+    send(res, 200, { ok: true, me: pubUser(u) }, { 'Set-Cookie': sessCookie(t, 30 * 864e2) });
+  },
+  'POST /api/logout': async (req, res) => { const t = cookies(req).nsid; if (t) await pool.query('delete from sessions where token=$1', [sha(t)]); send(res, 200, { ok: true }, { 'Set-Cookie': sessCookie('', 0) }); },
+  'GET /api/me': async (req, res, u) => send(res, 200, { me: pubUser(u) }),
+  'GET /api/version': async (req, res) => send(res, 200, { version: await maxSeq() }),
+  'GET /api/state': async (req, res, u) => { const { db, meta, version } = await loadAll(); send(res, 200, { db: project(db, u), meta: INTERNAL.includes(u.role) ? meta : {}, version, me: pubUser(u) }); },
+  'POST /api/patch': async (req, res, u) => send(res, 200, await applyPatch(u, await body(req))),
+  'POST /api/password': async (req, res, u) => {
+    const { old, password } = await body(req, 1e4);
+    if (!u.must_change && !checkPass(String(old || ''), u.pass)) throw new HttpErr(400, 'Mật khẩu hiện tại không đúng.');
+    if (String(password || '').length < 8) throw new HttpErr(400, 'Mật khẩu mới tối thiểu 8 ký tự.');
+    await pool.query('update users set pass=$1, must_change=false where id=$2', [hashPass(String(password)), u.id]);
+    await pool.query('delete from sessions where user_id=$1 and token<>$2', [u.id, sha(cookies(req).nsid)]);
+    send(res, 200, { ok: true });
+  },
+  'GET /api/users': async (req, res, u) => { need(u, ['gd']); const { rows } = await pool.query('select * from users order by id'); send(res, 200, { users: rows.map(pubUser) }); },
+  'POST /api/users': async (req, res, u) => {
+    need(u, ['gd']); const b = await body(req, 1e4);
+    const role = String(b.role || ''); if (!ROLES[role]) throw new HttpErr(400, 'Vai trò không hợp lệ.');
+    const fields = { name: String(b.name || '').trim().slice(0, 80), role, link: ['cn', 'ctv'].includes(role) ? String(b.link || '') : '', active: b.active !== false };
+    if (!fields.name) throw new HttpErr(400, 'Nhập họ tên.');
+    if (['cn', 'ctv'].includes(role) && !fields.link) throw new HttpErr(400, 'Chọn chủ nhà / CTV liên kết.');
+    if (b.id) {
+      if (+b.id === u.id && (fields.role !== 'gd' || !fields.active)) throw new HttpErr(400, 'Không thể tự hạ quyền hoặc khoá chính mình.');
+      await pool.query('update users set name=$1, role=$2, link=$3, active=$4 where id=$5', [fields.name, fields.role, fields.link, fields.active, +b.id]);
+      if (b.password) { if (String(b.password).length < 8) throw new HttpErr(400, 'Mật khẩu tối thiểu 8 ký tự.'); await pool.query('update users set pass=$1, must_change=true where id=$2', [hashPass(String(b.password)), +b.id]); await pool.query('delete from sessions where user_id=$1', [+b.id]); }
+      if (!fields.active) await pool.query('delete from sessions where user_id=$1', [+b.id]);
+    } else {
+      const un = String(b.username || '').trim().toLowerCase(); if (!/^[a-z0-9._-]{3,32}$/.test(un)) throw new HttpErr(400, 'Tên đăng nhập 3–32 ký tự: chữ thường không dấu, số, . _ -');
+      if (String(b.password || '').length < 8) throw new HttpErr(400, 'Mật khẩu tối thiểu 8 ký tự.');
+      try { await pool.query('insert into users(username,name,role,link,pass,active,must_change) values($1,$2,$3,$4,$5,$6,true)', [un, fields.name, fields.role, fields.link, hashPass(String(b.password)), fields.active]); }
+      catch (e) { if (e.code === '23505') throw new HttpErr(400, 'Tên đăng nhập đã tồn tại.'); throw e; }
+    }
+    await pool.query('insert into audit(user_id,username,role,coll,item_id,action,after) values($1,$2,$3,$4,$5,$6,$7)', [u.id, u.username, u.role, 'users', String(b.id || b.username), b.id ? 'Sửa tài khoản' : 'Tạo tài khoản', JSON.stringify({ ...fields, username: b.username, password: b.password ? '(đặt lại)' : undefined })]);
+    send(res, 200, { ok: true });
+  },
+  'GET /api/audit': async (req, res, u) => { need(u, ['gd', 'kt']); const { rows } = await pool.query('select id,at,username,role,coll,item_id,action,before,after from audit order by id desc limit 300'); send(res, 200, { audit: rows }); },
+  'GET /api/export': async (req, res, u) => { need(u, ['gd']); const { db } = await loadAll(); send(res, 200, db, { 'Content-Disposition': `attachment; filename="nestar-erp-${N.today()}.json"` }); },
+  'POST /api/wipe': async (req, res, u) => {
+    need(u, ['gd']); const b = await body(req, 1e4); if (b.confirm !== 'XOA DU LIEU MAU') throw new HttpErr(400, 'Gõ đúng XOA DU LIEU MAU để xác nhận.');
+    const c = await pool.connect();
+    try {
+      await c.query('begin'); await c.query('select pg_advisory_xact_lock(4242)');
+      const keep = ['priceGroups', 'items', 'laundryPrices', 'ticketProducts', 'teams'];
+      await c.query("update docs set deleted=true, seq=nextval('docs_seq'), updated_at=now(), updated_by=$2 where not deleted and coll <> 'config' and not (coll = any($1))", [keep, u.username]);
+      await putDoc(c, 'customers', 'KH001', { id: 'KH001', name: 'Khách lẻ', group: 'le', phone: '', note: '' }, u.username);
+      await c.query("insert into audit(user_id,username,role,coll,action,note) values($1,$2,$3,'*','Xoá dữ liệu mẫu','Giữ lại bảng giá, danh mục vật tư, giá giặt, sản phẩm vé, đội thuê ngoài')", [u.id, u.username, u.role]);
+      await c.query('commit');
+    } catch (e) { await c.query('rollback'); throw e; } finally { c.release(); }
+    send(res, 200, { ok: true });
+  },
+  'POST /api/web-order': async (req, res) => {
+    const ip = ipOf(req); if (limited('web:' + ip, 20, 3600e3)) throw new HttpErr(429, 'Gửi quá nhiều lần, vui lòng gọi hotline.');
+    hit('web:' + ip); const o = await body(req, 2e4); if (o.website) return send(res, 200, { ok: true });
+    const id = await webOrder(o, ip); send(res, 200, { ok: true, id });
+  }
+};
+const PUBLIC = ['POST /api/login', 'POST /api/logout', 'GET /api/version', 'POST /api/web-order'];
+function need(u, roles) { if (!roles.includes(u.role)) throw new HttpErr(403, 'Không có quyền.'); }
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://x'), key = req.method + ' ' + url.pathname;
+  const origin = req.headers.origin || '';
+  const cors = url.pathname === '/api/web-order' && ORIGINS.includes(origin) ? { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'POST', 'Access-Control-Allow-Headers': 'Content-Type', Vary: 'Origin' } : {};
+  if (req.method === 'OPTIONS') { res.writeHead(204, cors); return res.end(); }
+  const h = routes[key];
+  try {
+    if (!h) throw new HttpErr(404, 'Không tìm thấy.');
+    if (req.method === 'POST' && url.pathname !== '/api/web-order' && req.headers['x-nestar'] !== '1') throw new HttpErr(403, 'Yêu cầu không hợp lệ.');
+    let u = null;
+    if (!PUBLIC.includes(key)) { u = await auth(req); if (!u) throw new HttpErr(401, 'Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.'); }
+    if (cors['Access-Control-Allow-Origin']) for (const [k, v] of Object.entries(cors)) res.setHeader(k, v);
+    await h(req, res, u);
+  } catch (e) {
+    const code = e.code && typeof e.code === 'number' ? e.code : 500;
+    if (code === 500) console.error(new Date().toISOString(), key, e);
+    if (!res.headersSent) send(res, code, { ok: false, error: code === 500 ? 'Lỗi máy chủ, vui lòng thử lại.' : e.message, ...(e.extra || {}) }, cors);
+  }
+});
+
+// ---------- Khởi động / lệnh ----------
+(async () => {
+  const cmd = process.argv[2];
+  await migrate();
+  if (cmd === 'init') { const s = await seedIfEmpty(); console.log(s ? 'Đã tạo bảng và nạp dữ liệu mẫu.' : 'Đã có dữ liệu, giữ nguyên.'); return pool.end(); }
+  if (cmd === 'create-user') {
+    const [, , , un, role, name, link] = process.argv, pw = process.env.NEWPASS || '';
+    if (!un || !ROLES[role] || !name || pw.length < 8) { console.error('Cách dùng: NEWPASS=... node server.js create-user <tên> <gd|kt|vh|sale|cn|ctv> "<Họ tên>" [liên kết]'); process.exit(1); }
+    await pool.query('insert into users(username,name,role,link,pass) values($1,$2,$3,$4,$5) on conflict(username) do update set pass=excluded.pass, role=excluded.role, name=excluded.name, active=true', [un.toLowerCase(), name, role, link || '', hashPass(pw)]);
+    console.log('Đã tạo / cập nhật tài khoản ' + un); return pool.end();
+  }
+  if (cmd === 'count-users') { const { rows } = await pool.query('select count(*) n from users'); console.log(rows[0].n); return pool.end(); }
+  server.listen(PORT, '127.0.0.1', () => console.log('NESTAR ERP API chạy tại 127.0.0.1:' + PORT));
+})().catch(e => { console.error(e); process.exit(1); });

@@ -1,0 +1,10 @@
+{
+  "name": "nestar-erp-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Máy chủ API cho NESTAR ERP (Vịnh Travel)",
+  "main": "server.js",
+  "scripts": { "start": "node server.js", "init": "node server.js init" },
+  "engines": { "node": ">=18" },
+  "dependencies": { "pg": "^8.13.1" }
+}
