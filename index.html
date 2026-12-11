@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Đặt tour du lịch</title>
+<meta name="description" content="Đặt tour du lịch trực tuyến: chọn điểm đến, ngày đi, số khách và xem chi phí ước tính ngay.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: thân thiện, rõ ràng, như quầy lữ hành tốt.
+   IDEA: tấm vé lên máy bay (boarding pass) được in ra khi bạn điền form.
+   PICTURE: form một cột + vé sống động bên cạnh, cập nhật theo từng ô.
+   COLOUR and TYPE: xanh biển sâu, cát sáng, san hô làm điểm nhấn; Be Vietnam Pro.
+   LAYOUT: dải tiêu đề màu biển, dưới là form và vé; dưới 760px xếp chồng. */
+:root{color-scheme:light dark;--bg:light-dark(#f7f3ec,#0d1c22);--card:light-dark(#fff,#13272f);--ink:light-dark(#10262e,#eaf2f1);--mute:light-dark(#56707a,#9db4b8);--sea:light-dark(#0b5563,#0e4a55);--sea2:light-dark(#e3efee,#18343c);--coral:#ff6b4a;--line:light-dark(#d9d3c7,#24414a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Be Vietnam Pro",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1180px;margin:0 auto}
+h1,h2{line-height:1.08;text-wrap:balance;margin:0}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+.top{background:var(--sea);color:#f3faf9;padding-bottom:clamp(70px,9vw,110px)}
+.top h1{font-size:clamp(32px,5vw,50px);font-weight:800}
+.top p{margin:10px 0 28px;max-width:60ch;color:#cfe5e3;font-size:17px}
+</style>
+<header class="band top">
+  <div class="wrap">
+    <h1>Đặt tour du lịch</h1>
+    <p>Điền thông tin chuyến đi, xem chi phí ước tính ngay bên cạnh và gửi yêu cầu. Chúng tôi sẽ liên hệ lại để xác nhận.</p>
+  </div>
+</header>
+
+<style>
+.main{margin-top:calc(-1 * clamp(70px,9vw,110px));padding-top:0}
+.grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:clamp(18px,3vw,36px);align-items:start}
+@media(max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}}
+form{background:var(--card);border-radius:18px;padding:clamp(20px,3vw,34px);box-shadow:0 10px 40px #0b556322;border:1px solid var(--line)}
+fieldset{border:0;padding:0;margin:0 0 22px}
+legend{font-weight:700;font-size:19px;margin-bottom:12px;padding:0}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px}
+label{display:block;font-weight:500;font-size:14px;margin-bottom:6px}
+label .req{color:var(--coral);white-space:nowrap}
+input,select,textarea{width:100%;font:inherit;font-size:16px;min-height:46px;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+textarea{min-height:90px;resize:vertical}
+input:focus-visible,select:focus-visible,textarea:focus-visible{outline:none;border-color:var(--sea);box-shadow:0 0 0 3px #0b556333}
+.err{color:#d23c1f;font-size:13px;min-height:1em;margin-top:4px}
+.stepper{display:flex;align-items:center;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);min-height:46px}
+.stepper button{width:44px;height:44px;border:0;background:none;color:var(--ink);font-size:22px;cursor:pointer}
+.stepper output{flex:1;text-align:center;font-weight:700}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips label{margin:0;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border:1.5px solid var(--line);border-radius:999px;cursor:pointer;font-weight:500}
+.chips input{width:18px;min-height:0;height:18px;accent-color:var(--sea)}
+.chips label:has(input:checked){border-color:var(--sea);background:var(--sea2)}
+.submit{width:100%;min-height:52px;border:0;border-radius:12px;background:var(--coral);color:#fff;font:inherit;font-weight:700;font-size:17px;cursor:pointer}
+.submit:disabled{opacity:.6;cursor:wait}
+.submit:focus-visible{outline:3px solid var(--sea);outline-offset:2px}
+.note{font-size:13px;color:var(--mute);margin-top:10px}
+.done{background:var(--sea2);border-radius:14px;padding:18px 20px;margin-top:16px}
+form{position:relative}
+</style>
+<main class="band main">
+<div class="wrap">
+<section id="view-form" class="grid">
+  <form id="f" novalidate>
+    <fieldset>
+      <legend>Chuyến đi</legend>
+      <div class="row">
+        <div><label for="dest">Điểm đến <span class="req">*</span></label>
+          <select id="dest" name="dest" required></select><div class="err" id="e-dest"></div></div>
+        <div><label for="from">Khởi hành từ</label>
+          <select id="from" name="from"><option>TP. Hồ Chí Minh</option><option>Hà Nội</option><option>Đà Nẵng</option><option>Cần Thơ</option><option>Hải Phòng</option></select></div>
+      </div>
+      <div class="row" style="margin-top:14px">
+        <div><label for="d1">Ngày đi <span class="req">*</span></label><input type="date" id="d1" name="d1" required><div class="err" id="e-d1"></div></div>
+        <div><label for="d2">Ngày về <span class="req">*</span></label><input type="date" id="d2" name="d2" required><div class="err" id="e-d2"></div></div>
+      </div>
+      <div class="row" style="margin-top:14px">
+        <div><label id="l-ad">Người lớn</label><div class="stepper" aria-labelledby="l-ad"><button type="button" data-s="ad" data-d="-1" aria-label="Bớt người lớn">−</button><output id="ad">2</output><button type="button" data-s="ad" data-d="1" aria-label="Thêm người lớn">+</button></div></div>
+        <div><label id="l-ch">Trẻ em (dưới 12 tuổi)</label><div class="stepper" aria-labelledby="l-ch"><button type="button" data-s="ch" data-d="-1" aria-label="Bớt trẻ em">−</button><output id="ch">0</output><button type="button" data-s="ch" data-d="1" aria-label="Thêm trẻ em">+</button></div></div>
+      </div>
+      <div style="margin-top:14px"><label>Hạng phòng</label>
+        <div class="chips" id="room">
+          <label><input type="radio" name="room" value="Tiêu chuẩn" checked> Tiêu chuẩn</label>
+          <label><input type="radio" name="room" value="Cao cấp"> Cao cấp</label>
+          <label><input type="radio" name="room" value="Resort"> Resort</label>
+        </div></div>
+    </fieldset>
+    <fieldset>
+      <legend>Liên hệ</legend>
+      <div class="row">
+        <div><label for="name">Họ và tên <span class="req">*</span></label><input id="name" name="name" autocomplete="name" required><div class="err" id="e-name"></div></div>
+        <div><label for="phone">Số điện thoại <span class="req">*</span></label><input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" required><div class="err" id="e-phone"></div></div>
+      </div>
+      <div style="margin-top:14px"><label for="email">Email</label><input id="email" name="email" type="email" autocomplete="email"><div class="err" id="e-email"></div></div>
+      <div style="margin-top:4px"><label for="note">Ghi chú (ăn chay, xe đưa đón, dị ứng…)</label><textarea id="note" name="note"></textarea></div>
+    </fieldset>
+    <input name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px">
+    <button class="submit" id="go" type="submit">Gửi yêu cầu đặt tour</button>
+    <p class="note" id="status">Giá hiển thị là giá ước tính, nhân viên sẽ báo giá chính xác khi liên hệ.</p>
+  </form>
+
+<style>
+.pass{position:sticky;top:20px;background:var(--card);border-radius:18px;overflow:hidden;border:1px solid var(--line);box-shadow:0 10px 40px #0b556322}
+@media(max-width:760px){.pass{position:static}}
+.pass .hd{background:var(--coral);color:#fff;padding:14px 20px;display:flex;justify-content:space-between;font-weight:700;font-size:14px}
+.route{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:10px;padding:22px 20px 8px}
+.route b{display:block;font-size:clamp(20px,2.6vw,28px);font-weight:800;line-height:1.1}
+.route small{color:var(--mute);font-size:13px}
+.route .r{text-align:end}
+.route svg{width:64px;height:24px;color:var(--sea)}
+.kv{display:grid;grid-template-columns:1fr 1fr;gap:14px 16px;padding:14px 20px 20px}
+.kv small{display:block;color:var(--mute);font-size:13px}
+.kv span{font-weight:700;white-space:nowrap}
+.tear{border-top:2px dashed var(--line);margin:0 14px;position:relative}
+.tear::before,.tear::after{content:"";position:absolute;top:-12px;width:22px;height:22px;border-radius:50%;background:var(--bg)}
+.tear::before{left:-26px}.tear::after{right:-26px}
+.total{padding:18px 20px 22px}
+.total small{color:var(--mute);font-size:13px}
+.total b{display:block;font-size:clamp(30px,4vw,42px);font-weight:800;color:var(--sea);white-space:nowrap;line-height:1.1}
+:root[data-theme=dark] .total b{color:#7fd3cf}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .total b{color:#7fd3cf}}
+.total p{margin:6px 0 0;font-size:13px;color:var(--mute)}
+</style>
+  <aside class="pass" aria-live="polite">
+    <div class="hd"><span>VÉ TOUR</span><span id="p-code">—</span></div>
+    <div class="route">
+      <div><small>Từ</small><b id="p-from">TP. HCM</b></div>
+      <svg viewBox="0 0 64 24" aria-hidden="true"><path d="M2 12h52" stroke="currentColor" stroke-width="2" stroke-dasharray="4 4"/><path d="M50 5l10 7-10 7z" fill="currentColor"/></svg>
+      <div class="r"><small>Đến</small><b id="p-dest">—</b></div>
+    </div>
+    <div class="kv">
+      <div><small>Ngày đi</small><span id="p-d1">—</span></div>
+      <div><small>Ngày về</small><span id="p-d2">—</span></div>
+      <div><small>Số đêm</small><span id="p-n">—</span></div>
+      <div><small>Khách</small><span id="p-pax">2 người lớn</span></div>
+      <div><small>Phòng</small><span id="p-room">Tiêu chuẩn</span></div>
+      <div><small>Hành khách</small><span id="p-name">—</span></div>
+    </div>
+    <div class="tear"></div>
+    <div class="total"><small>Chi phí ước tính</small><b id="p-total">0 ₫</b><p id="p-unit">Chọn điểm đến và ngày để xem giá.</p></div>
+  </aside>
+</section>
+
+</div>
+</main>
+
+<script src="config.js"></script>
+<script>
+{
+const DEST=[ // giá mẫu / người lớn / đêm (VNĐ)
+ {n:"Đà Lạt",p:900000},{n:"Phú Quốc",p:1500000},{n:"Hạ Long",p:1300000},{n:"Hội An",p:1100000},
+ {n:"Nha Trang",p:1200000},{n:"Sa Pa",p:1000000},{n:"Côn Đảo",p:1800000},{n:"Bangkok (Thái Lan)",p:2200000},
+ {n:"Singapore",p:3200000},{n:"Seoul (Hàn Quốc)",p:3800000}];
+const ROOM={"Tiêu chuẩn":1,"Cao cấp":1.35,"Resort":1.8};
+const $=id=>document.getElementById(id);
+const f=$("f"),esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const vnd=n=>Math.round(n).toLocaleString("vi-VN")+" ₫";
+const today=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+const parse=s=>{if(!s)return null;const[y,m,d]=s.split("-").map(Number);return new Date(y,m-1,d)};
+const fmt=s=>{const d=parse(s);return d?d.toLocaleDateString("vi-VN",{day:"2-digit",month:"2-digit",year:"numeric"}):"—"};
+$("dest").innerHTML='<option value="">Chọn điểm đến…</option>'+DEST.map(d=>`<option>${esc(d.n)}</option>`).join("");
+$("d1").min=today();$("d2").min=today();
+const cnt={ad:2,ch:0};
+document.querySelectorAll(".stepper button").forEach(b=>b.addEventListener("click",()=>{const k=b.dataset.s,min=k==="ad"?1:0;cnt[k]=Math.max(min,Math.min(20,cnt[k]+Number(b.dataset.d)));$(k).value=cnt[k];$(k).textContent=cnt[k];calc()}));
+
+function nights(){const a=parse($("d1").value),b=parse($("d2").value);return a&&b?Math.round((b-a)/864e5):0}
+function calc(){
+  const d=DEST.find(x=>x.n===$("dest").value),n=nights(),room=f.room.value;
+  $("p-from").textContent=$("from").value.replace("TP. Hồ Chí Minh","TP. HCM");
+  $("p-dest").textContent=d?d.n.replace(/ \(.*\)/,""):"—";
+  $("p-d1").textContent=fmt($("d1").value);$("p-d2").textContent=fmt($("d2").value);
+  $("p-n").textContent=n>0?n+" đêm":"—";
+  $("p-pax").textContent=cnt.ad+" người lớn"+(cnt.ch?", "+cnt.ch+" trẻ em":"");
+  $("p-room").textContent=room;
+  $("p-name").textContent=$("name").value.trim()||"—";
+  $("p-code").textContent=d?d.n.slice(0,3).toUpperCase()+"-"+(n>0?n:0)+"N":"—";
+  let t=0;
+  if(d&&n>0){const per=d.p*ROOM[room];t=per*n*(cnt.ad+cnt.ch*0.6);$("p-unit").textContent=vnd(per)+" / người lớn / đêm · trẻ em 60%";}
+  else $("p-unit").textContent="Chọn điểm đến và ngày để xem giá.";
+  $("p-total").textContent=vnd(t);return t;
+}
+f.addEventListener("input",calc);f.addEventListener("change",calc);
+$("d1").addEventListener("change",()=>{$("d2").min=$("d1").value||today()});
+
+function check(){
+  const e={};const v=k=>$(k).value.trim();
+  if(!v("dest"))e.dest="Vui lòng chọn điểm đến.";
+  if(!v("d1"))e.d1="Chọn ngày đi."; else if(v("d1")<today())e.d1="Ngày đi đã qua.";
+  if(!v("d2"))e.d2="Chọn ngày về."; else if(v("d1")&&nights()<1)e.d2="Ngày về phải sau ngày đi.";
+  if(v("name").length<2)e.name="Nhập họ và tên.";
+  if(!/^(\+?84|0)\d{9,10}$/.test(v("phone").replace(/[\s.-]/g,"")))e.phone="Số điện thoại chưa đúng (VD: 0901234567).";
+  if(v("email")&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v("email")))e.email="Email chưa đúng.";
+  ["dest","d1","d2","name","phone","email"].forEach(k=>$("e-"+k).textContent=e[k]||"");
+  const first=Object.keys(e)[0];if(first)$(first).focus();
+  return !first;
+}
+
+const LS="tour-bookings";
+const ENDPOINT=(window.TOUR_CONFIG&&window.TOUR_CONFIG.endpoint)||"";
+const local=()=>{try{return JSON.parse(localStorage.getItem(LS)||"[]")}catch(_){return[]}};
+
+async function send(rec){
+  if(!ENDPOINT)return false;
+  if(ENDPOINT.includes("formspree.io")){
+    const r=await fetch(ENDPOINT,{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify(rec)});
+    return r.ok;
+  }
+  // Google Apps Script: text/plain tránh lỗi CORS preflight
+  const r=await fetch(ENDPOINT,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(rec)});
+  try{const j=await r.json();return j.ok===true}catch(_){return r.ok}
+}
+
+f.addEventListener("submit",async ev=>{
+  ev.preventDefault();if(!check())return;
+  if(f.website&&f.website.value)return; // bẫy chống spam
+  const rec={at:new Date().toISOString(),dest:$("dest").value,from:$("from").value,d1:$("d1").value,d2:$("d2").value,nights:nights(),
+    adults:cnt.ad,children:cnt.ch,room:f.room.value,name:$("name").value.trim(),phone:$("phone").value.trim(),email:$("email").value.trim(),note:$("note").value.trim(),estimate:Math.round(calc())};
+  $("go").disabled=true;$("go").textContent="Đang gửi…";
+  let ok=false;
+  try{ok=await send(rec)}catch(err){console.warn(err)}
+  if(!ok){try{const l=local();l.unshift(rec);localStorage.setItem(LS,JSON.stringify(l))}catch(_){}}
+  $("go").disabled=false;$("go").textContent="Gửi yêu cầu đặt tour";
+  const box=document.createElement("div");box.className="done";
+  box.innerHTML=ok?`<b>Đã gửi yêu cầu!</b><br>Cảm ơn ${esc(rec.name)}. Chúng tôi sẽ gọi lại số ${esc(rec.phone)} để xác nhận tour ${esc(rec.dest)}.`
+    :`<b>Chưa gửi được.</b><br>Kết nối đang gặp sự cố. Vui lòng thử lại sau ít phút hoặc gọi hotline của chúng tôi.`;
+  $("status").replaceWith(box);box.id="status";
+  if(ok){f.reset();cnt.ad=2;cnt.ch=0;$("ad").textContent=2;$("ch").textContent=0;calc()}
+});
+
+calc();
+}
+</script>
+</body>
+</html>
