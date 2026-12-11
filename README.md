@@ -16,6 +16,24 @@ erp/app.js, erp/style.css← giao diện ERP
 erp/core.js              ← dữ liệu mẫu + công thức tính (dùng chung cho web và ERP)
 ```
 
+## NESTAR ERP chạy thật — erp.vinhtravel.vn (VPS Vietnix)
+
+`server/` là máy chủ API (Node.js + PostgreSQL): đăng nhập từng người, phân quyền theo vai trò **và phạm vi dữ liệu** (chủ nhà chỉ thấy căn của mình, CTV chỉ thấy quỹ phòng/giá CTV/booking của mình), lưu từng bản ghi, chống bán trùng phòng phía máy chủ, báo xung đột khi hai người sửa cùng lúc, nhật ký trước/sau, nhận đơn từ website, sao lưu CSDL mỗi đêm.
+
+**Cài đặt lần đầu** (Ubuntu 24.04, đăng nhập root):
+```
+bash <(curl -fsSL https://vinhtravel.vn/server/setup.sh)
+```
+DNS: thêm bản ghi `A  erp  →  IP của VPS`. Nếu lúc cài DNS chưa nhận, sau đó chạy lại phần HTTPS:
+```
+bash <(curl -fsSL https://vinhtravel.vn/server/setup.sh) ssl
+```
+**Cập nhật** khi có bản mới trên GitHub: `nestar-update`. **Xem lỗi**: `journalctl -u nestar-erp -n 100`. **Sao lưu**: `/var/backups/nestar/` (giữ 14 ngày).
+
+**Nhận đơn website vào ERP**: vào vinhtravel.vn/admin → Cấu hình → Địa chỉ nhận đơn: `https://erp.vinhtravel.vn/api/web-order`.
+
+Cùng một giao diện `erp/`: mở ở vinhtravel.vn/erp là bản demo (dữ liệu trên trình duyệt); mở ở erp.vinhtravel.vn là hệ thống thật.
+
 ## Trang quản trị — vinhtravel.vn/admin
 
 Sửa chữ trang chủ, ảnh banner, căn hộ/villa (giá thường, cuối tuần, cao điểm), vé tàu, combo, bài viết (trình soạn có ảnh, link, YouTube), liên hệ, mùa cao điểm, địa chỉ nhận đơn. Bấm **Lưu thay đổi** → website cập nhật sau khoảng 1 phút. Mọi lần lưu đều có lịch sử trên GitHub, có thể khôi phục.
