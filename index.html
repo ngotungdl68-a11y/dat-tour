@@ -114,14 +114,14 @@
 .quick{margin-top:-34px;position:relative;z-index:3}
 .qbox{background:var(--card);border-radius:18px;box-shadow:0 18px 50px #0b455026;border:1px solid var(--line);padding:16px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) auto;gap:12px;align-items:end;animation:fade 1s var(--ease) 1s both}
 @media(max-width:860px){.qbox{grid-template-columns:repeat(2,minmax(0,1fr))}.qbox .btn{grid-column:1/-1}}
-@media(max-width:560px){.qbox{grid-template-columns:minmax(0,1fr);gap:12px;padding:16px 14px}}
+@media(max-width:560px){.qbox{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:14px}}
 </style>
 <div class="wrap quick">
   <form class="qbox" id="qf">
     <label>Nhận phòng<input type="date" id="qFrom" required></label>
     <label>Trả phòng<input type="date" id="qTo" required></label>
     <label>Số khách<select id="qGuests"><option value="2">2 khách</option><option value="3">3 khách</option><option value="4">4 khách</option><option value="6">5–6 khách</option><option value="12">7–12 khách</option></select></label>
-    <label>Đi tàu<select id="qShip"><option value="">Không cần vé tàu</option></select></label>
+    <label>Đi tàu<select id="qShip"><option value="">Không đi tàu</option></select></label>
     <button class="btn" type="submit">Xem giá</button>
   </form>
 </div>
@@ -136,7 +136,7 @@
 .room ul{margin:4px 0 8px;padding:0;list-style:none;color:var(--mute);font-size:14px}
 .room li::before{content:"·";margin-right:6px;color:var(--coral);font-weight:800}
 .room .price{margin-top:auto;display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:10px}
-.room .price b{font-size:22px;white-space:nowrap}.room .price small{display:block;color:var(--mute);font-size:13px}
+.room .price b{font-size:22px;white-space:nowrap}.room .price small{display:block;color:var(--mute);font-size:13px}.room .price .pv{white-space:nowrap;color:var(--mute);font-size:15px}.room .price .pv b{color:var(--ink)}
 .room .btn{min-height:42px;padding:0 16px}
 .tag{position:absolute;left:12px;top:12px;background:#fffaf3e6;color:#0d2f36;font-size:12px;font-weight:700;padding:4px 10px;border-radius:99px}
 </style>
@@ -221,7 +221,15 @@
 .tabs .long{display:inline}.tabs .short{display:none}
 @media(max-width:480px){.tabs .long{display:none}.tabs .short{display:inline}}
 .tabs button[aria-pressed=true]{background:var(--sea);color:#fff;box-shadow:0 6px 16px #0b4f5a40}
-.fg{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:16px 14px}
+.fg{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px 12px}
+.fg .c2{grid-column:span 2}.fg .c3{grid-column:span 3}.fg .c4{grid-column:span 4}.fg .c6,.fg .full{grid-column:1/-1}
+.extra summary{cursor:pointer;color:var(--sea);font-weight:600;font-size:14px;padding:4px 0;list-style:none}.extra summary::-webkit-details-marker{display:none}
+:root[data-theme=dark] .extra summary{color:#86d3cd}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .extra summary{color:#86d3cd}}
+.mini{display:none;align-items:baseline;flex-wrap:wrap;gap:4px 10px;margin:18px 0 12px;padding:12px 14px;border-radius:12px;background:var(--sea2)}
+.mini span{font-size:14px;color:var(--mute)}.mini b{font-size:22px;font-weight:800;white-space:nowrap}.mini small{flex-basis:100%;font-size:12px;color:var(--mute)}
+@media(max-width:860px){.mini{display:flex}.sum{display:none!important}}
+#go{margin-top:18px}@media(max-width:860px){#go{margin-top:0}}
 .fg .full{grid-column:1/-1}
 .fg [data-show]{animation:fade .45s var(--ease)}
 .err{color:#c2361a;font-size:13px;min-height:1em}
@@ -250,21 +258,23 @@
           <button type="button" data-k="combo" aria-pressed="false"><span class="long">Combo phòng + tàu</span><span class="short">Combo</span></button>
         </div>
         <div class="fg">
-          <label data-show="room combo">Loại căn<select id="type"></select></label>
-          <label data-show="room combo">Số khách<select id="guests"></select></label>
-          <label data-show="room combo"><span>Nhận phòng <span class="req">*</span></span><input type="date" id="from"><span class="err" id="e-from"></span></label>
-          <label data-show="room combo"><span>Trả phòng <span class="req">*</span></span><input type="date" id="to"><span class="err" id="e-to"></span></label>
-          <label data-show="ship combo">Tàu<select id="prod"></select></label>
-          <label data-show="ship combo">Số vé<input type="number" id="qty" min="1" max="40" value="2" inputmode="numeric"></label>
-          <label data-show="ship combo"><span>Ngày đi tàu <span class="req">*</span></span><input type="date" id="tdate"><span class="err" id="e-tdate"></span></label>
-          <label><span>Họ và tên <span class="req">*</span></span><input id="name" autocomplete="name"><span class="err" id="e-name"></span></label>
-          <label><span>Điện thoại / Zalo <span class="req">*</span></span><input id="phone" type="tel" autocomplete="tel" inputmode="tel"><span class="err" id="e-phone"></span></label>
-          <label class="full">Email<input id="email" type="email" autocomplete="email"><span class="err" id="e-email"></span></label>
-          <label class="full">Ghi chú (giờ đến, trẻ em, xe đưa đón…)<textarea id="note"></textarea></label>
+          <label data-show="room combo" class="c3"><span>Nhận phòng <span class="req">*</span></span><input type="date" id="from"><span class="err" id="e-from"></span></label>
+          <label data-show="room combo" class="c3"><span>Trả phòng <span class="req">*</span></span><input type="date" id="to"><span class="err" id="e-to"></span></label>
+          <label data-show="room combo" class="c4">Loại căn<select id="type"></select></label>
+          <label data-show="room combo" class="c2">Khách<select id="guests"></select></label>
+          <label data-show="ship combo" class="c4">Tàu<select id="prod"></select></label>
+          <label data-show="ship combo" class="c2">Số vé<input type="number" id="qty" min="1" max="40" value="2" inputmode="numeric"></label>
+          <label data-show="ship" class="c6"><span>Ngày đi tàu <span class="req">*</span></span><input type="date" id="tdate"><span class="err" id="e-tdate"></span></label>
+          <label class="c3"><span>Họ tên <span class="req">*</span></span><input id="name" autocomplete="name"><span class="err" id="e-name"></span></label>
+          <label class="c3"><span>Điện thoại <span class="req">*</span></span><input id="phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="Số Zalo"><span class="err" id="e-phone"></span></label>
+          <details class="c6 extra" id="extra"><summary>+ Email, ghi chú (không bắt buộc)</summary><div class="fg" style="margin-top:12px">
+            <label class="c6">Email<input id="email" type="email" autocomplete="email"><span class="err" id="e-email"></span></label>
+            <label class="c6">Ghi chú<textarea id="note" rows="2" placeholder="Giờ đến, trẻ em, xe đưa đón…"></textarea></label></div></details>
         </div>
         <input name="website" id="hp" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px">
-        <button class="btn" id="go" type="submit" style="width:100%;margin-top:18px">Gửi yêu cầu đặt</button>
-        <p class="sample" id="status">Gửi yêu cầu chưa phải thanh toán. Giá cuối cùng theo xác nhận của nhân viên.</p>
+        <div class="mini" aria-live="polite"><span>Tạm tính</span><b id="mTotal">0 ₫</b><small id="mNote"></small></div>
+        <button class="btn" id="go" type="submit" style="width:100%">Gửi yêu cầu đặt</button>
+        <p class="sample" id="status">Chưa cần thanh toán — nhân viên sẽ gọi xác nhận.</p>
       </form>
       <aside class="sum rv" style="--d:.12s" aria-live="polite">
         <div class="t" id="sTitle">Tạm tính</div>
@@ -313,7 +323,7 @@ for (const [id, k] of [['sRooms', 'roomsTitle'], ['sRoomsT', 'roomsText'], ['sSh
 
 // Thẻ
 $('rooms').innerHTML = rooms.map((r, i) => `<article class="room card rv" style="--d:${i * .07}s"><div class="pic">${V.pic(r.image, r.name, V.roomArt(r.type, i))}<span class="tag">${esc(r.type)} · ${r.guests} khách</span></div><div class="in"><h3>${esc(r.name)}</h3><ul>${(r.feats || []).filter(Boolean).map(f => `<li>${esc(f)}</li>`).join('')}</ul>
-  <div class="price"><div><small>từ</small><b>${vnd(r.price)}</b><small>/ đêm</small></div><button class="btn" type="button" data-pick="${esc(r.id)}">Chọn</button></div></div></article>`).join('');
+  <div class="price"><div><small>từ</small><span class="pv"><b>${vnd(r.price)}</b> / đêm</span></div><button class="btn" type="button" data-pick="${esc(r.id)}">Chọn</button></div></div></article>`).join('');
 $('tickets').innerHTML = tickets.map((t, i) => `<article class="ticket card rv${t.image ? ' has-pic' : ''}" style="--d:${i * .1}s">${t.image ? `<div class="pic">${V.pic(t.image, t.name, '')}</div>` : ''}<div class="l"><h3>${esc(t.name)}</h3><ul>${(t.itinerary || []).filter(Boolean).map(x => `<li>${esc(x)}</li>`).join('')}</ul></div><div class="r"><div><small>Người lớn</small><b>${vnd(t.price)}</b></div><button class="btn" type="button" data-ship="${esc(t.id)}">Đặt vé</button></div></article>`).join('');
 const nextLow = () => { let d = add(T, 1); for (let i = 0; i < 160; i++, d = add(d, 1)) if (!V.isPeak(d, P) && !V.isWeekend(d)) return d; return add(T, 1); };
 const d0 = nextLow();
@@ -334,6 +344,8 @@ const setGuests = () => { const r = room($('type').value); if (!r) return; const
 setGuests();
 ['from', 'to', 'tdate', 'qFrom', 'qTo'].forEach(k => $(k).min = T);
 $('from').value = d0; $('to').value = add(d0, 1); $('tdate').value = add(d0, 1); $('qFrom').value = d0; $('qTo').value = add(d0, 1);
+V.enhanceDates();
+$('qFrom').addEventListener('change', () => { if ($('qTo').value <= $('qFrom').value) $('qTo').value = add($('qFrom').value, 1); V.syncDates(); });
 function setKind(k) { kind = k; document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === k)); document.querySelectorAll('[data-show]').forEach(el => el.hidden = !el.dataset.show.split(' ').includes(k)); calc(); }
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => setKind(b.dataset.k));
 let last = 0;
@@ -349,6 +361,11 @@ function calc() {
   if (total !== last) { $('sTotal').classList.add('bump'); setTimeout(() => $('sTotal').classList.remove('bump'), 250); last = total; }
   $('sNote').textContent = (notes.join(' ') + ' Giá khách lẻ, chưa gồm phụ thu thêm người, trẻ em.').trim();
   $('sTitle').textContent = kind === 'room' ? 'Tạm tính phòng' : kind === 'ship' ? 'Tạm tính vé tàu' : 'Tạm tính combo';
+  if (kind === 'combo') $('tdate').value = $('to').value;
+  $('mTotal').textContent = vnd(total);
+  const nn = kind !== 'ship' && $('to').value > $('from').value ? Math.round((Date.parse($('to').value) - Date.parse($('from').value)) / 864e5) : 0;
+  $('mNote').textContent = [nn ? nn + ' đêm' : '', kind !== 'room' ? (+$('qty').value || 1) + ' vé tàu' : ''].filter(Boolean).join(' · ');
+  V.syncDates();
   return total;
 }
 $('type').onchange = () => { setGuests(); calc(); };
@@ -371,6 +388,7 @@ function check() {
   if (v('name').length < 2) e.name = 'Nhập họ và tên.';
   if (!/^(\+?84|0)\d{9,10}$/.test(v('phone').replace(/[\s.-]/g, ''))) e.phone = 'Số điện thoại chưa đúng (VD: 0901234567).';
   if (v('email') && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v('email'))) e.email = 'Email chưa đúng.';
+  if (e.email) $('extra').open = true;
   ['from', 'to', 'tdate', 'name', 'phone', 'email'].forEach(k => $('e-' + k).textContent = e[k] || '');
   const f = Object.keys(e)[0]; if (f) $(f).focus(); return !f;
 }
