@@ -109,6 +109,7 @@
 .quick{margin-top:-34px;position:relative;z-index:3}
 .qbox{background:var(--card);border-radius:18px;box-shadow:0 18px 50px #0b455026;border:1px solid var(--line);padding:16px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) auto;gap:12px;align-items:end;animation:fade 1s var(--ease) 1s both}
 @media(max-width:860px){.qbox{grid-template-columns:repeat(2,minmax(0,1fr))}.qbox .btn{grid-column:1/-1}}
+@media(max-width:560px){.qbox{grid-template-columns:minmax(0,1fr);gap:12px;padding:16px 14px}}
 </style>
 <div class="wrap quick">
   <form class="qbox" id="qf">
@@ -124,7 +125,8 @@
 .rooms{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,262px),1fr));gap:20px}
 .room{background:var(--card);border:1px solid var(--line);border-radius:20px;overflow:hidden;display:flex;flex-direction:column}
 .room .pic{height:180px}
-.room .in{padding:16px 18px 18px;display:flex;flex-direction:column;gap:6px;flex:1}
+.room .in{padding:18px 20px 20px;display:flex;flex-direction:column;gap:6px;flex:1}
+@media(max-width:560px){.rooms,.tickets,.combos,.posts{gap:16px}.room .pic{height:200px}.head{margin-bottom:22px}.band{padding:56px 0}}
 .room h3{font-size:21px}
 .room ul{margin:4px 0 8px;padding:0;list-style:none;color:var(--mute);font-size:14px}
 .room li::before{content:"·";margin-right:6px;color:var(--coral);font-weight:800}
@@ -207,11 +209,14 @@
 .book{background:var(--sea2)}
 .bgrid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:clamp(18px,3vw,36px);align-items:start}
 @media(max-width:860px){.bgrid{grid-template-columns:minmax(0,1fr)}}
-.bform{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:clamp(18px,3vw,30px)}
-.tabs{display:inline-flex;gap:4px;flex-wrap:wrap;margin-bottom:18px;padding:4px;border-radius:999px;background:var(--sea2)}
-.tabs button{font:inherit;font-weight:600;min-height:42px;padding:0 18px;border-radius:999px;border:0;background:transparent;color:var(--ink);cursor:pointer;transition:background .3s var(--ease),color .3s}
+.bform{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:clamp(18px,3vw,30px);position:relative}
+@media(max-width:560px){.bform{padding:18px 16px;border-radius:18px}.sum{border-radius:18px}.bgrid{gap:16px}}
+.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-bottom:20px;padding:4px;border-radius:14px;background:var(--sea2);max-width:480px}
+.tabs button{font:inherit;font-weight:600;font-size:15px;min-height:44px;padding:0 8px;border-radius:10px;border:0;background:transparent;color:var(--ink);cursor:pointer;white-space:nowrap;transition:background .3s var(--ease),color .3s}
+.tabs .long{display:inline}.tabs .short{display:none}
+@media(max-width:480px){.tabs .long{display:none}.tabs .short{display:inline}}
 .tabs button[aria-pressed=true]{background:var(--sea);color:#fff;box-shadow:0 6px 16px #0b4f5a40}
-.fg{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:14px}
+.fg{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:16px 14px}
 .fg .full{grid-column:1/-1}
 .fg [data-show]{animation:fade .45s var(--ease)}
 .err{color:#c2361a;font-size:13px;min-height:1em}
@@ -237,7 +242,7 @@
         <div class="tabs" role="group" aria-label="Loại đặt">
           <button type="button" data-k="room" aria-pressed="true">Phòng</button>
           <button type="button" data-k="ship" aria-pressed="false">Vé tàu</button>
-          <button type="button" data-k="combo" aria-pressed="false">Combo phòng + tàu</button>
+          <button type="button" data-k="combo" aria-pressed="false"><span class="long">Combo phòng + tàu</span><span class="short">Combo</span></button>
         </div>
         <div class="fg">
           <label data-show="room combo">Loại căn<select id="type"></select></label>
