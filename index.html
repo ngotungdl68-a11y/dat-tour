@@ -14,7 +14,8 @@
 <meta name="theme-color" content="#0b4f5a">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/site.css">
+<link rel="stylesheet" href="assets/site.css?v=20261211b">
+<script>addEventListener('error',function(){document.querySelectorAll('.rv,.rv-l').forEach(function(e){e.classList.add('in')})});</script>
 </head>
 <body>
 
@@ -301,11 +302,11 @@
 
 <footer class="foot" id="lien-he"></footer>
 
-<script src="config.js"></script>
-<script src="erp/core.js"></script>
-<script src="assets/site.js"></script>
+<script src="config.js?v=20261211b"></script>
+<script src="erp/core.js?v=20261211b"></script>
+<script src="assets/site.js?v=20261211b"></script>
 <script>
-(async () => {
+(async () => { try {
 const V = window.VT, $ = id => document.getElementById(id), esc = V.esc, vnd = V.vnd, T = V.today(), add = V.addDays;
 V.nav();
 const C = await V.load();
@@ -344,8 +345,8 @@ const setGuests = () => { const r = room($('type').value); if (!r) return; const
 setGuests();
 ['from', 'to', 'tdate', 'qFrom', 'qTo'].forEach(k => $(k).min = T);
 $('from').value = d0; $('to').value = add(d0, 1); $('tdate').value = add(d0, 1); $('qFrom').value = d0; $('qTo').value = add(d0, 1);
-V.enhanceDates();
-$('qFrom').addEventListener('change', () => { if ($('qTo').value <= $('qFrom').value) $('qTo').value = add($('qFrom').value, 1); V.syncDates(); });
+V.enhanceDates && V.enhanceDates();
+$('qFrom').addEventListener('change', () => { if ($('qTo').value <= $('qFrom').value) $('qTo').value = add($('qFrom').value, 1); V.syncDates && V.syncDates(); });
 function setKind(k) { kind = k; document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === k)); document.querySelectorAll('[data-show]').forEach(el => el.hidden = !el.dataset.show.split(' ').includes(k)); calc(); }
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => setKind(b.dataset.k));
 let last = 0;
@@ -365,7 +366,7 @@ function calc() {
   $('mTotal').textContent = vnd(total);
   const nn = kind !== 'ship' && $('to').value > $('from').value ? Math.round((Date.parse($('to').value) - Date.parse($('from').value)) / 864e5) : 0;
   $('mNote').textContent = [nn ? nn + ' đêm' : '', kind !== 'room' ? (+$('qty').value || 1) + ' vé tàu' : ''].filter(Boolean).join(' · ');
-  V.syncDates();
+  V.syncDates && V.syncDates();
   return total;
 }
 $('type').onchange = () => { setGuests(); calc(); };
@@ -417,6 +418,7 @@ setKind('room');
 const links = [...document.querySelectorAll('.nav nav a')];
 if ('IntersectionObserver' in window) { const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) links.forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + e.target.id)); }), { rootMargin: '-45% 0px -50% 0px' }); ['phong', 'tau', 'combo', 'cam-nang', 'lien-he'].forEach(id => $(id) && io.observe($(id))); }
 V.reveal();
+} catch (err) { console.error(err); document.querySelectorAll('.rv,.rv-l').forEach(e => e.classList.add('in')); }
 })();
 </script>
 </body>
