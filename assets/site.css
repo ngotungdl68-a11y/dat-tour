@@ -1,0 +1,75 @@
+/* Vịnh Travel — giao diện chung.
+   VOICE: ấm, rõ ràng, như đại lý địa phương đáng tin. IDEA: áp phích du lịch vịnh sống động.
+   PICTURE: cảnh vịnh SVG có sóng, tàu bập bềnh, mây trôi, chim bay (hoặc ảnh banner từ quản trị).
+   COLOUR and TYPE: xanh vịnh sâu, cát sáng, san hô bình minh; Be Vietnam Pro.
+   LAYOUT: menu dính, banner, tìm nhanh, phòng, tàu, combo, cẩm nang, form đặt, chân trang. */
+:root{color-scheme:light dark;--bg:light-dark(#fbf7f1,#0b1a1e);--card:light-dark(#fff,#12262b);--ink:light-dark(#0f2a30,#e9f1f0);--mute:light-dark(#5a6f74,#9db2b5);--line:light-dark(#e6ded2,#23393e);--sea:#0b4f5a;--sea2:light-dark(#e3efee,#173a40);--coral:#ff6b4a;--sand:light-dark(#f3e6d3,#1b2f33);--ease:cubic-bezier(.2,.75,.2,1)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html{scroll-behavior:smooth;scroll-padding-top:76px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Be Vietnam Pro",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.08;margin:0;text-wrap:balance}
+a{color:inherit}img{max-width:100%;display:block}
+.wrap{max-width:1200px;margin:0 auto;padding:0 max(4vw,16px)}
+.band{padding:clamp(56px,7vw,104px) 0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 22px;border-radius:999px;border:0;background:var(--coral);color:#fff;font:inherit;font-weight:700;text-decoration:none;cursor:pointer;white-space:nowrap;transition:transform .25s var(--ease),box-shadow .25s var(--ease),background .25s}
+.btn:hover{transform:translateY(-2px);box-shadow:0 10px 24px #ff6b4a44}
+.btn:active{transform:translateY(0)}
+.btn.ghost{background:transparent;color:inherit;box-shadow:inset 0 0 0 2px currentColor}.btn.ghost:hover{background:#ffffff33}
+.btn:focus-visible,a:focus-visible,button:focus-visible{outline:3px solid var(--coral);outline-offset:3px}
+.btn:disabled{opacity:.6;cursor:wait;transform:none}
+
+/* Menu */
+.nav{position:sticky;top:0;z-index:30;background:color-mix(in srgb,var(--sea) 92%,transparent);backdrop-filter:blur(10px);color:#f3faf9;transition:box-shadow .3s,background .3s}
+.nav.scrolled{box-shadow:0 8px 30px #0006;background:color-mix(in srgb,var(--sea) 97%,transparent)}
+.nav .wrap{display:flex;align-items:center;gap:20px;min-height:64px;transition:min-height .3s}
+.nav.scrolled .wrap{min-height:56px}
+.logo{font-weight:800;font-size:20px;text-decoration:none;display:flex;align-items:center;gap:10px}
+.logo svg{width:30px;height:30px}
+.nav nav{display:flex;gap:2px;flex-wrap:wrap;margin-left:auto}
+.nav nav a{text-decoration:none;padding:8px 12px;border-radius:999px;font-weight:500;font-size:15px;position:relative}
+.nav nav a::after{content:"";position:absolute;left:12px;right:12px;bottom:4px;height:2px;background:var(--coral);transform:scaleX(0);transform-origin:left;transition:transform .3s var(--ease)}
+.nav nav a:hover::after,.nav nav a.on::after{transform:scaleX(1)}
+.nav .btn{min-height:40px;padding:0 18px}
+@media(max-width:820px){.nav nav{display:none}.nav .btn{margin-left:auto}}
+
+/* Hiện dần khi cuộn */
+.js .rv{opacity:0;transform:translateY(28px);transition:opacity .8s var(--ease),transform .8s var(--ease);transition-delay:var(--d,0s)}
+.js .rv.in{opacity:1;transform:none}
+.js .rv-l{opacity:0;transform:translateX(-28px);transition:opacity .8s var(--ease),transform .8s var(--ease);transition-delay:var(--d,0s)}
+.js .rv-l.in{opacity:1;transform:none}
+
+/* Thẻ */
+.head{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:12px;margin-bottom:30px}
+.head h2{font-size:clamp(30px,3.6vw,44px);font-weight:800}
+.head p{margin:8px 0 0;color:var(--mute);max-width:62ch}
+.pic{position:relative;overflow:hidden;background:var(--sea2)}
+.pic img,.pic svg{width:100%;height:100%;object-fit:cover;transition:transform 1.2s var(--ease)}
+.card:hover .pic img,.card:hover .pic svg{transform:scale(1.07)}
+.card{transition:transform .4s var(--ease),box-shadow .4s var(--ease)}
+.card:hover{transform:translateY(-6px);box-shadow:0 22px 50px #0b455026}
+input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:12px;min-height:48px;padding:10px 12px;width:100%;transition:border-color .2s,box-shadow .2s}
+textarea{min-height:90px;resize:vertical}
+input:focus-visible,select:focus-visible,textarea:focus-visible{outline:none;border-color:var(--sea);box-shadow:0 0 0 4px #0b4f5a2e}
+label{display:flex;flex-direction:column;gap:5px;font-size:14px;font-weight:500}
+.req{color:var(--coral)}
+.sample{font-size:13px;color:var(--mute);margin-top:14px}
+
+/* Chân trang */
+.foot{background:#08343c;color:#cfe3e1;padding:0 0 30px;font-size:15px;position:relative}
+.foot .wave{display:block;width:100%;height:60px;margin-top:-1px;color:var(--bg)}
+.foot .g{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:24px;padding-top:20px}
+.foot h3{color:#fff;font-size:17px;margin-bottom:8px}
+.foot p{margin:4px 0}
+.foot small{display:block;margin-top:26px;color:#8fb3b1}
+
+/* Bài viết */
+.prose{font-size:18px;line-height:1.75;max-width:70ch}
+.prose h2{font-size:28px;margin:1.6em 0 .5em}.prose h3{font-size:22px;margin:1.4em 0 .4em}
+.prose p,.prose ul,.prose ol{margin:0 0 1em}
+.prose img{border-radius:14px;margin:1.2em 0;height:auto}
+.prose a{color:var(--sea);font-weight:600}
+.prose blockquote{margin:1.2em 0;padding:4px 0 4px 18px;border-left:4px solid var(--coral);color:var(--mute)}
+.prose .yt{position:relative;aspect-ratio:16/9;margin:1.2em 0;border-radius:14px;overflow:hidden}.prose .yt iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}.js .rv,.js .rv-l{opacity:1;transform:none}}
