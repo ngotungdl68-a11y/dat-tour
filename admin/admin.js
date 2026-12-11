@@ -93,7 +93,7 @@ function setP(p, v) { const ks = p.split('.'), last = ks.pop(); const o = ks.red
 // ---------- Đăng nhập ----------
 function loginView(msg) {
   app.innerHTML = `<div class="login"><div class="lcard">
-    <h1>Vịnh Travel</h1><p class="sub">Đăng nhập trang quản trị website</p>
+    <h1><img src="../assets/logo.svg" alt="Vịnh Travel"></h1><p class="sub">Đăng nhập trang quản trị website</p>
     <form id="lf" novalidate>
       <label class="f">Mã truy cập GitHub<input id="tok" type="password" autocomplete="current-password" placeholder="github_pat_…" required></label>
       <label class="chk"><input type="checkbox" id="rem" checked> Ghi nhớ trên máy này</label>
@@ -132,7 +132,7 @@ function logout() {
 // ---------- Khung ----------
 const MENU = [['dash', 'Tổng quan'], ['home', 'Trang chủ'], ['rooms', 'Căn hộ & villa'], ['tickets', 'Vé du thuyền'], ['combos', 'Combo'], ['posts', 'Bài viết'], ['images', 'Thư viện ảnh'], ['contact', 'Liên hệ & thương hiệu'], ['settings', 'Cấu hình']];
 function start() {
-  app.innerHTML = `<div class="shell"><aside class="side" id="side"><div class="brand">${esc(S.C.brand?.name || 'Vịnh Travel')}</div><div class="who">${S.user ? '@' + esc(S.user) : 'Đã đăng nhập'}</div><nav id="nav"></nav>
+  app.innerHTML = `<div class="shell"><aside class="side" id="side"><div class="brand"><img src="../assets/logo-ngang-white.svg" alt="${esc(S.C.brand?.name || 'Vịnh Travel')}"><small>Quản trị website</small></div><div class="who">${S.user ? '@' + esc(S.user) : 'Đã đăng nhập'}</div><nav id="nav"></nav>
     <nav style="margin-top:auto;border-top:1px solid #ffffff14"><a href="${esc(CFG.site)}" target="_blank" rel="noopener">Xem website ↗</a><a href="#" id="out">Đăng xuất</a></nav></aside>
     <div class="main"><header class="top"><button class="menu" id="menu" aria-label="Menu">☰</button><h1 id="title"></h1><span id="st"></span><button class="btn" id="saveBtn">Lưu thay đổi</button></header><div class="content" id="view"></div></div></div>`;
   $('out').onclick = e => { e.preventDefault(); logout(); };
