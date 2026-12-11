@@ -41,7 +41,7 @@ main{padding:clamp(14px,2.5vw,28px) clamp(14px,3vw,32px) 60px;max-width:1500px}
 .kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,170px),1fr));gap:12px}
 .kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
 .kpi small{display:block;color:var(--mute);font-size:13px}
-.kpi b{display:block;font-size:clamp(20px,2vw,26px);font-weight:800;white-space:nowrap;line-height:1.25}
+.kpi b{display:block;font-size:clamp(19px,1.7vw,24px);font-weight:800;line-height:1.25;overflow-wrap:anywhere}
 .kpi em{font-style:normal;font-size:12px;color:var(--mute)}
 .kpi.hero{background:var(--sea);color:#fff;border-color:var(--sea)}.kpi.hero small,.kpi.hero em{color:#bfe0df}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
