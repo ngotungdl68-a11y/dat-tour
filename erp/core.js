@@ -318,7 +318,9 @@
   function pushWeb(o) { try { const q = webQueue(); q.push(o); localStorage.setItem(WEBQ, JSON.stringify(q)); return true; } catch (_) { return false; } }
   function clearWeb() { try { localStorage.removeItem(WEBQ); } catch (_) {} }
 
-  W.NESTAR = { D, S, addDays, diff, today, ym, daysInMonth, monthStart, monthEnd, addMonths, dow, fmtD, fmtM, money, vnd, tr, esc,
+  // Hệ thống thật: chạy tại erp.vinhtravel.vn (hoặc trang đặt cờ NESTAR_API)
+  const API = !!W.NESTAR_API || (typeof location !== 'undefined' && /^erp\./.test(location.hostname));
+  W.NESTAR = { API, D, S, addDays, diff, today, ym, daysInMonth, monthStart, monthEnd, addMonths, dow, fmtD, fmtM, money, vnd, tr, esc,
     TYPE_MULT, COEF, isPeak, isWeekend, nightPrice, floorPrice, quoteStay, ticketPrice,
     allocate, contractValue, allocByMonth, allocUpTo, allocInMonth,
     bkTotal, bkPaid, isActive, ACTIVE, overlap, roomNights, ticketStock, pickLot,

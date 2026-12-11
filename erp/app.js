@@ -1,9 +1,13 @@
-/* NESTAR ERP — giao diện demo. Mọi số liệu lấy từ core.js (dữ liệu mẫu trên trình duyệt). */
+/* NESTAR ERP — giao diện. Hai chế độ:
+   - Bản demo (vinhtravel.vn/erp): dữ liệu mẫu trên trình duyệt, đổi vai trò tự do.
+   - Hệ thống thật (erp.vinhtravel.vn): đăng nhập, dữ liệu dùng chung trên máy chủ, đồng bộ từng thay đổi. */
 (function () {
 'use strict';
 const N = window.NESTAR, $ = id => document.getElementById(id);
 const { esc, vnd, money, tr, fmtD, fmtM, ym, today, addDays, diff } = N;
-let db = N.load();
+const API = N.API;
+let db = API ? null : N.load();
+let me = null, meta = {}, version = 0, base = null, syncing = Promise.resolve(), stale = false;
 const T = today();
 const st = { role: 'gd', who: '', month: ym(T), route: '', sel: {}, filter: {} };
 try { Object.assign(st, JSON.parse(localStorage.getItem('nestar-erp-ui') || '{}'), { route: '' }); } catch (_) {}
@@ -39,9 +43,47 @@ function table(cols, rows, o = {}) {
   return `<div class="scroll tw"><table class="${o.stack === false ? '' : 'stack'}"><thead><tr>${th}</tr></thead><tbody>${tb}</tbody>${tf}</table></div>`;
 }
 const sec = (h, hint, body, actions) => `<section class="sec"><div class="bar"><div class="sp"><h2>${esc(h)}</h2>${hint ? `<p class="hint mute" style="margin:2px 0 0;font-size:13px">${hint}</p>` : ''}</div>${actions || ''}</div>${body}</section>`;
-function toast(m) { const t = $('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2600); }
-function log(action, detail) { db.log.unshift({ at: new Date().toISOString(), role: ROLES[st.role], action, detail }); if (db.log.length > 400) db.log.length = 400; }
-function commit(msg) { if (!N.save(db)) toast('Không lưu được: bộ nhớ trình duyệt đầy hoặc bị chặn.'); else if (msg) toast(msg); render(); }
+function toast(m, long) { const t = $('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), long ? 6000 : 2600); }
+function log(action, detail) { db.log.unshift({ at: new Date().toISOString(), role: API ? me.name : ROLES[st.role], action, detail }); if (!API && db.log.length > 400) db.log.length = 400; }
+function commit(msg) {
+  if (API) { if (msg) toast(msg); render(); syncing = syncing.then(sync); return; }
+  if (!N.save(db)) toast('Không lưu được: bộ nhớ trình duyệt đầy hoặc bị chặn.'); else if (msg) toast(msg); render();
+}
+
+// ---------- Đồng bộ với máy chủ (hệ thống thật) ----------
+const COLLS = ['priceGroups', 'units', 'owners', 'contracts', 'ownerContracts', 'staff', 'teams', 'items', 'laundryPrices', 'ticketProducts', 'ticketContracts', 'ticketLots', 'customers', 'bookings', 'jobs', 'issues', 'laundry', 'stockIn', 'utilities', 'ledger', 'statements'];
+const CFGK = ['kits', 'ownerPrices', 'capacity', 'seededAt'];
+async function api(method, path, body) {
+  const r = await fetch(path, { method, credentials: 'same-origin', headers: { 'x-nestar': '1', ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' });
+  let j = {}; try { j = await r.json(); } catch (_) {}
+  if (r.status === 401 && path !== '/api/login' && path !== '/api/password') { loginView(me ? j.error : ''); throw Object.assign(new Error(j.error || 'Hết phiên đăng nhập'), { silent: true }); }
+  if (!r.ok) throw new Error(j.error || 'Lỗi ' + r.status);
+  return j;
+}
+function snapshot() { base = { log: db.log.length }; for (const c of COLLS) base[c] = new Map((db[c] || []).map(x => [String(x.id), JSON.stringify(x)])); for (const k of CFGK) base['$' + k] = JSON.stringify(db[k]); }
+function diffPatch() {
+  const colls = {};
+  for (const c of COLLS) {
+    const up = [], del = [], seen = new Set();
+    for (const x of db[c] || []) { const id = String(x.id), s = JSON.stringify(x), b = base[c].get(id); seen.add(id); if (b === undefined) up.push({ item: x, v: null }); else if (b !== s) up.push({ item: x, v: meta[c]?.[id] ?? null }); }
+    for (const id of base[c].keys()) if (!seen.has(id)) del.push({ id, v: meta[c]?.[id] });
+    if (up.length || del.length) colls[c] = { upsert: up, del };
+  }
+  const config = {}; for (const k of CFGK) if (JSON.stringify(db[k]) !== base['$' + k]) config[k] = db[k];
+  return { colls, config, log: db.log.slice(0, Math.max(0, db.log.length - base.log)) };
+}
+async function sync() {
+  const p = diffPatch(); if (!Object.keys(p.colls).length && !Object.keys(p.config).length && !p.log.length) return;
+  try {
+    const r = await api('POST', '/api/patch', p);
+    if (Object.keys(r.remap || {}).length) { let s = JSON.stringify(db); for (const [a, b] of Object.entries(r.remap)) s = s.split(JSON.stringify(a)).join(JSON.stringify(b)); db = JSON.parse(s); toast('Mã mới: ' + Object.values(r.remap).join(', ') + ' (người khác vừa dùng mã cũ).'); }
+    for (const [c, m] of Object.entries(r.seqs || {})) Object.assign(meta[c] = meta[c] || {}, m);
+    version = r.version; snapshot(); if (Object.keys(r.remap || {}).length) render();
+  } catch (e) { if (!e.silent) toast('Chưa lưu được: ' + e.message + ' Đã tải lại dữ liệu mới nhất.', true); await reload(); }
+}
+function clearCache() { Object.keys(_pl).forEach(k => delete _pl[k]); Object.keys(_al).forEach(k => delete _al[k]); }
+async function reload() { const r = await api('GET', '/api/state'); db = r.db; meta = r.meta || {}; version = r.version; me = r.me; snapshot(); clearCache(); stale = false; if ($('modal').hidden) render(); }
+setInterval(async () => { if (!API || !me || document.hidden) return; try { const r = await api('GET', '/api/version'); if (r.version > version) { await syncing; if ($('modal').hidden) await reload(); else stale = true; } } catch (_) {} }, 20000);
 const nextId = (pre, list, w = 4) => pre + String(list.reduce((m, x) => Math.max(m, parseInt(String(x.id).replace(/\D/g, '').slice(-w)) || 0), 0) + 1).padStart(w, '0');
 const months = (n) => { const out = []; for (let i = n - 1; i >= 0; i--) out.push(ym(N.addMonths(st.month + '-01', -i))); return out; };
 
@@ -102,14 +144,14 @@ function alerts() {
 // ---------- Modal ----------
 let onOk = null;
 function modal(title, body, ok, okLabel = 'Lưu') {
-  $('mTitle').textContent = title; $('mBody').innerHTML = body; $('mErr').textContent = ''; onOk = ok;
-  $('mOk').hidden = !ok; $('mOk').textContent = okLabel; $('modal').hidden = false;
+  $('sheet').oninput = null; $('mTitle').textContent = title; $('mBody').innerHTML = body; $('mErr').textContent = ''; onOk = ok;
+  $('mOk').hidden = !ok; $('mOk').textContent = okLabel; $('modal').hidden = false; $('modal').dataset.lock = ''; $('sheet').querySelectorAll('[data-act=close]').forEach(b => b.hidden = false);
   setTimeout(() => ($('mBody').querySelector('input,select,textarea') || $('mOk')).focus(), 30);
 }
-function closeModal() { $('modal').hidden = true; onOk = null; }
-$('sheet').addEventListener('submit', e => { e.preventDefault(); if (!onOk) return closeModal(); const f = Object.fromEntries(new FormData($('sheet'))); $('sheet').querySelectorAll('input[type=checkbox]').forEach(c => f[c.name] = c.checked); const r = onOk(f); if (typeof r === 'string') $('mErr').textContent = r; else closeModal(); });
-$('modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('modal').hidden) closeModal(); if (e.key === 'Enter' && e.target.matches('tr.click')) e.target.click(); });
+function closeModal() { $('modal').hidden = true; onOk = null; if (stale) reload().catch(() => {}); }
+$('sheet').addEventListener('submit', async e => { e.preventDefault(); if (!onOk) return closeModal(); const f = Object.fromEntries(new FormData($('sheet'))); $('sheet').querySelectorAll('input[type=checkbox]').forEach(c => f[c.name] = c.checked); const ok = $('mOk'); ok.disabled = true; let r; try { r = await onOk(f); } finally { ok.disabled = false; } if (typeof r === 'string') $('mErr').textContent = r; else { $('modal').dataset.lock = ''; closeModal(); } });
+$('modal').addEventListener('click', e => { if (e.target.id === 'modal' && !$('modal').dataset.lock) closeModal(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('modal').hidden && !$('modal').dataset.lock) closeModal(); if (e.key === 'Enter' && e.target.matches('tr.click')) e.target.click(); });
 const field = (name, label, type = 'text', val = '', o = {}) => type === 'select' ? `<label class="${o.full ? 'full' : ''}">${esc(label)}<select name="${name}" ${o.req ? 'required' : ''}>${o.options}</select></label>`
   : type === 'textarea' ? `<label class="full">${esc(label)}<textarea name="${name}">${esc(val)}</textarea></label>`
   : type === 'checkbox' ? `<label class="chk ${o.full ? 'full' : ''}"><input type="checkbox" name="${name}" ${val ? 'checked' : ''}> ${esc(label)}</label>`
@@ -617,8 +659,41 @@ V['bao-cao'] = () => {
 V['phan-quyen'] = () => `${table([{ h: 'Vai trò' }, { h: 'Quyền chính' }], [['Giám đốc', 'Toàn bộ'], ['Quản lý kinh doanh', 'Sale, booking, giá'], ['Quản lý nguồn phòng', 'Hợp đồng, quỹ, nguồn căn'], ['Quản lý nguồn vé', 'Hợp đồng, tồn vé'], ['Quản lý vận hành', 'Giao việc, dịch vụ, nghiệm thu'], ['Admin booking', 'Giữ và xác nhận'], ['Sale', 'Bán, chăm sóc khách'], ['Kế toán', 'Tài chính, công nợ, đối soát'], ['Kho', 'Nhập xuất, cấp phát'], ['Nhân viên vận hành', 'Công việc được giao'], ['Chủ nhà', 'Căn của mình'], ['CTV/đại lý', 'Giá, quỹ, booking của mình']].map(r => r.map(esc)))}
   ${sec('Màn hình theo vai trò trong bản demo', 'Đổi vai trò ở góc trên để xem đúng góc nhìn. Bản chính thức cần đăng nhập, xác thực và phân quyền theo phạm vi dữ liệu trên máy chủ.', table([{ h: 'Màn hình' }, ...Object.values(ROLES).map(r => ({ h: r }))], ALL.map(([k, l, r]) => [esc(l), ...Object.keys(ROLES).map(x => r.split(' ').includes(x) ? '✓' : '')]), { stack: false }))}`;
 
-V['nhat-ky'] = () => `<div class="bar"><p class="sp mute" style="margin:0">Mọi thao tác lưu người thực hiện, thời điểm và nội dung. Dữ liệu demo nằm trên trình duyệt này.</p><button class="btn ghost" data-act="export">Sao lưu (tải JSON)</button><label class="btn ghost" style="display:inline-flex;align-items:center">Khôi phục<input type="file" id="importFile" accept=".json" hidden></label><button class="btn coral" data-act="reset">Đặt lại dữ liệu mẫu</button></div>
+V['nhat-ky'] = () => API ? auditView() : `<div class="bar"><p class="sp mute" style="margin:0">Mọi thao tác lưu người thực hiện, thời điểm và nội dung. Dữ liệu demo nằm trên trình duyệt này.</p><button class="btn ghost" data-act="export">Sao lưu (tải JSON)</button><label class="btn ghost" style="display:inline-flex;align-items:center">Khôi phục<input type="file" id="importFile" accept=".json" hidden></label><button class="btn coral" data-act="reset">Đặt lại dữ liệu mẫu</button></div>
   ${table([{ h: 'Thời điểm' }, { h: 'Vai trò' }, { h: 'Thao tác' }, { h: 'Nội dung' }], db.log.slice(0, 200).map(l => [new Date(l.at).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' }), esc(l.role), esc(l.action), esc(l.detail)]))}`;
+
+function auditView() {
+  setTimeout(async () => { try { const r = await api('GET', '/api/audit'); const box = $('auditBox'); if (!box) return; const short = o => o ? esc(JSON.stringify(o).slice(0, 160)) + (JSON.stringify(o).length > 160 ? '…' : '') : '';
+    box.innerHTML = table([{ h: 'Thời điểm' }, { h: 'Người làm' }, { h: 'Thao tác' }, { h: 'Bản ghi' }, { h: 'Trước' }, { h: 'Sau' }], r.audit.map(a => [new Date(a.at).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' }), esc(a.username) + '<br><span class="mute" style="font-size:12px">' + esc(ROLES[a.role] || a.role) + '</span>', esc(a.action), esc(a.coll) + ' · ' + esc(a.item_id || ''), `<span class="mute" style="font-size:12px">${short(a.before)}</span>`, `<span style="font-size:12px">${short(a.after)}</span>`])); } catch (e) { if ($('auditBox')) $('auditBox').textContent = e.message; } }, 0);
+  return `<div class="bar"><p class="sp mute" style="margin:0">Mọi thay đổi trên máy chủ được ghi lại: ai làm, lúc nào, dữ liệu trước và sau. Máy chủ tự sao lưu cơ sở dữ liệu mỗi đêm, giữ 14 ngày.</p>${st.role === 'gd' ? '<a class="btn ghost" href="/api/export">Tải bản sao lưu (JSON)</a><button class="btn coral" data-act="wipe">Xoá dữ liệu mẫu, bắt đầu dùng thật</button>' : ''}</div><div id="auditBox"><div class="empty">Đang tải nhật ký…</div></div>`;
+}
+let users = null;
+V['tai-khoan'] = () => {
+  setTimeout(async () => { try { users = (await api('GET', '/api/users')).users; const box = $('userBox2'); if (box) box.innerHTML = table([{ h: 'Tên đăng nhập' }, { h: 'Họ tên' }, { h: 'Vai trò' }, { h: 'Liên kết' }, { h: 'Lần đăng nhập cuối' }, { h: 'Trạng thái' }], users.map(x => Object.assign([`<b>${esc(x.username)}</b>`, esc(x.name), esc(ROLES[x.role]), esc(x.role === 'cn' ? owner(x.link).name || x.link : x.role === 'ctv' ? cust(x.link).name || x.link : '—'), x.last_login ? new Date(x.last_login).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' }) : '<span class="mute">Chưa</span>', x.active ? (x.must_change ? '<span class="b warn">Chờ đổi mật khẩu</span>' : '<span class="b ok">Hoạt động</span>') : '<span class="b bad">Đã khoá</span>'], { _click: 'user-edit', _id: x.id }))); } catch (e) { if ($('userBox2')) $('userBox2').textContent = e.message; } }, 0);
+  return `<div class="bar"><p class="sp mute" style="margin:0">Mỗi người một tài khoản. Chủ nhà chỉ thấy căn của mình; CTV chỉ thấy quỹ phòng, giá CTV và booking của mình. Mật khẩu tạm phải đổi ở lần đăng nhập đầu.</p><button class="btn" data-act="user-new">+ Tài khoản</button></div><div id="userBox2"><div class="empty">Đang tải…</div></div>`;
+};
+function userForm(id) {
+  const x = id ? users.find(u => u.id === +id) : { username: '', name: '', role: 'sale', link: '', active: true };
+  const links = r => r === 'cn' ? db.owners.map(o => [o.id, o.name]) : r === 'ctv' ? db.customers.filter(c => c.group !== 'le').map(c => [c.id, c.name]) : [];
+  modal(id ? 'Sửa tài khoản ' + x.username : 'Tạo tài khoản', `<div class="fg">${id ? '' : field('username', 'Tên đăng nhập (chữ thường, không dấu)', 'text', '', { req: 1, ph: 'vd: ketoan.lan' })}${field('name', 'Họ tên', 'text', x.name, { req: 1 })}
+    ${field('role', 'Vai trò', 'select', '', { options: Object.entries(ROLES).map(([k, v]) => opt(k, v, x.role)).join('') })}
+    <label id="linkWrap">Liên kết với<select name="link"></select></label>
+    ${field('password', id ? 'Đặt lại mật khẩu tạm (để trống = giữ nguyên)' : 'Mật khẩu tạm (tối thiểu 8 ký tự)', 'text', '', { ph: id ? '' : 'người dùng sẽ phải đổi khi đăng nhập' })}
+    ${field('active', 'Cho phép đăng nhập', 'checkbox', x.active)}</div><p class="mute" style="font-size:12px">Gửi mật khẩu tạm cho người dùng qua kênh riêng (gặp trực tiếp, Zalo cá nhân). Hệ thống buộc đổi mật khẩu ở lần đăng nhập đầu.</p>`, async f => {
+    try { await api('POST', '/api/users', { id: id ? +id : undefined, username: f.username, name: f.name, role: f.role, link: f.link, password: f.password || undefined, active: !!f.active }); toast('Đã lưu tài khoản'); render(); } catch (e) { return e.message; }
+  });
+  const sel = $('sheet').querySelector('[name=role]'), ls = $('sheet').querySelector('[name=link]');
+  const upd = () => { const L = links(sel.value); $('linkWrap').hidden = !L.length; ls.innerHTML = L.map(([k, v]) => opt(k, v, x.link)).join(''); };
+  sel.onchange = upd; upd();
+}
+function passwordForm(force) {
+  modal(force ? 'Đặt mật khẩu mới' : 'Đổi mật khẩu', `${force ? '<p>Đây là lần đăng nhập đầu, vui lòng đặt mật khẩu riêng của bạn.</p>' : ''}<div class="fg">${force ? '' : field('old', 'Mật khẩu hiện tại', 'password', '')}${field('password', 'Mật khẩu mới (tối thiểu 8 ký tự)', 'password', '')}${field('again', 'Nhập lại mật khẩu mới', 'password', '')}</div>`, async f => {
+    if (f.password.length < 8) return 'Mật khẩu tối thiểu 8 ký tự.';
+    if (f.password !== f.again) return 'Hai lần nhập không khớp.';
+    try { await api('POST', '/api/password', { old: f.old, password: f.password }); me.must_change = false; toast('Đã đổi mật khẩu'); } catch (e) { return e.message; }
+  }, 'Lưu mật khẩu');
+  $('sheet').querySelectorAll('[data-act=close]').forEach(b => b.hidden = !!force); $('modal').dataset.lock = force ? '1' : '';
+}
 
 // ---------- Render ----------
 function render() {
@@ -633,6 +708,11 @@ function render() {
   $('side').classList.remove('open');
 }
 function topbar() {
+  if (API) {
+    $('roleWrap').hidden = true; $('whoWrap').hidden = true; $('month').value = st.month;
+    $('userBox').hidden = false; $('userBox').innerHTML = `<span class="f"><span>${esc(ROLES[me.role])}</span><b style="color:var(--ink);font-size:15px">${esc(me.name)}</b></span><button class="btn ghost sm" data-act="pw">Đổi mật khẩu</button><button class="btn ghost sm" data-act="logout">Đăng xuất</button>`;
+    return;
+  }
   $('role').innerHTML = Object.entries(ROLES).map(([k, v]) => opt(k, v, st.role)).join('');
   $('month').value = st.month;
   const w = st.role === 'cn' ? db.owners.map(o => [o.id, o.name]) : st.role === 'ctv' ? db.customers.filter(c => c.group !== 'le').map(c => [c.id, c.name]) : null;
@@ -666,6 +746,9 @@ document.addEventListener('click', e => {
     'ds-open': () => statementOpen(id), 'cust-new': custForm, 'ledger-new': ledgerForm,
     csv: () => { const m = st.month; const rows = [['Căn', 'Hình thức', 'Doanh thu', 'Lợi nhuận/đóng góp', 'Công suất']].concat(db.units.map(u => { const r = pl(u.id, m); return [u.id, u.mode, Math.round(r.revenue), Math.round(r.profit), r.occ + '/' + r.dim]; })); download('bao-cao-' + m + '.csv', '﻿' + rows.map(r => r.map(x => '"' + String(x).replace(/"/g, '""') + '"').join(',')).join('\n'), 'text/csv'); },
     export: () => download('nestar-erp-' + T + '.json', JSON.stringify(db), 'application/json'),
+    pw: () => passwordForm(false), 'user-new': () => userForm(), 'user-edit': () => userForm(id),
+    logout: async () => { try { await syncing; await api('POST', '/api/logout'); } catch (_) {} location.reload(); },
+    wipe: () => modal('Xoá toàn bộ dữ liệu mẫu?', '<p>Xoá căn, chủ nhà, hợp đồng, booking, phiếu việc, kho, thu chi… mẫu để bắt đầu nhập dữ liệu thật. Giữ lại bảng giá, danh mục vật tư, giá giặt, sản phẩm vé, đội thuê ngoài và các tài khoản. Máy chủ vẫn còn bản sao lưu đêm trước.</p>' + field('confirm', 'Gõ XOA DU LIEU MAU để xác nhận', 'text', ''), async f => { try { await api('POST', '/api/wipe', { confirm: f.confirm.trim() }); stale = true; toast('Đã xoá dữ liệu mẫu. Bắt đầu nhập dữ liệu thật.', true); } catch (e) { return e.message; } }, 'Xoá dữ liệu mẫu'),
     reset: () => modal('Đặt lại dữ liệu mẫu?', '<p>Mọi thay đổi bạn đã nhập trên trình duyệt này sẽ mất và không khôi phục được (trừ khi đã sao lưu).</p>', () => { db = N.reset(); commit('Đã đặt lại dữ liệu mẫu'); }, 'Đặt lại')
   };
   if (A[a]) { e.preventDefault(); A[a](); }
@@ -681,7 +764,7 @@ let qT; document.addEventListener('input', e => { if (e.target.id === 'bkq') { c
 function download(name, data, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); }
 
 // ---------- Nhận đơn từ web bán hàng ----------
-const q = N.webQueue();
+const q = API ? [] : N.webQueue();
 if (q.length) {
   let n = 0;
   for (const o of q) {
@@ -698,5 +781,26 @@ if (q.length) {
   if (n) { log('Nhận đơn từ website', n + ' đơn ở trạng thái Báo giá'); N.save(db); setTimeout(() => toast('Đã nhận ' + n + ' đơn mới từ website (trạng thái Báo giá).'), 400); }
 }
 
-topbar(); render();
+function loginView(msg) {
+  me = null; let w = $('login'); if (!w) { w = document.createElement('div'); w.id = 'login'; document.body.appendChild(w); }
+  w.innerHTML = `<form class="lcard" id="lf" novalidate><b class="lb">NESTAR ERP</b><p class="mute" style="margin:4px 0 18px">Vịnh Travel · Đăng nhập hệ thống quản trị</p>
+    <div class="fg" style="grid-template-columns:1fr">${field('username', 'Tên đăng nhập', 'text', '', { req: 1 })}${field('password', 'Mật khẩu', 'password', '', { req: 1 })}</div>
+    <div class="err" id="lerr" style="padding:8px 0;min-height:1.5em">${esc(msg || '')}</div><button class="btn" style="width:100%;min-height:46px" id="lbtn">Đăng nhập</button>
+    <p class="mute" style="font-size:12px;margin:14px 0 0">Quên mật khẩu: liên hệ giám đốc để đặt lại. <a href="https://vinhtravel.vn/">Về website</a></p></form>`;
+  w.hidden = false; w.querySelector('[name=username]').setAttribute('autocomplete', 'username'); w.querySelector('[name=password]').setAttribute('autocomplete', 'current-password');
+  $('lf').onsubmit = async e => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); $('lbtn').disabled = true; $('lbtn').textContent = 'Đang đăng nhập…';
+    try { await api('POST', '/api/login', { username: f.username, password: f.password }); w.hidden = true; await boot(); } catch (err) { $('lerr').textContent = err.message; $('lbtn').disabled = false; $('lbtn').textContent = 'Đăng nhập'; } };
+  setTimeout(() => w.querySelector('input').focus(), 30);
+}
+async function boot() {
+  if (!API) { topbar(); render(); return; }
+  document.querySelector('.demo').innerHTML = 'Hệ thống thật — dữ liệu dùng chung, mọi thay đổi được ghi nhật ký. <a href="https://vinhtravel.vn/">Website vinhtravel.vn</a>';
+  if (!MENU[4][1].some(x => x[0] === 'tai-khoan')) { const t = ['tai-khoan', 'Tài khoản người dùng', 'gd']; MENU[4][1].unshift(t); ALL.push(t); }
+  try { await reload(); } catch (e) { if (!e.silent) loginView(e.message); return; }
+  st.role = me.role; st.who = me.link || '';
+  if ($('login')) $('login').hidden = true;
+  topbar(); render();
+  if (me.must_change) passwordForm(true);
+}
+boot();
 })();
