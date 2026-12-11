@@ -74,7 +74,7 @@
     const tel = (c.hotline || '').replace(/[^\d+]/g, '');
     return `<svg class="wave" viewBox="0 0 1200 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0h1200v20c-120 26-240 26-360 8S600 0 480 16 240 46 120 30 0 14 0 14z" fill="currentColor"/></svg>
     <div class="wrap"><div class="g">
-      <div><h3>${esc(C.brand.name)}</h3><p>${esc(C.brand.about)}</p></div>
+      <div><img class="flogo" src="${W.VT_BASE || ''}assets/logo-ngang-white.svg" alt="${esc(C.brand.name)}" width="185" height="56"><p>${esc(C.brand.about)}</p></div>
       <div><h3>Liên hệ</h3><p>Hotline: ${tel ? `<a href="tel:${esc(tel)}"><b>${esc(c.hotline)}</b></a>` : v('')}</p><p>Zalo: ${v(c.zalo)}</p><p>Email: ${c.email ? `<a href="mailto:${esc(c.email)}"><b>${esc(c.email)}</b></a>` : v('')}</p><p>Địa chỉ: ${v(c.address)}</p>${c.facebook && /^https:/.test(c.facebook) ? `<p><a href="${esc(c.facebook)}" target="_blank" rel="noopener">Facebook</a></p>` : ''}</div>
       <div><h3>Khám phá</h3><p><a href="${W.VT_BASE || ''}index.html#phong">Căn hộ, homestay, villa</a></p><p><a href="${W.VT_BASE || ''}index.html#tau">Vé du thuyền</a></p><p><a href="${W.VT_BASE || ''}index.html#combo">Combo phòng + tàu</a></p><p><a href="${W.VT_BASE || ''}index.html#cam-nang">Cẩm nang du lịch</a></p></div>
       <div><h3>Nội bộ</h3><p><a href="${W.VT_BASE || ''}admin/">Quản trị website</a></p><p><a href="${W.VT_BASE || ''}erp/">NESTAR ERP (bản demo)</a></p></div>

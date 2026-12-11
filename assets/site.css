@@ -24,8 +24,11 @@ a{color:inherit}img{max-width:100%;display:block}
 .nav.scrolled{box-shadow:0 8px 30px #0006;background:color-mix(in srgb,var(--sea) 97%,transparent)}
 .nav .wrap{display:flex;align-items:center;gap:20px;min-height:64px;transition:min-height .3s}
 .nav.scrolled .wrap{min-height:56px}
-.logo{font-weight:800;font-size:20px;text-decoration:none;display:flex;align-items:center;gap:10px}
-.logo svg{width:30px;height:30px}
+.logo{text-decoration:none;display:flex;align-items:center}
+.logo img{height:40px;width:auto;display:block;transition:height .3s var(--ease)}
+.nav.scrolled .logo img{height:34px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.foot .flogo{height:56px;width:auto;margin-bottom:12px}
 .nav nav{display:flex;gap:2px;flex-wrap:wrap;margin-left:auto}
 .nav nav a{text-decoration:none;padding:8px 12px;border-radius:999px;font-weight:500;font-size:15px;position:relative}
 .nav nav a::after{content:"";position:absolute;left:12px;right:12px;bottom:4px;height:2px;background:var(--coral);transform:scaleX(0);transform-origin:left;transition:transform .3s var(--ease)}
