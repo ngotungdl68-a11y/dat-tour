@@ -218,7 +218,7 @@
     "facebook": ""
   },
   "settings": {
-    "orderEndpoint": "",
+    "orderEndpoint": "https://erp.vinhtravel.vn/api/web-order",
     "peak": "24/12-01/01\n28/04-04/05\n01/06-31/08\n01/09-02/09"
   }
 }
