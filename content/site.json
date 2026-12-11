@@ -25,31 +25,200 @@
     "bookText": "Chọn sản phẩm và ngày, xem tạm tính từng đêm. Nhân viên Vịnh Travel kiểm tra quỹ phòng, quỹ vé và liên hệ xác nhận, hướng dẫn đặt cọc."
   },
   "rooms": [
-    { "id": "studio", "type": "Studio", "name": "Studio hướng vịnh", "guests": 2, "feats": ["1 giường đôi, bếp nhỏ", "Ban công nhìn biển", "Phù hợp cặp đôi"], "image": "", "price": 700000, "priceWeekend": 900000, "pricePeak": 1300000, "unit": "ALC-01", "hidden": false },
-    { "id": "1pn", "type": "1PN", "name": "Căn hộ 1 phòng ngủ", "guests": 3, "feats": ["Phòng khách riêng", "Bếp đầy đủ, máy giặt", "Gia đình nhỏ"], "image": "", "price": 880000, "priceWeekend": 1130000, "pricePeak": 1630000, "unit": "ALC-02", "hidden": false },
-    { "id": "2pn", "type": "2PN", "name": "Căn hộ 2 phòng ngủ", "guests": 4, "feats": ["2 phòng ngủ, 2 WC", "Bếp và bàn ăn 6 chỗ", "Gia đình, nhóm bạn"], "image": "", "price": 1190000, "priceWeekend": 1530000, "pricePeak": 2210000, "unit": "ALC-03", "hidden": false },
-    { "id": "3pn", "type": "3PN", "name": "Căn hộ 3 phòng ngủ", "guests": 6, "feats": ["3 phòng ngủ rộng", "Phòng khách lớn", "Nhóm đông người"], "image": "", "price": 1540000, "priceWeekend": 1980000, "pricePeak": 2860000, "unit": "GL-1503", "hidden": false },
-    { "id": "villa", "type": "Villa", "name": "Villa nguyên căn", "guests": 12, "feats": ["Nhiều phòng ngủ, sân vườn", "Bể bơi, khu BBQ", "Đoàn, sự kiện nhỏ"], "image": "", "price": 3150000, "priceWeekend": 4050000, "pricePeak": 5850000, "unit": "VL-01", "hidden": false }
+    {
+      "id": "studio",
+      "type": "Studio",
+      "name": "Studio hướng vịnh",
+      "guests": 2,
+      "feats": [
+        "1 giường đôi, bếp nhỏ",
+        "Ban công nhìn biển",
+        "Phù hợp cặp đôi"
+      ],
+      "image": "images/studio-huong-vinh-mxjd3d5d.jpg",
+      "price": 700000,
+      "priceWeekend": 900000,
+      "pricePeak": 1300000,
+      "unit": "ALC-01",
+      "hidden": false
+    },
+    {
+      "id": "1pn",
+      "type": "1PN",
+      "name": "Căn hộ 1 phòng ngủ",
+      "guests": 3,
+      "feats": [
+        "Phòng khách riêng",
+        "Bếp đầy đủ, máy giặt",
+        "Gia đình nhỏ"
+      ],
+      "image": "",
+      "price": 880000,
+      "priceWeekend": 1130000,
+      "pricePeak": 1630000,
+      "unit": "ALC-02",
+      "hidden": false
+    },
+    {
+      "id": "2pn",
+      "type": "2PN",
+      "name": "Căn hộ 2 phòng ngủ",
+      "guests": 4,
+      "feats": [
+        "2 phòng ngủ, 2 WC",
+        "Bếp và bàn ăn 6 chỗ",
+        "Gia đình, nhóm bạn"
+      ],
+      "image": "",
+      "price": 1190000,
+      "priceWeekend": 1530000,
+      "pricePeak": 2210000,
+      "unit": "ALC-03",
+      "hidden": false
+    },
+    {
+      "id": "3pn",
+      "type": "3PN",
+      "name": "Căn hộ 3 phòng ngủ",
+      "guests": 6,
+      "feats": [
+        "3 phòng ngủ rộng",
+        "Phòng khách lớn",
+        "Nhóm đông người"
+      ],
+      "image": "",
+      "price": 1540000,
+      "priceWeekend": 1980000,
+      "pricePeak": 2860000,
+      "unit": "GL-1503",
+      "hidden": false
+    },
+    {
+      "id": "villa",
+      "type": "Villa",
+      "name": "Villa nguyên căn",
+      "guests": 12,
+      "feats": [
+        "Nhiều phòng ngủ, sân vườn",
+        "Bể bơi, khu BBQ",
+        "Đoàn, sự kiện nhỏ"
+      ],
+      "image": "",
+      "price": 3150000,
+      "priceWeekend": 4050000,
+      "pricePeak": 5850000,
+      "unit": "VL-01",
+      "hidden": false
+    }
   ],
   "tickets": [
-    { "id": "DOL", "name": "Dolphin Cruise — tour ngày", "itinerary": ["Đón tại cảng, tàu chạy khoảng 6 tiếng", "Tham quan hang động, chèo kayak", "Bữa trưa trên tàu"], "price": 1200000, "image": "", "hidden": false },
-    { "id": "DOL-N", "name": "Dolphin Cruise — 2 ngày 1 đêm", "itinerary": ["Ngủ đêm trên tàu, cabin riêng", "Kayak, lớp nấu ăn, câu mực đêm", "Bao gồm các bữa chính theo lịch"], "price": 3200000, "image": "", "hidden": false }
+    {
+      "id": "DOL",
+      "name": "Dolphin Cruise — tour ngày",
+      "itinerary": [
+        "Đón tại cảng, tàu chạy khoảng 6 tiếng",
+        "Tham quan hang động, chèo kayak",
+        "Bữa trưa trên tàu"
+      ],
+      "price": 1200000,
+      "image": "",
+      "hidden": false
+    },
+    {
+      "id": "DOL-N",
+      "name": "Dolphin Cruise — 2 ngày 1 đêm",
+      "itinerary": [
+        "Ngủ đêm trên tàu, cabin riêng",
+        "Kayak, lớp nấu ăn, câu mực đêm",
+        "Bao gồm các bữa chính theo lịch"
+      ],
+      "price": 3200000,
+      "image": "",
+      "hidden": false
+    }
   ],
   "combos": [
-    { "id": "c1", "name": "Studio 1 đêm + 2 vé tour ngày", "room": "studio", "nights": 1, "ticket": "DOL", "qty": 2, "price": 0, "image": "", "hidden": false },
-    { "id": "c2", "name": "Căn 2PN 2 đêm + 4 vé tour ngày", "room": "2pn", "nights": 2, "ticket": "DOL", "qty": 4, "price": 0, "image": "", "hidden": false },
-    { "id": "c3", "name": "Villa 1 đêm + 8 vé tàu 2N1Đ", "room": "villa", "nights": 1, "ticket": "DOL-N", "qty": 8, "price": 0, "image": "", "hidden": false }
+    {
+      "id": "c1",
+      "name": "Studio 1 đêm + 2 vé tour ngày",
+      "room": "studio",
+      "nights": 1,
+      "ticket": "DOL",
+      "qty": 2,
+      "price": 0,
+      "image": "",
+      "hidden": false
+    },
+    {
+      "id": "c2",
+      "name": "Căn 2PN 2 đêm + 4 vé tour ngày",
+      "room": "2pn",
+      "nights": 2,
+      "ticket": "DOL",
+      "qty": 4,
+      "price": 0,
+      "image": "",
+      "hidden": false
+    },
+    {
+      "id": "c3",
+      "name": "Villa 1 đêm + 8 vé tàu 2N1Đ",
+      "room": "villa",
+      "nights": 1,
+      "ticket": "DOL-N",
+      "qty": 8,
+      "price": 0,
+      "image": "",
+      "hidden": false
+    }
   ],
   "posts": [
-    { "slug": "kinh-nghiem-di-du-thuyen-ha-long", "title": "Kinh nghiệm đi du thuyền Hạ Long lần đầu", "date": "2026-12-10", "cover": "", "excerpt": "Chọn tour ngày hay ngủ đêm trên tàu, nên mang gì và đặt vé thế nào cho thuận tiện. (Bài mẫu — sửa hoặc xoá trong trang quản trị.)", "body": "<p>Đây là bài viết mẫu để bạn xem cách trình bày. Hãy vào trang quản trị, mục <b>Bài viết</b>, để sửa nội dung, thay ảnh bìa hoặc xoá bài.</p><h2>Tour ngày hay ngủ đêm?</h2><p>Tour ngày phù hợp khi bạn có ít thời gian. Ngủ đêm trên tàu cho trải nghiệm trọn vẹn hơn: ngắm hoàng hôn, bình minh trên vịnh và tham gia các hoạt động buổi tối.</p><h2>Nên chuẩn bị gì</h2><ul><li>Giấy tờ tùy thân bản gốc để làm thủ tục lên tàu</li><li>Kem chống nắng, mũ, áo khoác mỏng</li><li>Giày dép dễ đi khi tham quan hang động</li></ul><h2>Đặt vé</h2><p>Bạn có thể gửi yêu cầu đặt ngay trên website; nhân viên Vịnh Travel sẽ kiểm tra chỗ và liên hệ xác nhận.</p>", "hidden": false },
-    { "slug": "goi-y-lich-trinh-2-ngay-1-dem", "title": "Gợi ý lịch trình 2 ngày 1 đêm ở Hạ Long", "date": "2026-12-08", "cover": "", "excerpt": "Một ngày lên tàu ngắm vịnh, một ngày khám phá thành phố — lịch trình gọn cho gia đình. (Bài mẫu.)", "body": "<p>Bài viết mẫu. Sửa nội dung trong trang quản trị.</p><h2>Ngày 1</h2><p>Nhận phòng căn hộ, nghỉ ngơi, buổi chiều dạo biển và thưởng thức hải sản.</p><h2>Ngày 2</h2><p>Lên du thuyền tour ngày tham quan vịnh, chiều về trả phòng.</p>", "hidden": false }
+    {
+      "slug": "kinh-nghiem-di-du-thuyen-ha-long",
+      "title": "Kinh nghiệm đi du thuyền Hạ Long lần đầu",
+      "date": "2026-12-10",
+      "cover": "",
+      "excerpt": "Chọn tour ngày hay ngủ đêm trên tàu, nên mang gì và đặt vé thế nào cho thuận tiện. (Bài mẫu — sửa hoặc xoá trong trang quản trị.)",
+      "body": "<p>Đây là bài viết mẫu để bạn xem cách trình bày. Hãy vào trang quản trị, mục <b>Bài viết</b>, để sửa nội dung, thay ảnh bìa hoặc xoá bài.</p><h2>Tour ngày hay ngủ đêm?</h2><p>Tour ngày phù hợp khi bạn có ít thời gian. Ngủ đêm trên tàu cho trải nghiệm trọn vẹn hơn: ngắm hoàng hôn, bình minh trên vịnh và tham gia các hoạt động buổi tối.</p><h2>Nên chuẩn bị gì</h2><ul><li>Giấy tờ tùy thân bản gốc để làm thủ tục lên tàu</li><li>Kem chống nắng, mũ, áo khoác mỏng</li><li>Giày dép dễ đi khi tham quan hang động</li></ul><h2>Đặt vé</h2><p>Bạn có thể gửi yêu cầu đặt ngay trên website; nhân viên Vịnh Travel sẽ kiểm tra chỗ và liên hệ xác nhận.</p>",
+      "hidden": false
+    },
+    {
+      "slug": "goi-y-lich-trinh-2-ngay-1-dem",
+      "title": "Gợi ý lịch trình 2 ngày 1 đêm ở Hạ Long",
+      "date": "2026-12-08",
+      "cover": "",
+      "excerpt": "Một ngày lên tàu ngắm vịnh, một ngày khám phá thành phố — lịch trình gọn cho gia đình. (Bài mẫu.)",
+      "body": "<p>Bài viết mẫu. Sửa nội dung trong trang quản trị.</p><h2>Ngày 1</h2><p>Nhận phòng căn hộ, nghỉ ngơi, buổi chiều dạo biển và thưởng thức hải sản.</p><h2>Ngày 2</h2><p>Lên du thuyền tour ngày tham quan vịnh, chiều về trả phòng.</p>",
+      "hidden": false
+    }
   ],
   "steps": [
-    { "title": "Gửi yêu cầu", "text": "Chọn phòng, tàu hoặc combo, xem tạm tính và gửi thông tin liên hệ." },
-    { "title": "Nhận xác nhận", "text": "Nhân viên kiểm tra quỹ phòng, quỹ vé và gọi lại để chốt giá, giữ chỗ." },
-    { "title": "Đặt cọc", "text": "Chuyển khoản tiền cọc theo hướng dẫn; phần còn lại thanh toán khi nhận phòng." },
-    { "title": "Nhận phòng, lên tàu", "text": "Nhân viên check-in tại căn; vé tàu gửi qua điện thoại trước ngày đi." }
+    {
+      "title": "Gửi yêu cầu",
+      "text": "Chọn phòng, tàu hoặc combo, xem tạm tính và gửi thông tin liên hệ."
+    },
+    {
+      "title": "Nhận xác nhận",
+      "text": "Nhân viên kiểm tra quỹ phòng, quỹ vé và gọi lại để chốt giá, giữ chỗ."
+    },
+    {
+      "title": "Đặt cọc",
+      "text": "Chuyển khoản tiền cọc theo hướng dẫn; phần còn lại thanh toán khi nhận phòng."
+    },
+    {
+      "title": "Nhận phòng, lên tàu",
+      "text": "Nhân viên check-in tại căn; vé tàu gửi qua điện thoại trước ngày đi."
+    }
   ],
-  "contact": { "hotline": "", "zalo": "", "email": "", "address": "", "facebook": "" },
-  "settings": { "orderEndpoint": "", "peak": "24/12-01/01\n28/04-04/05\n01/06-31/08\n01/09-02/09" }
+  "contact": {
+    "hotline": "",
+    "zalo": "",
+    "email": "",
+    "address": "",
+    "facebook": ""
+  },
+  "settings": {
+    "orderEndpoint": "",
+    "peak": "24/12-01/01\n28/04-04/05\n01/06-31/08\n01/09-02/09"
+  }
 }
