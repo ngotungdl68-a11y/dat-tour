@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NESTAR ERP — Vịnh Travel</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+  <aside class="side" id="side">
+    <div class="brand"><b>NESTAR ERP</b><small>Vịnh Travel</small></div>
+    <nav id="nav"></nav>
+  </aside>
+  <div class="body">
+    <header class="top">
+      <button class="iconbtn menu" id="menuBtn" aria-label="Mở menu">☰</button>
+      <h1 id="title">Đang tải…</h1>
+      <div class="tools">
+        <label class="f"><span>Kỳ báo cáo</span><input type="month" id="month"></label>
+        <label class="f"><span>Vai trò</span><select id="role"></select></label>
+        <label class="f" id="whoWrap" hidden><span id="whoLbl">Chủ nhà</span><select id="who"></select></label>
+      </div>
+    </header>
+    <div class="demo">Bản demo — số liệu là minh họa theo tài liệu thiết kế, lưu trên trình duyệt này. <a href="#nhat-ky">Đặt lại / sao lưu dữ liệu</a> · <a href="../">Xem web bán hàng</a></div>
+    <main id="main"></main>
+  </div>
+</div>
+<div class="modal" id="modal" hidden>
+  <form class="sheet" id="sheet" novalidate>
+    <div class="sh"><h2 id="mTitle"></h2><button type="button" class="iconbtn" data-act="close" aria-label="Đóng">✕</button></div>
+    <div class="sb" id="mBody"></div>
+    <div class="err" id="mErr"></div>
+    <div class="sf" id="mFoot"><button type="button" class="btn ghost" data-act="close">Đóng</button><button class="btn" id="mOk">Lưu</button></div>
+  </form>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
