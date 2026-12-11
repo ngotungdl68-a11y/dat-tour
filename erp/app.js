@@ -783,7 +783,7 @@ if (q.length) {
 
 function loginView(msg) {
   me = null; let w = $('login'); if (!w) { w = document.createElement('div'); w.id = 'login'; document.body.appendChild(w); }
-  w.innerHTML = `<form class="lcard" id="lf" novalidate><b class="lb">NESTAR ERP</b><p class="mute" style="margin:4px 0 18px">Vịnh Travel · Đăng nhập hệ thống quản trị</p>
+  w.innerHTML = `<form class="lcard" id="lf" novalidate><b class="lb"><img src="logo.svg" alt="Vịnh Travel"></b><p class="mute" style="margin:8px 0 18px">NESTAR ERP · Đăng nhập hệ thống quản trị</p>
     <div class="fg" style="grid-template-columns:1fr">${field('username', 'Tên đăng nhập', 'text', '', { req: 1 })}${field('password', 'Mật khẩu', 'password', '', { req: 1 })}</div>
     <div class="err" id="lerr" style="padding:8px 0;min-height:1.5em">${esc(msg || '')}</div><button class="btn" style="width:100%;min-height:46px" id="lbtn">Đăng nhập</button>
     <p class="mute" style="font-size:12px;margin:14px 0 0">Quên mật khẩu: liên hệ giám đốc để đặt lại. <a href="https://vinhtravel.vn/">Về website</a></p></form>`;
