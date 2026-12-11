@@ -29,7 +29,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { const m = 
 
 // ---------- GitHub ----------
 async function gh(method, path, body) {
-  const r = await fetch(`https://api.github.com/repos/${CFG.owner}/${CFG.repo}/${path}`, { method, headers: { Authorization: 'Bearer ' + S.token, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' });
+  const r = await fetch(`https://api.github.com/repos/${CFG.owner}/${CFG.repo}${path ? '/' + path : ''}`, { method, headers: { Authorization: 'Bearer ' + S.token, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' });
   const j = r.status === 204 ? {} : await r.json().catch(() => ({}));
   if (!r.ok) { const e = new Error(j.message || ('Lỗi ' + r.status)); e.status = r.status; throw e; }
   return j;
