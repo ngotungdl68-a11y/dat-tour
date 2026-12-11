@@ -3,13 +3,30 @@
 Dựng theo tài liệu "NESTAR ERP — Bản thiết kế phần mềm" của Công ty TNHH NESTAR Việt Nam.
 
 ```
-index.html               ← web bán hàng công khai (phòng, villa, vé du thuyền, combo, form đặt)
+index.html               ← web bán hàng công khai (phòng, villa, vé du thuyền, combo, cẩm nang, form đặt)
+bai-viet.html            ← trang chi tiết bài viết (bai-viet.html?p=duong-dan)
+content/site.json        ← TOÀN BỘ nội dung web (sửa qua trang quản trị)
+images/                  ← ảnh tải lên từ trang quản trị
+assets/site.css, site.js ← giao diện + hiệu ứng dùng chung
+admin/                   ← trang quản trị: vinhtravel.vn/admin
 config.js                ← nơi dán địa chỉ nhận đơn (Google Apps Script hoặc Formspree)
 google-apps-script.gs    ← mã dán vào Google Sheet để nhận đơn
 erp/index.html           ← NESTAR ERP bản demo (vào tại /erp/)
 erp/app.js, erp/style.css← giao diện ERP
 erp/core.js              ← dữ liệu mẫu + công thức tính (dùng chung cho web và ERP)
 ```
+
+## Trang quản trị — vinhtravel.vn/admin
+
+Sửa chữ trang chủ, ảnh banner, căn hộ/villa (giá thường, cuối tuần, cao điểm), vé tàu, combo, bài viết (trình soạn có ảnh, link, YouTube), liên hệ, mùa cao điểm, địa chỉ nhận đơn. Bấm **Lưu thay đổi** → website cập nhật sau khoảng 1 phút. Mọi lần lưu đều có lịch sử trên GitHub, có thể khôi phục.
+
+**Đăng nhập** bằng mã truy cập GitHub (tạo một lần cho mỗi người/máy):
+1. Đăng nhập GitHub, mở https://github.com/settings/personal-access-tokens/new
+2. Đặt tên, chọn thời hạn. Repository access: **Only select repositories** → `dat-tour`.
+3. Repository permissions → **Contents: Read and write**. Bấm **Generate token**, sao chép mã.
+4. Vào vinhtravel.vn/admin, dán mã, Đăng nhập.
+
+Không chia sẻ mã. Khi mất máy hoặc nghỉ việc: xoá mã tại github.com/settings/personal-access-tokens.
 
 ## NESTAR ERP bản demo có gì
 

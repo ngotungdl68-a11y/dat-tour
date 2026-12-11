@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cẩm nang — Vịnh Travel</title>
+<meta name="description" content="Cẩm nang du lịch Hạ Long từ Vịnh Travel.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/site.css">
+<style>
+.ah{background:var(--sea);color:#eef7f6;padding:clamp(40px,6vw,72px) 0 120px;position:relative;overflow:hidden}
+.ah a.back{color:#b8d8d6;text-decoration:none;font-weight:600;font-size:15px}
+.ah a.back:hover{color:#fff}
+.ah h1{font-size:clamp(32px,4.6vw,54px);font-weight:800;max-width:22ch;margin-top:14px;animation:up .9s var(--ease) both}
+.ah time{display:block;margin-top:12px;color:#b8d8d6;animation:up .9s var(--ease) .15s both}
+.ah svg.w{position:absolute;left:0;right:0;bottom:-1px;width:100%;height:70px;color:var(--bg)}
+@keyframes up{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+.cover{margin-top:-90px;position:relative;z-index:1;border-radius:24px;overflow:hidden;aspect-ratio:16/8;box-shadow:0 30px 70px #0b455033;animation:up 1s var(--ease) .25s both}
+.cover img,.cover svg{width:100%;height:100%;object-fit:cover;animation:kb 30s ease-in-out infinite alternate}
+@keyframes kb{to{transform:scale(1.08)}}
+.body{padding:clamp(28px,4vw,48px) 0 20px}
+.cta{margin:40px 0 0;background:var(--sand);border-radius:20px;padding:24px;display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between}
+.cta h3{font-size:22px}
+.more{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:20px}
+.post{background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden;text-decoration:none;display:flex;flex-direction:column}
+.post .pic{aspect-ratio:16/9}.post .in{padding:16px 18px}.post h3{font-size:19px}.post time{font-size:13px;color:var(--mute)}
+</style>
+</head>
+<body>
+<header class="nav"><div class="wrap">
+  <a class="logo" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 24c3-9 5-15 8-15s3 6 5 6 3-9 6-9 5 10 7 18z" fill="#9fd3cf"/><path d="M2 25c4 2 8 2 14 0s10-2 14 0" stroke="#ff8a5c" stroke-width="2.4" fill="none" stroke-linecap="round"/></svg><span id="bName">Vịnh Travel</span></a>
+  <nav aria-label="Chính"><a href="index.html#phong">Căn hộ &amp; villa</a><a href="index.html#tau">Vé du thuyền</a><a href="index.html#combo">Combo</a><a href="index.html#cam-nang">Cẩm nang</a></nav>
+  <a class="btn" href="index.html#dat">Đặt ngay</a>
+</div></header>
+<main>
+  <section class="ah"><div class="wrap"><a class="back" href="index.html#cam-nang">← Cẩm nang du lịch</a><h1 id="title">Đang tải…</h1><time id="date"></time></div>
+    <svg class="w" viewBox="0 0 1200 70" preserveAspectRatio="none" aria-hidden="true"><path d="M0 30c150 30 300 30 450 6s300-30 450-6 220 26 300 10v40H0z" fill="currentColor"/></svg></section>
+  <div class="wrap">
+    <div class="cover" id="cover"></div>
+    <article class="body"><div class="prose" id="content"></div>
+      <div class="cta rv"><div><h3>Lên kế hoạch cho chuyến đi?</h3><p style="margin:4px 0 0;color:var(--mute)">Xem giá phòng, vé tàu theo ngày và gửi yêu cầu đặt.</p></div><a class="btn" href="index.html#dat">Xem giá &amp; đặt</a></div>
+    </article>
+    <section class="band" style="padding-top:20px" id="moreWrap"><div class="head rv"><h2 style="font-size:28px">Bài viết khác</h2></div><div class="more" id="more"></div></section>
+  </div>
+</main>
+<footer class="foot" id="foot"></footer>
+<script src="assets/site.js"></script>
+<script>
+(async () => {
+  const V = window.VT, $ = id => document.getElementById(id), esc = V.esc; V.nav();
+  const C = await V.load(); if (!C) { $('title').textContent = 'Không tải được bài viết'; return; }
+  $('bName').textContent = C.brand.name; $('foot').innerHTML = V.footer(C);
+  const all = (C.posts || []).filter(p => !p.hidden).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  const slug = new URLSearchParams(location.search).get('p'), i = all.findIndex(p => p.slug === slug), p = all[i];
+  if (!p) { $('title').textContent = 'Không tìm thấy bài viết'; $('cover').hidden = true; $('content').innerHTML = '<p>Bài viết có thể đã bị ẩn hoặc đổi đường dẫn. <a href="index.html#cam-nang">Xem các bài khác</a>.</p>'; }
+  else {
+    document.title = p.title + ' — ' + C.brand.name;
+    document.querySelector('meta[name=description]').setAttribute('content', p.excerpt || p.title);
+    $('title').textContent = p.title; $('date').textContent = V.fmtD(p.date); $('date').setAttribute('datetime', p.date);
+    $('cover').innerHTML = V.pic(p.cover, p.title, V.coverArt(i));
+    $('content').innerHTML = V.sanitize(p.body);
+  }
+  const others = all.filter(x => x !== p).slice(0, 3);
+  $('moreWrap').hidden = !others.length;
+  $('more').innerHTML = others.map((x, k) => `<a class="post card rv" style="--d:${k * .08}s" href="bai-viet.html?p=${encodeURIComponent(x.slug)}"><div class="pic">${V.pic(x.cover, x.title, V.coverArt(all.indexOf(x)))}</div><div class="in"><time>${V.fmtD(x.date)}</time><h3>${esc(x.title)}</h3></div></a>`).join('');
+  V.reveal();
+})();
+</script>
+</body>
+</html>
