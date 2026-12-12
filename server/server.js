@@ -24,8 +24,8 @@ const plain = x => JSON.parse(JSON.stringify(x));
 
 const ROLES = { gd: 'Giám đốc', kt: 'Kế toán', vh: 'Quản lý vận hành', sale: 'Sale / Admin booking', cn: 'Chủ nhà', ctv: 'CTV / đại lý' };
 const INTERNAL = ['gd', 'kt', 'vh', 'sale'];
-const COLLS = ['priceGroups', 'units', 'owners', 'contracts', 'ownerContracts', 'staff', 'teams', 'items', 'laundryPrices', 'ticketProducts', 'ticketContracts', 'ticketLots', 'customers', 'bookings', 'jobs', 'issues', 'laundry', 'stockIn', 'utilities', 'ledger', 'statements', 'payrolls', 'insuranceRates', 'commissionPolicies', 'commissions'];
-const CONFIG = ['kits', 'ownerPrices', 'capacity', 'seededAt', 'payrollSettings', 'commissionSettings'];
+const COLLS = ['priceGroups', 'units', 'owners', 'contracts', 'ownerContracts', 'staff', 'teams', 'items', 'laundryPrices', 'ticketProducts', 'ticketContracts', 'ticketLots', 'customers', 'bookings', 'jobs', 'issues', 'laundry', 'stockIn', 'utilities', 'ledger', 'statements', 'payrolls', 'insuranceRates', 'commissionPolicies', 'commissions', 'assets', 'unitAssets', 'assetMoves', 'surchargeItems', 'cancelPolicies', 'claims'];
+const CONFIG = ['kits', 'ownerPrices', 'capacity', 'seededAt', 'payrollSettings', 'commissionSettings', 'depositSettings', 'assetTemplates'];
 const PAY_ROLES = ['gd', 'kt'];
 const PAY_LEDGER = ['Lương', 'Bảo hiểm', 'Tạm ứng lương'];
 const STAFF_PRIVATE = ['salary', 'baseSalary', 'allowMeal', 'allowTravel', 'allowPhone', 'insSalary', 'insStatus', 'insFrom', 'insTo', 'dependents', 'bank', 'taxCode'];
@@ -114,6 +114,8 @@ function project(db, u) {
     out.utilities = db.utilities.filter(r => mine.has(r.unit));
     out.items = db.items.map(i => ({ ...i, cost: 0 })); out.laundryPrices = db.laundryPrices.map(i => ({ ...i, cost: 0 }));
     out.statements = db.statements.filter(s => s.owner === u.link);
+    out.assets = db.assets.map(a => ({ ...a, cost: 0 })); out.unitAssets = db.unitAssets.filter(x => mine.has(x.unit)); out.assetMoves = db.assetMoves.filter(x => mine.has(x.unit)).map(x => ({ ...x, user: '' }));
+    out.claims = db.claims.filter(c => mine.has(c.unit)).map(c => ({ ...c, guest: '', phone: '', checker: '' }));
     out.ledger = db.ledger.filter(l => [...mine].some(id => String(l.ref || '').startsWith('owner:' + id + ':'))).map(l => ({ id: l.id, date: l.date, type: l.type, amount: l.amount, ref: l.ref, cat: l.cat, party: '', note: l.note }));
   } else if (u.role === 'ctv') {
     out.units = db.units.map(x => ({ id: x.id, building: x.building, type: x.type, guests: x.guests, mode: x.mode, status: x.status }));
@@ -157,6 +159,30 @@ async function applyPatch(u, p) {
       for (const k of ['payrolls', 'insuranceRates', 'staff', 'commissions', 'commissionPolicies']) if (colls[k]) throw new HttpErr(403, 'Chỉ giám đốc và kế toán được sửa nhân sự, bảng lương, bảo hiểm, hoa hồng.');
       if (p.config && p.config.payrollSettings) throw new HttpErr(403, 'Không có quyền sửa cài đặt lương.');
       for (const up of colls.ledger?.upsert || []) if (PAY_LEDGER.includes(up?.item?.cat)) throw new HttpErr(403, 'Không có quyền ghi chi lương, bảo hiểm.');
+    }
+    // Tài sản, giá đền bù, phụ thu, chính sách hủy, mức cọc: chỉ giám đốc thiết lập
+    if (u.role !== 'gd' && (colls.assets || colls.surchargeItems || colls.cancelPolicies || (p.config && p.config.depositSettings))) throw new HttpErr(403, 'Chỉ giám đốc được thiết lập giá đền bù, phụ thu, chính sách hủy và mức cọc.');
+    if (u.role === 'sale' && (colls.unitAssets || colls.assetMoves || colls.claims || (p.config && p.config.assetTemplates))) throw new HttpErr(403, 'Sale không sửa tài sản, phiếu bồi thường.');
+    for (const k of ['assetMoves', 'claims', 'unitAssets']) if ((colls[k]?.del || []).length && !(k === 'unitAssets' && u.role === 'gd')) throw new HttpErr(403, 'Không xoá chứng từ tài sản, phiếu bồi thường.');
+    for (const up of colls.assetMoves?.upsert || []) if (db.assetMoves.find(x => x.id === up.item.id)) throw new HttpErr(409, 'Chứng từ tài sản đã lưu không sửa được; lập chứng từ điều chỉnh mới.');
+    for (const up of colls.unitAssets?.upsert || []) { const old = db.unitAssets.find(x => x.id === up.item.id); if (old && u.role !== 'gd' && ['initialQty', 'lostPrice', 'damagePrice', 'unit', 'asset'].some(k => stable(old[k] ?? null) !== stable(up.item[k] ?? null))) throw new HttpErr(403, 'Số lượng bàn giao, giá đền bù riêng chỉ giám đốc sửa; số lượng thay đổi phải lập chứng từ.'); if (!old && up.item.lostPrice != null && up.item.lostPrice !== '' && u.role !== 'gd') throw new HttpErr(403, 'Giá đền bù riêng của căn chỉ giám đốc đặt.'); }
+    for (const up of colls.claims?.upsert || []) {
+      const c = up.item, old = db.claims.find(x => x.id === c.id), changed = (c.lines || []).some(l => +l.price !== +l.std) || (c.lines || []).some(l => l.pre);
+      if (!old) { if (c.status !== 'Chờ duyệt' && (changed || !['Đã duyệt', 'Chờ duyệt'].includes(c.status)) && u.role !== 'gd') throw new HttpErr(403, 'Đổi mức đền bù so với bảng giá hoặc tính tài sản hỏng sẵn cần quản lý phê duyệt.'); continue; }
+      if (old.status !== c.status && u.role !== 'gd') throw new HttpErr(403, 'Chỉ giám đốc duyệt, miễn giảm hoặc xử lý tranh chấp phiếu bồi thường.');
+      if (old.status === 'Đã duyệt' && u.role !== 'gd' && stable({ l: old.lines, s: old.surcharges }) !== stable({ l: c.lines, s: c.surcharges })) throw new HttpErr(409, 'Phiếu đã duyệt không sửa được.');
+      if (old.status === 'Chờ duyệt' && u.role !== 'gd' && (c.lines || []).some((l, k) => +l.price !== +((old.lines || [])[k] || {}).price)) throw new HttpErr(403, 'Không tự sửa mức đền bù.');
+    }
+    // Tiền khách: chứng từ thu, hoàn, khấu trừ cọc, hủy chỉ được thêm mới; hoàn tiền, khấu trừ cọc chỉ giám đốc, kế toán
+    for (const up of colls.bookings?.upsert || []) {
+      const nw = up && up.item; if (!nw) continue; const old = db.bookings.find(x => x.id === nw.id) || {};
+      for (const k of ['payments', 'assetDeductions', 'cancels']) { const a = old[k] || [], bb = nw[k] || []; if (bb.length < a.length || a.some((x, i) => stable(x) !== stable(bb[i]))) throw new HttpErr(409, 'Chứng từ tiền đã ghi của ' + nw.id + ' không sửa, không xoá được; điều chỉnh bằng chứng từ mới.');
+        const add = bb.slice(a.length);
+        if (k === 'payments' && add.some(x => x.amount < 0 && !x.transfer) && !PAY_ROLES.includes(u.role)) throw new HttpErr(403, 'Chỉ giám đốc, kế toán được hoàn tiền.');
+        if (k === 'assetDeductions' && add.length && !PAY_ROLES.includes(u.role)) throw new HttpErr(403, 'Chỉ giám đốc, kế toán được khấu trừ tiền cọc.');
+        if (k === 'cancels' && add.some(x => x.override) && u.role !== 'gd') throw new HttpErr(403, 'Xử lý hủy theo thỏa thuận riêng cần giám đốc.');
+        if (k === 'payments' && add.some(x => x.transfer) && !PAY_ROLES.includes(u.role)) throw new HttpErr(403, 'Chỉ giám đốc, kế toán được chuyển cọc.');
+      }
     }
     // Hoa hồng: chính sách, điều kiện chỉ giám đốc sửa
     if (u.role !== 'gd' && (colls.commissionPolicies || (p.config && p.config.commissionSettings))) throw new HttpErr(403, 'Chỉ giám đốc được sửa chính sách hoa hồng.');
