@@ -24,8 +24,8 @@ const plain = x => JSON.parse(JSON.stringify(x));
 
 const ROLES = { gd: 'Giám đốc', kt: 'Kế toán', vh: 'Quản lý vận hành', sale: 'Sale / Admin booking', cn: 'Chủ nhà', ctv: 'CTV / đại lý' };
 const INTERNAL = ['gd', 'kt', 'vh', 'sale'];
-const COLLS = ['priceGroups', 'units', 'owners', 'contracts', 'ownerContracts', 'staff', 'teams', 'items', 'laundryPrices', 'ticketProducts', 'ticketContracts', 'ticketLots', 'customers', 'bookings', 'jobs', 'issues', 'laundry', 'stockIn', 'utilities', 'ledger', 'statements', 'payrolls', 'insuranceRates', 'commissionPolicies', 'commissions', 'assets', 'unitAssets', 'assetMoves', 'surchargeItems', 'cancelPolicies', 'claims'];
-const CONFIG = ['kits', 'ownerPrices', 'capacity', 'seededAt', 'payrollSettings', 'commissionSettings', 'depositSettings', 'assetTemplates'];
+const COLLS = ['priceGroups', 'units', 'owners', 'contracts', 'ownerContracts', 'staff', 'teams', 'items', 'laundryPrices', 'ticketProducts', 'ticketContracts', 'ticketLots', 'customers', 'bookings', 'jobs', 'issues', 'laundry', 'stockIn', 'utilities', 'ledger', 'statements', 'payrolls', 'insuranceRates', 'commissionPolicies', 'commissions', 'assets', 'unitAssets', 'assetMoves', 'surchargeItems', 'cancelPolicies', 'claims', 'tools'];
+const CONFIG = ['kits', 'ownerPrices', 'capacity', 'seededAt', 'payrollSettings', 'commissionSettings', 'depositSettings', 'assetTemplates', 'kitBasis'];
 const PAY_ROLES = ['gd', 'kt'];
 const PAY_LEDGER = ['Lương', 'Bảo hiểm', 'Tạm ứng lương'];
 const STAFF_PRIVATE = ['salary', 'baseSalary', 'allowMeal', 'allowTravel', 'allowPhone', 'insSalary', 'insStatus', 'insFrom', 'insTo', 'dependents', 'bank', 'taxCode'];
@@ -184,6 +184,15 @@ async function applyPatch(u, p) {
         if (k === 'payments' && add.some(x => x.transfer) && !PAY_ROLES.includes(u.role)) throw new HttpErr(403, 'Chỉ giám đốc, kế toán được chuyển cọc.');
       }
     }
+    // Kho: sale không sửa kho; phiếu nhập đã duyệt, phiếu xuất không sửa, không xoá; duyệt nhập kho, sửa giá trị CCDC chỉ giám đốc, kế toán
+    if (u.role === 'sale' && (colls.items || colls.stockIn || colls.issues || colls.tools || (p.config && (p.config.kits || p.config.kitBasis)))) throw new HttpErr(403, 'Sale không sửa kho vật tư.');
+    for (const k of ['stockIn', 'issues', 'tools']) if ((colls[k]?.del || []).length) throw new HttpErr(403, 'Không xoá chứng từ kho; lập chứng từ điều chỉnh.');
+    for (const up of colls.issues?.upsert || []) if (db.issues.find(x => x.id === up.item.id)) throw new HttpErr(409, 'Phiếu xuất kho đã lưu không sửa được.');
+    for (const up of colls.stockIn?.upsert || []) { const r = up.item, old = db.stockIn.find(x => x.id === r.id);
+      if (!old) { if (r.status !== 'Chờ duyệt' && !PAY_ROLES.includes(u.role)) throw new HttpErr(403, 'Phiếu nhập kho cần giám đốc hoặc kế toán duyệt.'); continue; }
+      if (old.status !== 'Chờ duyệt' || stable({ ...old, status: 0, approvedBy: 0, approvedAt: 0 }) !== stable({ ...r, status: 0, approvedBy: 0, approvedAt: 0 })) throw new HttpErr(409, 'Phiếu nhập ' + r.id + ' đã duyệt, không sửa được.');
+      if (!PAY_ROLES.includes(u.role)) throw new HttpErr(403, 'Chỉ giám đốc, kế toán duyệt phiếu nhập.'); }
+    for (const up of colls.tools?.upsert || []) { const t = up.item, old = db.tools.find(x => x.id === t.id); if (old && !PAY_ROLES.includes(u.role) && ['value', 'allocMonths', 'method', 'useDate', 'qty'].some(k => stable(old[k] ?? null) !== stable(t[k] ?? null))) throw new HttpErr(403, 'Giá trị, thời gian phân bổ CCDC chỉ giám đốc, kế toán sửa.'); }
     // Hoa hồng: chính sách, điều kiện chỉ giám đốc sửa
     if (u.role !== 'gd' && (colls.commissionPolicies || (p.config && p.config.commissionSettings))) throw new HttpErr(403, 'Chỉ giám đốc được sửa chính sách hoa hồng.');
     // Booking: nhân viên không tự đổi người bán, nguồn khách, mức hoa hồng sau khi đã tạo
