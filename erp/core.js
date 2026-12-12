@@ -180,9 +180,11 @@
   const claimDeducted = (db, c) => { const b = db.bookings.find(x => x.id === c.booking); return b ? (b.assetDeductions || []).filter(d => d.claim === c.id).reduce((t, d) => t + d.amount, 0) : 0; };
   const claimCollected = (db, c) => { const b = db.bookings.find(x => x.id === c.booking); return b ? (b.payments || []).filter(p => ptype(p) === 'claim' && p.claim === c.id).reduce((t, p) => t + p.amount, 0) : 0; };
   const claimDue = (db, c) => claimOk(c) ? claimTotal(c) - claimDeducted(db, c) - claimCollected(db, c) : 0;
+  // Tỷ lệ tiền cọc khách hủy thuộc chủ nhà: theo hợp đồng; chưa đặt thì như doanh thu lưu trú (phần sau phí quản lý)
+  const cancelOwnerPct = oc => !oc ? 0 : oc.cancelOwnerPct != null && oc.cancelOwnerPct !== '' ? +oc.cancelOwnerPct : Math.round((1 - (+oc.rate || 0)) * 100);
   // Phần lãi lỗ phát sinh từ hủy, bồi thường, phụ thu, sửa chữa — theo căn, theo tháng (không phải dòng tiền)
   function extrasForUnit(db, unitId, m) {
-    const oc = db.ownerContracts.find(c => c.unit === unitId), ownPct = oc ? (+oc.cancelOwnerPct || 0) / 100 : 0;
+    const oc = db.ownerContracts.find(c => c.unit === unitId), ownPct = cancelOwnerPct(oc) / 100;
     const r = { cancelIncome: 0, cancelOwner: 0, cancelCost: 0, claimCo: 0, claimOwner: 0, surcharge: 0, repairCo: 0, repairOwner: 0 };
     for (const b of db.bookings) for (const c of cancelsOf(b)) if (ym(c.at) === m) {
       const its = c.items || [], tot = its.reduce((t, i) => t + (i.amount || 0), 0) || 1, mine = its.filter(i => i.kind === 'room' && i.unit === unitId).reduce((t, i) => t + (i.amount || 0), 0);
@@ -606,7 +608,7 @@
     TYPE_MULT, COEF, isPeak, isWeekend, nightPrice, floorPrice, quoteStay, ticketPrice,
     allocate, contractValue, allocByMonth, allocUpTo, allocInMonth,
     bkTotal, bkPaid, paidOf, ptype, PTYPE, DEP_DEFAULT, depSettings, assetDepReq, roomDepReq, assetDeducted, assetCollected, assetRefunded, assetHeld, cancelsOf, cancelSum, legacyCancel, roomOwed, roomBalance, CANCEL_REASONS, CUSTOMER_FAULT, CANCEL_DEFAULT, cancelPoliciesOf, cancelPolicyFor, cancelCalc, itemStart,
-    ASSET_GROUPS, MOVE_TYPES, ASSET_DEFAULT, TEMPLATE_DEFAULT, SURCHARGE_DEFAULT, assetsOf, surchargesOf, templatesOf, assetById, lostPriceOf, damagePriceOf, unitAssetState, claimTotal, claimOk, claimDeducted, claimCollected, claimDue, extrasForUnit, cancelTickets, isActive, ACTIVE, overlap, roomNights, ticketStock, pickLot,
+    ASSET_GROUPS, MOVE_TYPES, ASSET_DEFAULT, TEMPLATE_DEFAULT, SURCHARGE_DEFAULT, assetsOf, surchargesOf, templatesOf, assetById, lostPriceOf, damagePriceOf, unitAssetState, claimTotal, claimOk, claimDeducted, claimCollected, claimDue, extrasForUnit, cancelTickets, cancelOwnerPct, isActive, ACTIVE, overlap, roomNights, ticketStock, pickLot,
     svcKey, teamCost, ownerFee, DONE, payrollAlloc, PAY_DEFAULT, RATES_DEFAULT, paySettings, ratesOf, rateFor, pitTax, insActive, staffActive, payrollOf, payLine, payrollLines, staffCost, staffFixed, staffLine, insDue, LEAD, CMETHOD, CPRODUCT, COMM_DEFAULT, COMM_SET_DEFAULT, commSettings, policiesOf, leadOf, itemKind, policyFor, itemProfit, commCalc, commEligible, commReconcile, commOf, commApproved, nextOpen, payDue, laborForUnit, stock, issueValue, laundryValue, utilAmount, unitPL,
     seed, load, save, reset, webQueue, pushWeb, clearWeb };
 })(window);
