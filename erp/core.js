@@ -93,6 +93,92 @@
   const DONE = ['Hoàn thành', 'Nghiệm thu'];
 
 
+
+  // ---------- Hoa hồng bán hàng ----------
+  // Mức, cách tính, điều kiện đều lấy từ dữ liệu (cài đặt được); dưới đây chỉ là mặc định ban đầu.
+  const LEAD = { 'tu-tim': 'Khách lẻ do nhân viên tự tìm, chốt', 'phan-giao': 'Khách lẻ công ty phân giao', ctv: 'Cộng tác viên, đại lý', buon: 'Bán buôn, đối tác' };
+  const CMETHOD = { unit: 'Theo căn', night: 'Theo đêm phòng', booking: 'Theo booking', ticket: 'Theo số vé', pctRevenue: '% doanh thu', pctProfit: '% lợi nhuận gộp' };
+  const CPRODUCT = { '*': 'Mọi sản phẩm', room: 'Phòng', ticket: 'Vé du thuyền', other: 'Dịch vụ khác' };
+  const COMM_DEFAULT = [
+    { id: 'CS-01', name: 'Bán buôn, đối tác: không hưởng', lead: 'buon', product: '*', staff: '*', method: 'unit', rate: 0, from: '2026-01-01', to: '', active: true },
+    { id: 'CS-02', name: 'Bán cho CTV, đại lý: không hưởng', lead: 'ctv', product: '*', staff: '*', method: 'unit', rate: 0, from: '2026-01-01', to: '', active: true },
+    { id: 'CS-03', name: 'Nhân viên tự tìm, chốt khách lẻ: 50.000đ/căn', lead: 'tu-tim', product: 'room', staff: '*', method: 'unit', rate: 50000, from: '2026-01-01', to: '', active: true },
+    { id: 'CS-04', name: 'Khách công ty phân giao (cài đặt riêng)', lead: 'phan-giao', product: '*', staff: '*', method: 'unit', rate: 0, from: '2026-01-01', to: '', active: true }];
+  const COMM_SET_DEFAULT = { requirePaid: true, requireUsed: true, cancelKeep: false, startMonth: '' };
+  // startMonth: chỉ tính hoa hồng cho sản phẩm sử dụng từ tháng này (mặc định tháng bắt đầu dùng phần mềm), tránh truy thu booking cũ
+  const commSettings = db => { const o = { ...COMM_SET_DEFAULT, ...(db.commissionSettings || {}) }; if (!o.startMonth) o.startMonth = ym(db.seededAt || today()); return o; };
+  const policiesOf = db => (db.commissionPolicies && db.commissionPolicies.length ? db.commissionPolicies : COMM_DEFAULT);
+  const leadOf = (db, b) => b.lead || (b.group === 'ctv' ? 'ctv' : b.group === 'dt' ? 'buon' : b.seller ? 'tu-tim' : 'phan-giao');
+  const itemKind = i => i.kind === 'room' ? 'room' : i.kind === 'ticket' ? 'ticket' : 'other';
+  const itemEnd = i => i.kind === 'room' ? i.to : (i.date || i.to || i.from);
+  function policyFor(db, b, i) {
+    const d = b.createdAt || itemEnd(i), lead = leadOf(db, b), k = itemKind(i), ut = i.unit ? (db.units.find(u => u.id === i.unit) || {}).type : '';
+    const c = policiesOf(db).filter(p => p.active !== false && (!p.from || p.from <= d) && (!p.to || p.to >= d) && (p.lead === '*' || p.lead === lead) && (p.product === '*' || p.product === k) && (!p.staff || p.staff === '*' || p.staff === b.seller) && (!p.unitType || p.unitType === '*' || p.unitType === ut));
+    const sc = p => (p.staff && p.staff !== '*' ? 8 : 0) + (p.product !== '*' ? 4 : 0) + (p.unitType && p.unitType !== '*' ? 2 : 0) + (p.lead !== '*' ? 1 : 0);
+    return c.sort((a, b2) => sc(b2) - sc(a) || String(b2.from || '').localeCompare(String(a.from || '')))[0] || null;
+  }
+  // Doanh thu, giá vốn trực tiếp của từng sản phẩm trong booking (phần thuộc công ty), dùng cho % lợi nhuận và báo cáo lợi nhuận booking.
+  function itemProfit(db, b, i) {
+    if (i.kind === 'ticket') { const lot = db.ticketLots.find(l => l.id === i.lot); const cost = (lot ? lot.cost : 0) * (i.qty || 0); return { revenue: i.amount, cost, profit: i.amount - cost }; }
+    if (i.kind === 'room') {
+      const u = db.units.find(x => x.id === i.unit) || {}, n = (i.nights || []).length || diff(i.from, i.to);
+      if (u.mode === 'Công ty thuê') { let cost = 0; for (const nt of (i.nights && i.nights.length ? i.nights : [{ d: i.from }])) { const m = ym(nt.d); cost += db.contracts.filter(c => c.unit === i.unit).reduce((t, c) => t + allocInMonth(c, m), 0) / daysInMonth(m) * (i.nights && i.nights.length ? 1 : n); } cost = Math.round(cost); return { revenue: i.amount, cost, profit: i.amount - cost }; }
+      const oc = db.ownerContracts.find(c => c.unit === i.unit); const fee = Math.round(i.amount * (oc ? oc.rate : 0)); return { revenue: fee, cost: 0, profit: fee, gross: i.amount };
+    }
+    return { revenue: i.amount || 0, cost: 0, profit: i.amount || 0 };
+  }
+  // Hoa hồng tính theo chính sách cho từng sản phẩm của booking (chưa xét điều kiện hưởng).
+  function commCalc(db, b) {
+    const out = []; if (!b.seller) return out; let bookingDone = false;
+    b.items.forEach((i, k) => {
+      const p = policyFor(db, b, i), n = i.kind === 'room' ? ((i.nights || []).length || diff(i.from, i.to)) : 0;
+      let base = 0; if (p) { const r = +p.rate || 0;
+        base = p.method === 'unit' ? (i.kind === 'room' ? r : 0) : p.method === 'night' ? r * n : p.method === 'ticket' ? (i.kind === 'ticket' ? r * (i.qty || 0) : 0) : p.method === 'booking' ? (bookingDone ? 0 : (bookingDone = true, r)) : p.method === 'pctRevenue' ? i.amount * r / 100 : p.method === 'pctProfit' ? Math.max(0, itemProfit(db, b, i).profit) * r / 100 : 0; }
+      out.push({ k, key: b.id + '#' + k + '#' + b.seller, staff: b.seller, kind: itemKind(i), unit: i.unit || '', product: i.product || '', nights: n, qty: i.qty || 0, policy: p ? p.id : '', policyName: p ? p.name : 'Không có chính sách phù hợp', method: p ? p.method : '', rate: p ? +p.rate || 0 : 0, amount: Math.round(base), end: itemEnd(i) });
+    });
+    if (b.commOverride != null && b.commOverride !== '' && out.length) { // mức hoa hồng giám đốc duyệt riêng cho booking: chia theo giá trị sản phẩm
+      const tot = +b.commOverride || 0, sum = b.items.reduce((t, i) => t + (i.amount || 0), 0) || 1; let left = tot;
+      out.forEach((o, j) => { o.amount = j === out.length - 1 ? left : Math.round(tot * (b.items[o.k].amount || 0) / sum); left -= o.amount; o.policy = 'RIENG'; o.policyName = 'Mức duyệt riêng cho booking'; });
+    }
+    return out;
+  }
+  function commEligible(db, b, line) {
+    const S = commSettings(db), paid = bkPaid(b), tot = bkTotal(b);
+    if (['Hủy', 'Hoàn tiền'].includes(b.status)) return !!S.cancelKeep && b.status === 'Hủy' && paid > 0;
+    if (!['Xác nhận', 'Đang sử dụng', 'Hoàn thành'].includes(b.status)) return false;
+    if (S.requirePaid && paid < tot) return false;
+    if (S.requireUsed && line.end > today()) return false;
+    return true;
+  }
+  const commEntries = db => db.commissions || [];
+  const locked = (db, m) => (payrollOf(db, m) || {}).status === 'Đã chốt';
+  const nextOpen = (db, m) => { let x = m; for (let i = 0; i < 36 && locked(db, x); i++) x = ym(addMonths(x + '-01', 1)); return x; };
+  // Đối chiếu: so hoa hồng đủ điều kiện với sổ hoa hồng, sinh bút toán ghi nhận / điều chỉnh. Không sửa bút toán cũ.
+  function commReconcile(db, by) {
+    const exp = {}, meta = {}, skip = new Set(), S = commSettings(db);
+    for (const b of db.bookings) for (const l of commCalc(db, b)) { if (ym(l.end) < S.startMonth) { skip.add(l.key); continue; } const ok = commEligible(db, b, l); exp[l.key] = ok ? l.amount : 0; meta[l.key] = { b, l }; }
+    const rec = {}, blocked = new Set(), last = {};
+    for (const e of commEntries(db)) { if (e.status === 'Từ chối') { blocked.add(e.key); continue; } rec[e.key] = (rec[e.key] || 0) + e.amount; last[e.key] = e; }
+    const add = [], ids = commEntries(db).map(e => +String(e.id).replace(/\D/g, '') || 0); let n = ids.length ? Math.max(...ids) : 0;
+    for (const key of new Set([...Object.keys(exp), ...Object.keys(rec)])) {
+      if (skip.has(key)) continue;
+      const want = blocked.has(key) ? 0 : (exp[key] || 0), d = want - (rec[key] || 0); if (!d) continue;
+      const mt = meta[key], src = mt ? mt.l : last[key], b = mt ? mt.b : db.bookings.find(x => x.id === key.split('#')[0]);
+      const m0 = d > 0 && mt ? ym(mt.l.end) : ym(today());
+      add.push({ id: 'HH-' + String(++n).padStart(5, '0'), key, booking: key.split('#')[0], item: +key.split('#')[1], staff: key.split('#')[2], kind: src.kind, unit: src.unit || '', product: src.product || '', policy: src.policy || '', amount: d, month: nextOpen(db, d > 0 ? m0 : (last[key] ? (ym(today()) > last[key].month ? ym(today()) : last[key].month) : m0)),
+        type: rec[key] ? 'Điều chỉnh' : 'Ghi nhận', status: d < 0 ? 'Đã duyệt' : 'Chờ duyệt', reason: d < 0 ? (b && ['Hủy', 'Hoàn tiền'].includes(b.status) ? 'Booking hủy / hoàn tiền' : 'Booking thay đổi') + ', tự giảm' : (rec[key] ? 'Booking thay đổi, tăng thêm' : 'Đủ điều kiện hưởng'),
+        createdAt: new Date().toISOString(), createdBy: by || 'Hệ thống', approvedBy: d < 0 ? 'Hệ thống' : '', approvedAt: d < 0 ? new Date().toISOString() : '' });
+    }
+    return add;
+  }
+  // Hoa hồng đã duyệt của một nhân viên trong kỳ lương, tách phòng / vé / dịch vụ khác.
+  function commOf(db, staffId, m) {
+    const o = { room: 0, ticket: 0, other: 0, total: 0, list: [] };
+    for (const e of commEntries(db)) if (e.status === 'Đã duyệt' && e.staff === staffId && e.month === m) { o[e.kind in o ? e.kind : 'other'] += e.amount; o.total += e.amount; o.list.push(e); }
+    return o;
+  }
+  const commApproved = (db, m, f) => commEntries(db).filter(e => e.status === 'Đã duyệt' && e.month === m && (!f || f(e))).reduce((t, e) => t + e.amount, 0);
+
   // ---------- Tiền lương, bảo hiểm, thuế TNCN ----------
   // Mọi tỷ lệ, mức trần, giảm trừ, biểu thuế lấy từ dữ liệu (cài đặt được), các giá trị dưới đây chỉ là mặc định ban đầu.
   const PAY_DEFAULT = { stdDays: 26, personal: 15500000, dependent: 6200000, brackets: [[10000000, 5], [30000000, 10], [60000000, 20], [100000000, 30], [0, 35]], payDay: 5, insDueMonths: 1 };
@@ -123,7 +209,7 @@
     const base = hasProfile(s) ? num0(s.baseSalary) : num0(s.salary);
     const actual = Math.round(base * days / std);
     const meal = L.meal != null && L.meal !== '' ? +L.meal : num0(s.allowMeal), travel = L.travel != null && L.travel !== '' ? +L.travel : num0(s.allowTravel), phone = L.phone != null && L.phone !== '' ? +L.phone : num0(s.allowPhone);
-    const allow = meal + travel + phone, commission = num0(L.commission), kpi = num0(L.kpi), bonus = num0(L.bonus), ot = num0(L.ot);
+    const CA = commOf(db, s.id, m), commManual = num0(L.commission), allow = meal + travel + phone, commission = commManual + CA.total, kpi = num0(L.kpi), bonus = num0(L.bonus), ot = num0(L.ot);
     const gross = actual + allow + commission + kpi + bonus + ot;
     const on = insActive(s, m), sal = num0(s.insSalary);
     const ib = on ? Math.min(sal, num0(R.capBase) || sal) : 0, iu = on ? Math.min(sal, num0(R.capUnemp) || sal) : 0;
@@ -134,20 +220,26 @@
     const taxable = Math.max(0, gross - taxFree - eIns - num0(S.personal) - deps * num0(S.dependent));
     const tax = L.pitManual != null && L.pitManual !== '' ? +L.pitManual : pitTax(taxable, S);
     const deduct = num0(L.deduct), net = gross - eIns - tax - deduct, otherCost = num0(L.otherCost);
-    return { staff: s.id, name: s.name, dept: s.dept, days, std, base, actual, meal, travel, phone, allow, commission, kpi, bonus, ot, gross,
+    return { staff: s.id, name: s.name, dept: s.dept, days, std, base, actual, meal, travel, phone, allow, commission, commManual, commRoom: CA.room, commTicket: CA.ticket, commOther: CA.other, commAuto: CA.total, kpi, bonus, ot, gross,
       insOn: on, insBase: ib, insBaseU: iu, eBhxh, eBhyt, eBhtn, eIns, cBhxh, cBhyt, cBhtn, cOther, cIns, taxFree, deps, taxable, tax, deduct, net, otherCost,
       cost: gross + cIns + otherCost, rateId: R.id, note: L.note || '' };
   }
   function payrollLines(db, m) { const P = payrollOf(db, m); const ids = P && P.status === 'Đã chốt' && P.snapshot ? Object.keys(P.snapshot) : null;
-    return (ids ? ids.map(id => db.staff.find(s => s.id === id) || { id, name: P.snapshot[id].name, dept: P.snapshot[id].dept }) : db.staff.filter(s => staffActive(s, m))).map(s => payLine(db, s, m, P)); }
+    return (ids ? ids.map(id => db.staff.find(s => s.id === id) || { id, name: P.snapshot[id].name, dept: P.snapshot[id].dept }) : db.staff.filter(s => staffActive(s, m) || commOf(db, s.id, m).total)).map(s => payLine(db, s, m, P)); }
   // Chi phí nhân sự công ty chịu của một nhân viên trong tháng (lương + phụ cấp + hoa hồng + thưởng + làm thêm + BH công ty + chi phí khác).
   // Có bảng lương → lấy bảng lương; chưa có bảng lương nhưng đã có hồ sơ → tạm tính theo hồ sơ; chưa có hồ sơ → chi phí tháng cũ.
-  function staffCost(db, s, m) {
+  function staffLine(db, s, m) { // dòng lương dùng cho chi phí; null nếu không phát sinh
     const P = payrollOf(db, m);
-    if (P) { const l = P.status === 'Đã chốt' && P.snapshot ? P.snapshot[s.id] : (staffActive(s, m) ? payLine(db, s, m, P) : null); return l ? l.cost : 0; }
-    if (!staffActive(s, m)) return 0;
-    return hasProfile(s) ? payLine(db, s, m, null).cost : num0(s.salary);
+    if (P && P.status === 'Đã chốt' && P.snapshot) return P.snapshot[s.id] || null;
+    const ca = commOf(db, s.id, m).total;
+    if (!staffActive(s, m) && !ca) return null;
+    if (P || hasProfile(s)) return payLine(db, s, m, P || null);
+    return { cost: num0(staffActive(s, m) ? s.salary : 0) + ca, commAuto: ca, legacy: true, dept: s.dept };
   }
+  // Tổng chi phí nhân sự công ty chịu (lương, phụ cấp, hoa hồng, thưởng, làm thêm, BH công ty, chi phí khác)
+  const staffCost = (db, s, m) => { const l = staffLine(db, s, m); return l ? l.cost : 0; };
+  // Phần chi phí cố định để phân bổ theo bộ phận / khối lượng việc: không gồm hoa hồng gắn booking (đã tính thẳng vào booking, căn)
+  const staffFixed = (db, s, m) => { const l = staffLine(db, s, m); return l ? l.cost - (l.commAuto || 0) : 0; };
   const insDue = (db, m) => { const S = paySettings(db); return monthEnd(ym(addMonths(m + '-01', +S.insDueMonths || 1))); };
   const payDue = (db, m) => { const S = paySettings(db); return addMonths(m + '-01', 1).slice(0, 8) + String(Math.min(28, +S.payDay || 5)).padStart(2, '0'); };
 
@@ -157,7 +249,7 @@
   function payrollAlloc(db, m, method) {
     const res = [];
     for (const [dept, types] of [['Dọn phòng', ['Dọn phòng']], ['Check-in/out', ['Check-in', 'Check-out']]]) {
-      const salary = db.staff.filter(s => s.dept === dept).reduce((t, x) => t + staffCost(db, x, m), 0);
+      const salary = db.staff.filter(s => s.dept === dept).reduce((t, x) => t + staffFixed(db, x, m), 0);
       const cap = (db.capacity || {})[dept] || 650;
       const jobs = db.jobs.filter(j => j.source === 'internal' && DONE.includes(j.status) && ym(j.date) === m && types.includes(j.type));
       const w = j => method === 'heso' && dept === 'Dọn phòng' ? (COEF[db.units.find(u => u.id === j.unit)?.type] || 1) : 1;
@@ -200,16 +292,17 @@
     const ids = new Set(nights.map(n => n.b.id));
     const commission = [...ids].reduce((s, id) => { const b = db.bookings.find(x => x.id === id); const roomAmt = b.items.filter(i => i.kind === 'room').reduce((t, i) => t + i.amount, 0) || 1; const inM = nights.filter(n => n.b.id === id).reduce((t, n) => t + n.p, 0); return s + (b.commission || 0) * inM / roomAmt; }, 0);
     const occ = nights.length, dim = daysInMonth(m);
+    const staffComm = commApproved(db, m, e => e.kind === 'room' && e.unit === unitId); // hoa hồng nhân viên gắn booking của căn, kỳ lương m
     const oc = db.ownerContracts.find(c => c.unit === unitId);
-    const r = { u, revenue, outsource, ownerSvc, labor, supCost, supOwner, lauCost, lauOwner, util, rent, commission, occ, dim, jobs, oc };
+    const r = { u, revenue, outsource, ownerSvc, labor, supCost, supOwner, lauCost, lauOwner, util, rent, commission, staffComm, occ, dim, jobs, oc };
     if (u.mode === 'Công ty thuê') {
-      r.cost = rent + labor + outsource + lauCost + util + supCost + commission;
+      r.cost = rent + labor + outsource + lauCost + util + supCost + commission + staffComm;
       r.profit = revenue - r.cost;
     } else {
       r.fee = oc ? (oc.basis === 'Lợi nhuận' ? Math.max(0, revenue - ownerSvc - supOwner - lauOwner - util) : revenue) * oc.rate : 0;
       r.ownerCosts = ownerSvc + supOwner + lauOwner + util;
       r.ownerShare = revenue - r.fee - r.ownerCosts;
-      r.contribution = r.fee + (ownerSvc - outsource - labor) + (supOwner - supCost) + (lauOwner - lauCost);
+      r.contribution = r.fee + (ownerSvc - outsource - labor) + (supOwner - supCost) + (lauOwner - lauCost) - staffComm; // hoa hồng là chi phí công ty, không trừ vào phần chủ nhà
       r.profit = r.contribution;
     }
     return r;
@@ -219,6 +312,7 @@
   function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
   function seed() {
     const R = rng(20261210), pick = a => a[Math.floor(R() * a.length)];
+    const R2 = rng(777); // riêng cho dữ liệu hoa hồng mẫu, không làm đổi các số mẫu khác
     const db = { v: 1, seededAt: today(), log: [] };
     db.priceGroups = [
       { id: 'le', name: 'Khách lẻ', low: [700000, 900000], high: [1300000, 1500000] },
@@ -254,6 +348,7 @@
       { id: 'NV03', name: 'NV03 (mẫu)', dept: 'Dọn phòng', salary: 7.5e6 }, { id: 'NV04', name: 'NV04 (mẫu)', dept: 'Dọn phòng', salary: 9.5e6 },
       { id: 'NV05', name: 'NV05 (mẫu)', dept: 'Check-in/out', salary: 8e6 }, { id: 'NV06', name: 'NV06 (mẫu)', dept: 'Check-in/out', salary: 8e6 },
       { id: 'NV07', name: 'NV07 (mẫu)', dept: 'Kho', salary: 7e6 }, { id: 'NV08', name: 'NV08 (mẫu)', dept: 'Kế toán', salary: 10e6 }];
+    db.staff.push({ id: 'NV09', name: 'NV09 (mẫu)', dept: 'Sale', salary: 9e6 }, { id: 'NV10', name: 'NV10 (mẫu)', dept: 'Sale', salary: 8.5e6 });
     db.staff.forEach((s, k) => Object.assign(s, { baseSalary: Math.round(s.salary * 0.8 / 1e5) * 1e5, allowMeal: 730000, allowTravel: 300000, allowPhone: k > 5 ? 300000 : 0, insSalary: Math.round(s.salary * 0.6 / 1e5) * 1e5, insStatus: k === 3 ? 'Không tham gia' : 'Tham gia', insFrom: '2026-06-01', insTo: '', dependents: k % 3 === 0 ? 1 : 0, joinDate: '2026-06-01', bank: '', taxCode: '' }));
     db.insuranceRates = RATES_DEFAULT.map(r => JSON.parse(JSON.stringify(r)));
     db.payrollSettings = JSON.parse(JSON.stringify(PAY_DEFAULT));
@@ -319,6 +414,7 @@
         b.status = to <= T ? 'Hoàn thành' : d <= T ? 'Đang sử dụng' : R() < 0.75 ? 'Xác nhận' : 'Giữ chỗ';
         if (to <= T) { const owe = R() < 0.06 ? Math.round(total * 0.3 / 1e5) * 1e5 : 0; b.payments.push({ date: addDays(d, -5), amount: Math.round(total * 0.3), method: 'Chuyển khoản', note: 'Cọc' }); if (total - Math.round(total * 0.3) - owe > 0) b.payments.push({ date: to, amount: total - Math.round(total * 0.3) - owe, method: pick(['Tiền mặt', 'Chuyển khoản']), note: 'Thanh toán' }); }
         else if (b.status !== 'Giữ chỗ') b.payments.push({ date: addDays(b.createdAt, 1), amount: Math.round(total * 0.3 / 1e4) * 1e4, method: 'Chuyển khoản', note: 'Cọc' });
+        { const x = R2(); if (c.group === 'le' && x < 0.55) { b.seller = x < 0.3 ? 'NV09' : 'NV10'; b.finder = b.seller; b.lead = x < 0.4 ? 'tu-tim' : 'phan-giao'; } else if (c.group !== 'le' && x < 0.5) b.seller = 'NV09'; }
         db.bookings.push(b);
         // Phiếu việc
         const st = dd => dd < T ? 'Nghiệm thu' : dd === T ? pick(['Hoàn thành', 'Đang làm', 'Chờ']) : 'Chờ';
@@ -396,6 +492,6 @@
     TYPE_MULT, COEF, isPeak, isWeekend, nightPrice, floorPrice, quoteStay, ticketPrice,
     allocate, contractValue, allocByMonth, allocUpTo, allocInMonth,
     bkTotal, bkPaid, isActive, ACTIVE, overlap, roomNights, ticketStock, pickLot,
-    svcKey, teamCost, ownerFee, DONE, payrollAlloc, PAY_DEFAULT, RATES_DEFAULT, paySettings, ratesOf, rateFor, pitTax, insActive, staffActive, payrollOf, payLine, payrollLines, staffCost, insDue, payDue, laborForUnit, stock, issueValue, laundryValue, utilAmount, unitPL,
+    svcKey, teamCost, ownerFee, DONE, payrollAlloc, PAY_DEFAULT, RATES_DEFAULT, paySettings, ratesOf, rateFor, pitTax, insActive, staffActive, payrollOf, payLine, payrollLines, staffCost, staffFixed, staffLine, insDue, LEAD, CMETHOD, CPRODUCT, COMM_DEFAULT, COMM_SET_DEFAULT, commSettings, policiesOf, leadOf, itemKind, policyFor, itemProfit, commCalc, commEligible, commReconcile, commOf, commApproved, nextOpen, payDue, laborForUnit, stock, issueValue, laundryValue, utilAmount, unitPL,
     seed, load, save, reset, webQueue, pushWeb, clearWeb };
 })(window);
