@@ -135,13 +135,15 @@
   // Phân bổ tiền thu cho từng dòng: phần chỉ định trước, phần chưa chỉ định đề xuất ưu tiên dòng phải thu đủ 100% rồi đến tiền đặt trước phòng
   function lineAlloc(b) {
     const paid = {}, items = b.items.map((i, k) => [lineKey(i, k), i]); for (const [k] of items) paid[k] = 0; let pool = 0;
-    for (const p of b.payments || []) { if (ptype(p) !== 'room') continue; let left = p.amount; for (const a of p.alloc || []) if (paid[String(a.uid)] != null) { paid[String(a.uid)] += +a.amount; left -= +a.amount; } pool += left; }
+    const base = b.allocBase; let pi = 0; // booking cũ đã chuyển đổi: các lần thu trước khi chuyển dùng bảng phân bổ đã duyệt
+    if (base) { for (const [k, v] of Object.entries(base.map || {})) if (paid[k] != null) paid[k] += +v || 0; else pool += +v || 0; pool += +base.unalloc || 0; }
+    for (const p of b.payments || []) { if (ptype(p) !== 'room') continue; if (base && pi++ < base.n) continue; let left = p.amount; for (const a of p.alloc || []) if (paid[String(a.uid)] != null) { paid[String(a.uid)] += +a.amount; left -= +a.amount; } pool += left; }
     const order = items.slice().sort(([, x], [, y]) => ((x.pay || {}).mode === 'Thu đủ 100%' ? 0 : 1) - ((y.pay || {}).mode === 'Thu đủ 100%' ? 0 : 1));
     for (const pass of ['req', 'all']) for (const [k, i] of order) { if (pool <= 0) break; const need = (pass === 'req' ? lineRequired(i) : +i.amount || 0) - paid[k]; if (need > 0) { const x = Math.min(need, pool); paid[k] += x; pool -= x; } }
     return { paid, unalloc: pool };
   }
   const LINE_ST = ['Nháp', 'Giữ chỗ', 'Chờ đối tác', 'Chờ thanh toán', 'Xác nhận', 'Đã sử dụng', 'Hủy', 'Hoàn tiền'];
-  const lineStatus = (b, i) => i.status || ({ 'Báo giá': 'Nháp', 'Giữ chỗ': 'Giữ chỗ', 'Chờ thanh toán': 'Chờ thanh toán', 'Xác nhận': 'Xác nhận', 'Đang sử dụng': 'Xác nhận', 'Hoàn thành': 'Đã sử dụng', 'Hủy': 'Hủy', 'Hoàn tiền': 'Hoàn tiền' }[b.status] || 'Nháp');
+  const lineStatus = (b, i) => (i.status && ['Hủy', 'Hoàn tiền'].includes(b.status) && !['Hủy', 'Hoàn tiền'].includes(i.status)) ? b.status : (i.status && b.status === 'Hoàn thành' && ['Nháp', 'Giữ chỗ', 'Chờ thanh toán', 'Chờ đối tác', 'Xác nhận'].includes(i.status)) ? 'Đã sử dụng' : i.status || ({ 'Báo giá': 'Nháp', 'Giữ chỗ': 'Giữ chỗ', 'Chờ thanh toán': 'Chờ thanh toán', 'Xác nhận': 'Xác nhận', 'Đang sử dụng': 'Xác nhận', 'Hoàn thành': 'Đã sử dụng', 'Hủy': 'Hủy', 'Hoàn tiền': 'Hoàn tiền' }[b.status] || 'Nháp');
   function rollupStatus(b) { // trạng thái booking cha tổng hợp từ các dòng
     const st = b.items.map(i => lineStatus(b, i)).filter(s => !['Hủy', 'Hoàn tiền'].includes(s));
     if (!st.length) return b.status === 'Hoàn tiền' ? 'Hoàn tiền' : 'Hủy';
