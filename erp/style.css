@@ -121,3 +121,10 @@ tfoot td{font-weight:700;background:light-dark(#f8faf9,#101c1f)}
 .lcard .lb{display:block}.lcard .lb img{height:90px;width:auto;display:block;margin:0 auto}.lcard>p{text-align:center}
 :root[data-theme=dark] .lcard .lb{color:#8fd6d2}
 .ubox{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap}
+.tabs{display:flex;gap:4px;flex-wrap:wrap;margin:0 0 14px;border-bottom:1px solid var(--line,#e3e8ec)}
+.tabs button{border:0;background:none;padding:9px 12px;font:inherit;font-size:14px;color:var(--mute,#5b6b75);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs button.on{color:var(--ink,#012d40);border-bottom-color:var(--coral,#e8684a);font-weight:600}
+.note{background:light-dark(#fff7e8,#2a2312);border:1px solid light-dark(#f3dfb5,#4a3b1a);border-radius:10px;padding:10px 12px;font-size:13px;margin:0 0 12px}
+.mini-t{width:100%;border-collapse:collapse;font-size:13px;margin:12px 0 6px}.mini-t td,.mini-t th{padding:5px 6px;border-bottom:1px solid var(--line);text-align:left}.mini-t td:last-child,.mini-t th:last-child{text-align:right;white-space:nowrap}
+.tabs button{flex:0 0 auto;white-space:nowrap}
+@media(max-width:600px){.tabs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch}}

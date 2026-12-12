@@ -51,8 +51,8 @@ function commit(msg) {
 }
 
 // ---------- Đồng bộ với máy chủ (hệ thống thật) ----------
-const COLLS = ['priceGroups', 'units', 'owners', 'contracts', 'ownerContracts', 'staff', 'teams', 'items', 'laundryPrices', 'ticketProducts', 'ticketContracts', 'ticketLots', 'customers', 'bookings', 'jobs', 'issues', 'laundry', 'stockIn', 'utilities', 'ledger', 'statements'];
-const CFGK = ['kits', 'ownerPrices', 'capacity', 'seededAt'];
+const COLLS = ['priceGroups', 'units', 'owners', 'contracts', 'ownerContracts', 'staff', 'teams', 'items', 'laundryPrices', 'ticketProducts', 'ticketContracts', 'ticketLots', 'customers', 'bookings', 'jobs', 'issues', 'laundry', 'stockIn', 'utilities', 'ledger', 'statements', 'payrolls', 'insuranceRates'];
+const CFGK = ['kits', 'ownerPrices', 'capacity', 'seededAt', 'payrollSettings'];
 async function api(method, path, body) {
   const r = await fetch(path, { method, credentials: 'same-origin', headers: { 'x-nestar': '1', ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' });
   let j = {}; try { j = await r.json(); } catch (_) {}
@@ -101,7 +101,7 @@ function summary(m) {
   let sales = 0, revenue = 0, profit = 0;
   for (const u of db.units) { const r = pl(u.id, m); sales += r.revenue; if (u.mode === 'Công ty thuê') { revenue += r.revenue; profit += r.profit; } else { revenue += r.fee + r.ownerSvc + r.supOwner + r.lauOwner; profit += r.contribution; } }
   const t = ticketsIn(m); sales += t.rev; revenue += t.rev; profit += t.rev - t.cost;
-  const a = alloc(m); const idle = a.reduce((s, x) => s + x.idle, 0); const overhead = db.staff.filter(s => !['Dọn phòng', 'Check-in/out'].includes(s.dept)).reduce((s, x) => s + x.salary, 0);
+  const a = alloc(m); const idle = a.reduce((s, x) => s + x.idle, 0); const overhead = db.staff.filter(s => !['Dọn phòng', 'Check-in/out'].includes(s.dept)).reduce((t, x) => t + N.staffCost(db, x, m), 0);
   profit -= idle + overhead;
   return { sales, revenue, profit, cost: revenue - profit, idle, overhead, tickets: t };
 }
@@ -122,8 +122,14 @@ function payables() {
   for (const c of db.ticketContracts) { const due = c.parts.reduce((s, p) => s + p.due, 0), paid = c.parts.reduce((s, p) => s + p.paid, 0); rows.push({ kind: 'Hợp đồng vé', party: c.supplier + ' · ' + c.id, due, paid, left: due - paid }); }
   for (const c of db.contracts) { const due = N.allocUpTo(c, T).v, paid = rentPaid(c); rows.push({ kind: 'Tiền thuê căn (đã phát sinh)', party: c.unit + ' · ' + c.id, due, paid, left: Math.max(0, due - paid) }); }
   for (const oc of db.ownerContracts) { const m = st.month; const r = pl(oc.unit, m); const paid = db.ledger.filter(l => l.ref === 'owner:' + oc.unit + ':' + m).reduce((s, l) => s + l.amount, 0); rows.push({ kind: 'Chủ nhà (kỳ ' + fmtM(m) + ')', party: owner(oc.owner).name + ' · ' + oc.unit, due: Math.max(0, Math.round(r.ownerShare)), paid, left: Math.max(0, Math.round(r.ownerShare)) - paid }); }
-  const sal = db.staff.reduce((s, x) => s + x.salary, 0), salPaid = db.ledger.filter(l => l.cat === 'Lương' && l.note.includes(fmtM(st.month))).reduce((s, l) => s + l.amount, 0);
-  rows.push({ kind: 'Lương', party: 'Lương tháng ' + fmtM(st.month), due: sal, paid: salPaid, left: sal - salPaid });
+  // Lương, bảo hiểm: theo từng bảng lương đã duyệt/chốt đến kỳ đang xem; tháng chưa lập bảng lương dùng cách tính cũ
+  for (const P of (db.payrolls || []).filter(p => p.m <= st.month && p.status !== 'Nháp').sort((a, b) => a.m.localeCompare(b.m))) {
+    const rs = payRows(P.m), net = rs.reduce((s, r) => s + r.net, 0), pd = rs.reduce((s, r) => s + r.adv + r.paid, 0), ins = rs.reduce((s, r) => s + r.eIns + r.cIns, 0), ip = insPaidOf(P.m);
+    if (net - pd !== 0 || P.m === st.month) rows.push({ kind: 'Lương thực lĩnh', party: 'Bảng lương ' + fmtM(P.m), due: net, paid: pd, left: net - pd });
+    if (ins - ip !== 0 || P.m === st.month) rows.push({ kind: 'Bảo hiểm (Cty + NV)', party: 'BHXH, BHYT, BHTN ' + fmtM(P.m) + ' · hạn ' + fmtD(N.insDue(db, P.m)), due: ins, paid: ip, left: ins - ip });
+  }
+  if (!N.payrollOf(db, st.month)) { const sal = db.staff.filter(s => N.staffActive(s, st.month)).reduce((s, x) => s + (x.baseSalary == null ? (x.salary || 0) : N.payLine(db, x, st.month, null).net), 0), salPaid = db.ledger.filter(l => l.cat === 'Lương' && !String(l.ref || '').startsWith('pay:') && String(l.note || '').includes(fmtM(st.month))).reduce((s, l) => s + l.amount, 0);
+    rows.push({ kind: 'Lương (chưa lập bảng lương)', party: 'Lương tháng ' + fmtM(st.month) + ' (tạm tính)', due: sal, paid: salPaid, left: sal - salPaid }); }
   return rows;
 }
 const receivables = () => db.bookings.filter(b => N.isActive(b) && N.bkTotal(b) - N.bkPaid(b) > 0).map(b => ({ b, left: N.bkTotal(b) - N.bkPaid(b), first: b.items.map(i => i.from || i.date).sort()[0] }));
@@ -137,6 +143,13 @@ function alerts() {
   const late = db.jobs.filter(j => j.date < T && !N.DONE.includes(j.status) && j.status !== 'Hủy'); if (late.length) a.push(['bad', late.length + ' việc quá hạn chưa hoàn thành', 'điều phối', 'dieu-phoi']);
   const un = db.jobs.filter(j => j.date >= T && j.date <= addDays(T, 1) && j.source === 'none' && j.status !== 'Hủy'); if (un.length) a.push(['warn', un.length + ' việc hôm nay/mai chưa giao người', 'giao việc', 'dieu-phoi']);
   const loss = db.units.filter(u => pl(u.id, st.month).profit < 0); if (loss.length) a.push(['bad', loss.length + ' căn lỗ trong kỳ ' + fmtM(st.month) + ': ' + loss.map(u => u.id).join(', '), 'xem báo cáo', 'bao-cao']);
+  if (PAYR()) for (const P of (db.payrolls || []).filter(p => p.status !== 'Nháp')) {
+    const rs = N.payrollLines(db, P.m), ins = rs.reduce((s, r) => s + r.eIns + r.cIns, 0), left = ins - insPaidOf(P.m), due = N.insDue(db, P.m);
+    if (left > 0 && due <= addDays(T, 7)) a.push([due < T ? 'bad' : 'warn', 'Bảo hiểm tháng ' + fmtM(P.m) + (due < T ? ' quá hạn nộp từ ' : ' đến hạn nộp ') + fmtD(due), vnd(left), 'nhan-su']);
+    const sl = payRows(P.m).reduce((s, r) => s + Math.max(0, r.left), 0), pd = N.payDue(db, P.m);
+    if (sl > 0 && pd <= addDays(T, 3)) a.push([pd < T ? 'bad' : 'warn', 'Lương tháng ' + fmtM(P.m) + ' còn phải trả, hạn ' + fmtD(pd), vnd(sl), 'nhan-su']);
+  }
+  if (PAYR()) { const pm = ym(N.addMonths(st.month + '-01', -1)); const P = N.payrollOf(db, pm); if (!P || P.status === 'Nháp') if (pm >= ym(db.seededAt || T) || P) a.push(['warn', 'Bảng lương tháng ' + fmtM(pm) + (P ? ' chưa duyệt, chốt' : ' chưa lập'), 'lập bảng lương', 'nhan-su']); }
   for (const r of db.utilities) if (!r.paid && r.due <= addDays(T, 3)) a.push(['warn', 'Điện nước ' + r.unit + ' đến hạn ' + fmtD(r.due), vnd(N.utilAmount(r)), 'dien-nuoc']);
   return a;
 }
@@ -434,24 +447,249 @@ function jobForm() {
 }
 const parseAsg = k => k.startsWith('internal:') ? { source: 'internal', staff: k.slice(9).split(','), team: undefined } : k.startsWith('team:') ? { source: 'team', team: k.slice(5), staff: undefined } : { source: 'none', staff: undefined, team: undefined };
 
+// ================= NHÂN SỰ, TIỀN LƯƠNG, BẢO HIỂM =================
+const PAYR = () => ['gd', 'kt'].includes(st.role);
+const who = () => API ? (me && (me.name || me.username)) : ROLES[st.role];
+const INS_ST = ['Tham gia', 'Không tham gia', 'Tạm dừng'];
+const DEPTS = ['Dọn phòng', 'Check-in/out', 'Kho', 'Kế toán', 'Sale', 'Quản lý'];
+const PST = { 'Nháp': 'warn', 'Đã duyệt': 'ok', 'Đã chốt': 'mute' };
+const ledgerOf = (cat, ref) => db.ledger.filter(l => l.cat === cat && l.ref === ref).reduce((s, l) => s + l.amount, 0);
+const advOf = (m, id) => ledgerOf('Tạm ứng lương', 'adv:' + m + ':' + id);
+const paidOf = (m, id) => ledgerOf('Lương', 'pay:' + m + ':' + id);
+const insPaidOf = m => ledgerOf('Bảo hiểm', 'ins:' + m);
+function payRows(m) { return N.payrollLines(db, m).map(l => { const adv = advOf(m, l.staff), paid = paidOf(m, l.staff); return { ...l, adv, paid, left: l.net - adv - paid }; }); }
+const monthsOf = (p, y, q) => p === 'm' ? [st.month] : p === 'q' ? [0, 1, 2].map(i => y + '-' + String((q - 1) * 3 + 1 + i).padStart(2, '0')) : Array.from({ length: 12 }, (_, i) => y + '-' + String(i + 1).padStart(2, '0'));
+const SUMK = ['actual', 'allow', 'commission', 'kpi', 'bonus', 'ot', 'gross', 'eIns', 'tax', 'deduct', 'net', 'adv', 'paid', 'left', 'cIns', 'otherCost', 'cost'];
+const addUp = rows => { const o = {}; for (const k of SUMK) o[k] = rows.reduce((s, r) => s + (r[k] || 0), 0); return o; };
+const payHist = (P, action) => { P.history = P.history || []; P.history.unshift({ at: new Date().toISOString(), user: who(), action }); };
+
 V['nhan-su'] = () => {
-  const m = st.month, method = st.filter.pm || 'heso', a = N.payrollAlloc(db, m, method);
+  const tabsAll = [['ds', 'Hồ sơ nhân sự'], ['bl', 'Bảng lương tháng'], ['bh', 'Bảo hiểm & thanh toán'], ['pb', 'Phân bổ lương'], ['bc', 'Báo cáo'], ['cd', 'Cài đặt tỷ lệ']];
+  const tabs = PAYR() ? tabsAll : tabsAll.filter(t => ['ds', 'pb'].includes(t[0]));
+  let tab = st.filter.ns || 'ds'; if (!tabs.some(t => t[0] === tab)) tab = 'ds';
+  const head = `<div class="tabs">${tabs.map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" data-act="ns-tab" data-id="${k}">${l}</button>`).join('')}</div>`;
+  return head + ({ ds: nsStaff, bl: nsPayroll, bh: nsInsurance, pb: nsAlloc, bc: nsReport, cd: nsSettings })[tab]();
+};
+
+function nsStaff() {
+  const m = st.month, P = PAYR();
+  const rows = db.staff.map(s => {
+    const prof = s.baseSalary != null, on = N.insActive(s, m), act = N.staffActive(s, m);
+    const r = [esc(s.id), esc(s.name), esc(s.dept)];
+    if (P) r.push(prof ? money(s.baseSalary) : `<span class="mute" title="Chưa có hồ sơ lương, đang dùng chi phí tháng cũ">${money(s.salary || 0)}*</span>`, money((s.allowMeal || 0) + (s.allowTravel || 0) + (s.allowPhone || 0)), prof ? money(s.insSalary || 0) : '—',
+      on ? '<span class="b ok">Tham gia</span>' : `<span class="b mute">${esc(s.insStatus || 'Chưa khai')}</span>`, money(N.staffCost(db, s, m)));
+    r.push(act ? '<span class="b ok">Đang làm</span>' : '<span class="b mute">Nghỉ</span>');
+    return Object.assign(r, P ? { _click: 'staff-edit', _id: s.id } : {});
+  });
+  const cols = [{ h: 'Mã' }, { h: 'Họ tên' }, { h: 'Bộ phận' }].concat(P ? [{ h: 'Lương cơ bản', n: 1 }, { h: 'Phụ cấp', n: 1 }, { h: 'Lương đóng BH', n: 1 }, { h: 'Bảo hiểm' }, { h: 'Chi phí công ty ' + fmtM(m), n: 1 }] : []).concat([{ h: 'Trạng thái' }]);
+  const noProf = db.staff.filter(s => s.baseSalary == null).length;
+  return `${P && noProf ? `<p class="note">${noProf} nhân viên chưa có hồ sơ lương (dấu *). Hệ thống tạm dùng "chi phí tháng" đã nhập trước đây cho đến khi bạn mở và lưu hồ sơ lương.</p>` : ''}
+  ${table(cols, rows, { foot: P ? ['', db.staff.length + ' người', '', '', '', '', '', money(db.staff.reduce((t, s) => t + N.staffCost(db, s, m), 0)), ''] : null })}
+  <div class="bar" style="margin-top:10px"><span class="sp"></span>${P ? '<button class="btn ghost" data-act="staff-new">+ Nhân viên</button>' : ''}</div>`;
+}
+
+function nsAlloc() {
+  const m = st.month, method = st.filter.pm || 'heso', a = N.payrollAlloc(db, m, method), P = PAYR();
   const byUnit = db.units.map(u => ({ u, v: N.laborForUnit(a, u.id), n: a.reduce((s, x) => s + x.per.filter(p => p.j.unit === u.id).length, 0) })).filter(x => x.n);
   const co = byUnit.filter(x => x.u.mode === 'Công ty thuê').reduce((s, x) => s + x.v, 0), ow = byUnit.filter(x => x.u.mode !== 'Công ty thuê').reduce((s, x) => s + x.v, 0);
-  return `${table([{ h: 'Mã' }, { h: 'Họ tên' }, { h: 'Bộ phận' }, { h: 'Chi phí tháng', n: 1 }], db.staff.map(s => Object.assign([esc(s.id), esc(s.name), esc(s.dept), money(s.salary)], st.role === 'gd' || st.role === 'kt' ? { _click: 'staff-edit', _id: s.id } : {})), { foot: ['', db.staff.length + ' người', '', money(db.staff.reduce((s, x) => s + x.salary, 0))] })}
-  <div class="bar" style="margin-top:10px"><span class="sp"></span>${st.role === 'gd' || st.role === 'kt' ? '<button class="btn ghost" data-act="staff-new">+ Nhân viên</button>' : ''}</div>
-  ${sec('Phân bổ lương cuối tháng ' + fmtM(m), 'Đơn giá chuẩn = lương bộ phận ÷ định mức lượt tháng. Phần chưa dùng hết là chi phí nhàn rỗi / việc chung, không gán vào căn. Tổng phân bổ + nhàn rỗi luôn khớp tổng lương; không cộng trùng.',
+  const pr = N.payrollOf(db, m);
+  const src = pr ? 'bảng lương ' + fmtM(m) + ' (' + pr.status.toLowerCase() + ')' : 'hồ sơ lương (bảng lương ' + fmtM(m) + ' chưa lập, đang tạm tính)';
+  if (!P) return sec('Lượt việc nội bộ ' + fmtM(m), '', table([{ h: 'Bộ phận' }, { h: 'Định mức/tháng', n: 1 }, { h: 'Lượt (quy đổi)', n: 1 }], a.map(x => [esc(x.dept), money(x.cap), x.count + ' (' + (Math.round(x.totalW * 10) / 10) + ')'])));
+  return `${sec('Phân bổ chi phí nhân công cuối tháng ' + fmtM(m), 'Chi phí bộ phận = tổng thu nhập + bảo hiểm công ty đóng + chi phí nhân sự khác, lấy từ ' + src + '. Đơn giá chuẩn = chi phí bộ phận ÷ định mức lượt tháng. Phần chưa dùng hết là chi phí nhàn rỗi / việc chung. Tổng phân bổ + nhàn rỗi luôn khớp tổng chi phí; không cộng trùng.',
     `<div class="bar"><label class="f"><span>Cách phân bổ dọn phòng</span><select id="pm">${opt('heso', 'Theo hệ số loại căn (Studio 1,0 · 1PN 1,3 · 2PN 2,0 · 3PN 2,5 · Villa 4,0)', method)}${opt('luot', 'Theo lượt (mỗi lượt như nhau)', method)}</select></label></div>` +
-    table([{ h: 'Bộ phận' }, { h: 'Tổng lương', n: 1 }, { h: 'Định mức/tháng', n: 1 }, { h: 'Lượt (quy đổi)', n: 1 }, { h: 'Đơn giá chuẩn', n: 1 }, { h: 'Đã phân bổ', n: 1 }, { h: 'Nhàn rỗi / việc chung', n: 1 }],
+    table([{ h: 'Bộ phận' }, { h: 'Chi phí nhân sự', n: 1 }, { h: 'Định mức/tháng', n: 1 }, { h: 'Lượt (quy đổi)', n: 1 }, { h: 'Đơn giá chuẩn', n: 1 }, { h: 'Đã phân bổ', n: 1 }, { h: 'Nhàn rỗi / việc chung', n: 1 }],
       a.map(x => [esc(x.dept), money(x.salary), money(x.cap), x.count + ' (' + (Math.round(x.totalW * 10) / 10) + ')', money(x.rate), money(x.allocated), money(x.idle)])))}
   <div class="kpis" style="margin-top:12px">${kpi('Phân bổ vào căn công ty', tr(co), 'ghi chi phí, không tạo doanh thu nội bộ')}${kpi('Phân bổ vào căn chủ nhà', tr(ow), 'đối chiếu với phí thu chủ nhà')}${kpi('Nhàn rỗi / việc chung', tr(a.reduce((s, x) => s + x.idle, 0)), '')}</div>
-  ${sec('Chi phí lương phân bổ theo căn', '', table([{ h: 'Căn' }, { h: 'Hình thức' }, { h: 'Lượt nội bộ', n: 1 }, { h: 'Lương phân bổ', n: 1 }], byUnit.map(x => [esc(x.u.id), esc(x.u.mode), x.n, money(x.v)])))}`;
-};
-function staffForm(id) {
-  const s = id ? db.staff.find(x => x.id === id) : { id: nextId('NV', db.staff, 2), name: '', dept: 'Dọn phòng', salary: 7.5e6 };
-  modal(id ? 'Sửa ' + id : 'Thêm nhân viên', `<div class="fg">${field('name', 'Họ tên', 'text', s.name, { req: 1 })}${field('dept', 'Bộ phận', 'select', '', { options: ['Dọn phòng', 'Check-in/out', 'Kho', 'Kế toán', 'Sale', 'Quản lý'].map(x => opt(x, x, s.dept)).join('') })}${field('salary', 'Chi phí tháng (lương, phụ cấp, BH phần công ty)', 'number', s.salary, { step: 1e5 })}</div><p class="mute" style="font-size:12px">Nhân viên kiêm nhiệm chỉ ghi lương một lần ở bộ phận chính.</p>`, f => {
-    if (!f.name.trim()) return 'Nhập họ tên.'; Object.assign(s, { name: f.name.trim(), dept: f.dept, salary: num(f.salary) }); if (!id) db.staff.push(s); log(id ? 'Sửa nhân viên' : 'Thêm nhân viên', s.id); commit('Đã lưu ' + s.id);
+  ${sec('Chi phí nhân công phân bổ theo căn', '', table([{ h: 'Căn' }, { h: 'Hình thức' }, { h: 'Lượt nội bộ', n: 1 }, { h: 'Chi phí phân bổ', n: 1 }], byUnit.map(x => [esc(x.u.id), esc(x.u.mode), x.n, money(x.v)])))}
+  ${sec('Phân bổ theo dịch vụ', '', table([{ h: 'Dịch vụ' }, { h: 'Lượt', n: 1 }, { h: 'Chi phí phân bổ', n: 1 }], (() => { const g = {}; for (const x of a) for (const p of x.per) { const k = p.j.type; g[k] = g[k] || [0, 0]; g[k][0]++; g[k][1] += p.v; } return Object.entries(g).map(([k, v]) => [esc(k), v[0], money(v[1])]); })()))}`;
+}
+
+function nsPayroll() {
+  const m = st.month, P = N.payrollOf(db, m);
+  if (!P) return `<div class="empty"><p>Chưa lập bảng lương tháng ${fmtM(m)}.</p><p class="mute">Bảng lương lấy hồ sơ lương hiện tại của nhân viên đang làm trong tháng; bạn nhập ngày công, làm thêm giờ, hoa hồng, thưởng rồi duyệt và chốt.</p><button class="btn" data-act="pr-create">Lập bảng lương ${fmtM(m)}</button></div>`;
+  const rows = payRows(m), t = addUp(rows), edit = P.status === 'Nháp', R = N.rateFor(db, m);
+  const btns = [];
+  if (P.status === 'Nháp') btns.push(st.role === 'gd' ? '<button class="btn" data-act="pr-approve">Duyệt bảng lương</button>' : '<span class="mute">Chờ giám đốc duyệt</span>');
+  if (P.status === 'Đã duyệt') { btns.push('<button class="btn ghost" data-act="pr-draft">Trả về nháp</button>', '<button class="btn" data-act="pr-lock">Chốt bảng lương</button>'); }
+  if (P.status === 'Đã chốt' && st.role === 'gd') btns.push('<button class="btn ghost" data-act="pr-unlock">Mở chốt</button>');
+  btns.push('<button class="btn ghost" data-act="pr-xlsx">Xuất Excel</button>');
+  return `<div class="bar"><div class="sp">Bảng lương <b>${esc(P.id)}</b> <span class="b ${PST[P.status]}">${P.status}</span> <span class="mute" style="font-size:12px">· tỷ lệ BH ${esc(R.id)} · ${edit ? 'bấm vào dòng để nhập ngày công, thưởng…' : P.status === 'Đã chốt' ? 'đã chốt: số liệu cố định, không thay đổi khi sửa hồ sơ hoặc tỷ lệ' : 'đã duyệt: trả về nháp để sửa'}</span></div>${btns.join('')}</div>
+  <div class="kpis">${kpi('Tổng thu nhập', tr(t.gross), rows.length + ' người', true)}${kpi('Thực lĩnh', tr(t.net), 'sau BH, thuế TNCN, khấu trừ')}${kpi('Còn phải thanh toán', tr(t.left), 'sau tạm ứng và đã trả')}${kpi('Tổng chi phí nhân sự công ty', tr(t.cost), 'gồm BH công ty ' + tr(t.cIns))}</div>
+  ${table([{ h: 'Nhân viên' }, { h: 'Công', n: 1 }, { h: 'Lương thực tế', n: 1 }, { h: 'Phụ cấp', n: 1 }, { h: 'Hoa hồng', n: 1 }, { h: 'Thưởng KPI + khác', n: 1 }, { h: 'Làm thêm', n: 1 }, { h: 'Tổng thu nhập', n: 1 }, { h: 'BH NV đóng', n: 1 }, { h: 'Thuế TNCN', n: 1 }, { h: 'Khấu trừ', n: 1 }, { h: 'Thực lĩnh', n: 1 }, { h: 'Tạm ứng', n: 1 }, { h: 'Đã trả', n: 1 }, { h: 'Còn phải trả', n: 1 }, { h: 'BH công ty', n: 1 }, { h: 'Chi phí công ty', n: 1 }],
+    rows.map(r => Object.assign(['<b style="white-space:nowrap;font-weight:500">' + esc(r.name) + '</b><br><span class="mute" style="font-size:12px;white-space:nowrap">' + esc(r.staff) + ' · ' + esc(r.dept) + (db.staff.find(x => x.id === r.staff)?.baseSalary == null && P.status !== 'Đã chốt' ? ' · <span class="neg">chưa có hồ sơ lương</span>' : '') + '</span>', r.days + '/' + r.std, money(r.actual), money(r.allow), money(r.commission), money(r.kpi + r.bonus), money(r.ot), `<b>${money(r.gross)}</b>`, money(r.eIns), money(r.tax), money(r.deduct), `<b>${money(r.net)}</b>`, money(r.adv), money(r.paid), `<b class="${r.left > 0 ? 'neg' : ''}">${money(r.left)}</b>`, money(r.cIns), money(r.cost)], { _click: 'pr-line', _id: r.staff })),
+    { foot: ['Tổng', '', money(t.actual), money(t.allow), money(t.commission), money(t.kpi + t.bonus), money(t.ot), money(t.gross), money(t.eIns), money(t.tax), money(t.deduct), money(t.net), money(t.adv), money(t.paid), money(t.left), money(t.cIns), money(t.cost)] })}
+  <div class="bar" style="margin-top:10px"><span class="sp mute" style="font-size:12px">Tổng thu nhập = lương thực tế + phụ cấp + hoa hồng + thưởng + làm thêm. Thực lĩnh = tổng thu nhập − BH nhân viên − thuế TNCN − khấu trừ. Còn phải trả = thực lĩnh − tạm ứng − đã trả. Chi phí công ty = tổng thu nhập + BH công ty + chi phí khác.</span>
+    ${P.status !== 'Nháp' ? '<button class="btn" data-act="pay-all">Thanh toán lương còn lại</button>' : ''}<button class="btn ghost" data-act="adv-new">+ Tạm ứng lương</button></div>
+  ${sec('Lịch sử bảng lương', API ? 'Chi tiết dữ liệu trước/sau từng lần sửa xem ở Nhật ký hệ thống.' : '', table([{ h: 'Thời điểm' }, { h: 'Người làm' }, { h: 'Thao tác' }], (P.history || []).slice(0, 50).map(h => [new Date(h.at).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' }), esc(h.user), esc(h.action)]), { empty: 'Chưa có.' }))}`;
+}
+
+function payLineForm(id) {
+  const m = st.month, P = N.payrollOf(db, m), s = db.staff.find(x => x.id === id), l = N.payLine(db, s || { id, name: id }, m, P), L = (P.lines || {})[id] || {};
+  const pay = `<p class="mute" style="font-size:12px">Thực lĩnh ${vnd(l.net)} · tạm ứng ${vnd(advOf(m, id))} · đã trả ${vnd(paidOf(m, id))}</p>`;
+  const detail = `<table class="mini-t"><tr><td>Lương thực tế (${l.days}/${l.std} công × ${vnd(l.base)})</td><td>${money(l.actual)}</td></tr><tr><td>Phụ cấp ăn ${money(l.meal)} · đi lại ${money(l.travel)} · điện thoại ${money(l.phone)}</td><td>${money(l.allow)}</td></tr><tr><td>Hoa hồng · thưởng KPI · thưởng khác · làm thêm</td><td>${money(l.commission + l.kpi + l.bonus + l.ot)}</td></tr><tr><th>Tổng thu nhập</th><th>${money(l.gross)}</th></tr>
+    <tr><td>BH nhân viên: BHXH ${money(l.eBhxh)} · BHYT ${money(l.eBhyt)} · BHTN ${money(l.eBhtn)} (lương đóng ${money(l.insBase)})</td><td>−${money(l.eIns)}</td></tr><tr><td>Thuế TNCN (thu nhập tính thuế ${money(l.taxable)}, ${l.deps} người phụ thuộc)</td><td>−${money(l.tax)}</td></tr><tr><td>Khấu trừ khác</td><td>−${money(l.deduct)}</td></tr><tr><th>Thực lĩnh</th><th>${money(l.net)}</th></tr>
+    <tr><td>BH công ty: BHXH ${money(l.cBhxh)} · BHYT ${money(l.cBhyt)} · BHTN ${money(l.cBhtn)} · khác ${money(l.cOther)}</td><td>${money(l.cIns)}</td></tr><tr><th>Chi phí công ty</th><th>${money(l.cost)}</th></tr></table>`;
+  if (P.status !== 'Nháp' || !s) return modal(l.name + ' · ' + fmtM(m), detail + pay + (P.status !== 'Nháp' ? '<div class="bar"><span class="sp"></span><button class="btn" data-act="pay-one" data-id="' + esc(id) + '">Thanh toán lương</button></div>' : ''), null);
+  const v = k => L[k] != null ? L[k] : '';
+  modal(l.name + ' · bảng lương ' + fmtM(m), `<div class="fg">${field('days', 'Ngày công thực tế (chuẩn ' + l.std + ')', 'number', L.days != null ? L.days : l.std, { min: 0, step: 0.5 })}${field('ot', 'Tiền làm thêm giờ', 'number', v('ot'), { min: 0, step: 1000 })}${field('commission', 'Hoa hồng bán hàng', 'number', v('commission'), { min: 0, step: 1000 })}${field('kpi', 'Thưởng KPI', 'number', v('kpi'), { min: 0, step: 1000 })}${field('bonus', 'Thưởng khác', 'number', v('bonus'), { min: 0, step: 1000 })}
+    ${field('meal', 'Phụ cấp ăn tháng này (trống = theo hồ sơ ' + money(s.allowMeal || 0) + ')', 'number', v('meal'), { min: 0, step: 1000 })}${field('travel', 'Phụ cấp đi lại (trống = ' + money(s.allowTravel || 0) + ')', 'number', v('travel'), { min: 0, step: 1000 })}${field('phone', 'Phụ cấp điện thoại (trống = ' + money(s.allowPhone || 0) + ')', 'number', v('phone'), { min: 0, step: 1000 })}
+    ${field('taxFree', 'Thu nhập miễn thuế TNCN (ăn ca, phần làm thêm được miễn…)', 'number', v('taxFree'), { min: 0, step: 1000 })}${field('pitManual', 'Thuế TNCN nhập tay (trống = tự tính theo biểu)', 'number', v('pitManual'), { min: 0, step: 1000 })}${field('deduct', 'Khấu trừ hợp lệ khác (bồi thường, công đoàn…)', 'number', v('deduct'), { min: 0, step: 1000 })}${field('otherCost', 'Chi phí nhân sự khác công ty chịu (đồng phục, khám sức khoẻ…)', 'number', v('otherCost'), { min: 0, step: 1000 })}
+    ${field('note', 'Ghi chú', 'textarea', L.note || '')}</div>${detail}${pay}`, f => {
+    const o = {}; for (const k of ['days', 'ot', 'commission', 'kpi', 'bonus', 'meal', 'travel', 'phone', 'taxFree', 'pitManual', 'deduct', 'otherCost']) { const x = String(f[k]).trim(); if (x !== '') { const n = num(x); if (n < 0) return 'Số tiền không được âm.'; o[k] = n; } }
+    if (o.days != null && o.days > 31) return 'Ngày công không hợp lệ.'; if (f.note.trim()) o.note = f.note.trim();
+    P.lines = { ...(P.lines || {}), [id]: o }; payHist(P, 'Sửa dòng ' + id + ' (' + l.name + ')'); log('Sửa bảng lương', P.id + ' · ' + id); commit('Đã lưu ' + l.name);
   });
+}
+
+function staffForm(id) {
+  const s = id ? db.staff.find(x => x.id === id) : { id: nextId('NV', db.staff, 2), name: '', dept: 'Dọn phòng', insStatus: 'Tham gia', joinDate: T, dependents: 0 };
+  const g = (k, d = '') => s[k] != null ? s[k] : d;
+  const legacy = id && s.baseSalary == null ? `<p class="note">Nhân viên này chưa có hồ sơ lương; chi phí tháng cũ là ${vnd(s.salary || 0)}. Nhập lương cơ bản, phụ cấp, lương đóng BH rồi lưu để chuyển sang tính lương chi tiết. Các tháng đã chốt không bị ảnh hưởng.</p>` : '';
+  modal(id ? 'Hồ sơ ' + id : 'Thêm nhân viên', `${legacy}<div class="fg">${field('name', 'Họ tên', 'text', s.name, { req: 1 })}${field('dept', 'Bộ phận', 'select', '', { options: DEPTS.map(x => opt(x, x, s.dept)).join('') })}${field('joinDate', 'Ngày vào làm', 'date', g('joinDate'))}${field('leaveDate', 'Ngày nghỉ việc (nếu có)', 'date', g('leaveDate'))}
+    ${field('baseSalary', 'Lương cơ bản / tháng (đủ công)', 'number', g('baseSalary', s.salary || ''), { min: 0, step: 1e5, req: 1 })}${field('allowMeal', 'Phụ cấp ăn uống / tháng', 'number', g('allowMeal', 0), { min: 0, step: 1e4 })}${field('allowTravel', 'Phụ cấp đi lại / tháng', 'number', g('allowTravel', 0), { min: 0, step: 1e4 })}${field('allowPhone', 'Phụ cấp điện thoại / tháng', 'number', g('allowPhone', 0), { min: 0, step: 1e4 })}
+    ${field('insSalary', 'Mức lương làm căn cứ đóng bảo hiểm', 'number', g('insSalary', ''), { min: 0, step: 1e5 })}${field('insStatus', 'Trạng thái tham gia bảo hiểm', 'select', '', { options: INS_ST.map(x => opt(x, x, s.insStatus)).join('') })}${field('insFrom', 'Ngày bắt đầu tham gia BH', 'date', g('insFrom'))}${field('insTo', 'Ngày kết thúc tham gia BH', 'date', g('insTo'))}
+    ${field('dependents', 'Số người phụ thuộc (giảm trừ thuế)', 'number', g('dependents', 0), { min: 0 })}${field('taxCode', 'Mã số thuế cá nhân', 'text', g('taxCode'))}${field('bank', 'Tài khoản nhận lương (ngân hàng, số TK)', 'text', g('bank'), { full: 1 })}</div>
+    <p class="mute" style="font-size:12px">Nhân viên kiêm nhiệm chỉ khai lương một lần ở bộ phận chính. Ngày công, làm thêm, hoa hồng, thưởng nhập trong bảng lương từng tháng.</p>`, f => {
+    if (!f.name.trim()) return 'Nhập họ tên.'; const base = num(f.baseSalary); if (base <= 0) return 'Nhập lương cơ bản.';
+    if (f.insStatus === 'Tham gia' && num(f.insSalary) <= 0) return 'Nhập mức lương đóng bảo hiểm.';
+    if (f.insTo && f.insFrom && f.insTo < f.insFrom) return 'Ngày kết thúc BH phải sau ngày bắt đầu.';
+    if (f.leaveDate && f.joinDate && f.leaveDate < f.joinDate) return 'Ngày nghỉ phải sau ngày vào làm.';
+    Object.assign(s, { name: f.name.trim(), dept: f.dept, joinDate: f.joinDate, leaveDate: f.leaveDate, active: !f.leaveDate || f.leaveDate >= T, baseSalary: base, allowMeal: num(f.allowMeal), allowTravel: num(f.allowTravel), allowPhone: num(f.allowPhone), insSalary: num(f.insSalary), insStatus: f.insStatus, insFrom: f.insFrom, insTo: f.insTo, dependents: num(f.dependents), taxCode: f.taxCode.trim(), bank: f.bank.trim() });
+    if (s.salary == null) s.salary = 0;
+    if (!id) db.staff.push(s); log(id ? 'Sửa hồ sơ nhân viên' : 'Thêm nhân viên', s.id + ' · ' + s.name); commit('Đã lưu ' + s.id);
+  });
+}
+
+function nsInsurance() {
+  const m = st.month, P = N.payrollOf(db, m), rows = payRows(m).filter(r => r.insOn), R = N.rateFor(db, m);
+  const sumk = k => rows.reduce((s, r) => s + r[k], 0), total = sumk('eIns') + sumk('cIns'), paid = insPaidOf(m), due = N.insDue(db, m);
+  const months = (db.payrolls || []).map(p => p.m).sort().reverse().slice(0, 12);
+  const hist = months.map(mm => { const rs = N.payrollLines(db, mm); const tt = rs.reduce((s, r) => s + r.eIns + r.cIns, 0), pd = insPaidOf(mm), dd = N.insDue(db, mm); return [fmtM(mm), money(tt), money(pd), `<b class="${tt - pd > 0 ? 'neg' : ''}">${money(tt - pd)}</b>`, fmtD(dd), tt - pd <= 0 ? '<span class="b ok">Đã đóng đủ</span>' : dd < T ? '<span class="b bad">Quá hạn</span>' : diff(T, dd) <= 7 ? '<span class="b warn">Sắp đến hạn</span>' : '<span class="b mute">Chưa đến hạn</span>']; });
+  const salPay = db.ledger.filter(l => ['Lương', 'Tạm ứng lương', 'Bảo hiểm'].includes(l.cat) && String(l.ref || '').includes(m)).sort((a, b) => b.date.localeCompare(a.date));
+  return `<div class="kpis">${kpi('BH phải đóng ' + fmtM(m), tr(total), rows.length + ' người tham gia', true)}${kpi('Đã đóng', tr(paid), '')}${kpi('Chưa đóng', `<span class="${total - paid > 0 ? 'neg' : ''}">${tr(total - paid)}</span>`, 'hạn ' + fmtD(due))}${kpi('Tỷ lệ áp dụng', esc(R.id), 'Cty ' + (R.company.bhxh + R.company.bhyt + R.company.bhtn + (+R.company.other || 0)) + '% · NV ' + (R.employee.bhxh + R.employee.bhyt + R.employee.bhtn) + '%')}</div>
+  ${!P ? `<p class="note">Bảng lương ${fmtM(m)} chưa lập; số bảo hiểm dưới đây đang tạm tính theo hồ sơ.</p>` : ''}
+  ${sec('Bảo hiểm tháng ' + fmtM(m), 'Công ty đóng và nhân viên đóng tách riêng; mức đóng = lương đóng BH (tối đa trần) × tỷ lệ của thời kỳ áp dụng.', table([{ h: 'Nhân viên' }, { h: 'Lương đóng', n: 1 }, { h: 'Cty BHXH', n: 1 }, { h: 'Cty BHYT', n: 1 }, { h: 'Cty BHTN', n: 1 }, { h: 'Cty khác', n: 1 }, { h: 'Tổng Cty', n: 1 }, { h: 'NV BHXH', n: 1 }, { h: 'NV BHYT', n: 1 }, { h: 'NV BHTN', n: 1 }, { h: 'Tổng NV', n: 1 }, { h: 'Cộng', n: 1 }],
+    rows.map(r => [esc(r.name), money(r.insBase), money(r.cBhxh), money(r.cBhyt), money(r.cBhtn), money(r.cOther), money(r.cIns), money(r.eBhxh), money(r.eBhyt), money(r.eBhtn), money(r.eIns), `<b>${money(r.cIns + r.eIns)}</b>`]),
+    { foot: ['Tổng', money(sumk('insBase')), money(sumk('cBhxh')), money(sumk('cBhyt')), money(sumk('cBhtn')), money(sumk('cOther')), money(sumk('cIns')), money(sumk('eBhxh')), money(sumk('eBhyt')), money(sumk('eBhtn')), money(sumk('eIns')), money(total)], empty: 'Không có nhân viên tham gia bảo hiểm trong tháng.' }))}
+  <div class="bar"><span class="sp"></span>${P && P.status !== 'Nháp' && total - paid > 0 ? '<button class="btn" data-act="ins-pay">Ghi nộp bảo hiểm ' + fmtM(m) + '</button>' : P && P.status === 'Nháp' ? '<span class="mute">Duyệt bảng lương trước khi ghi nộp bảo hiểm.</span>' : ''}</div>
+  ${sec('Theo dõi nộp bảo hiểm các tháng', 'Hạn nộp mặc định là cuối tháng kế tiếp; đổi ở Cài đặt tỷ lệ.', table([{ h: 'Tháng' }, { h: 'Phải đóng', n: 1 }, { h: 'Đã đóng', n: 1 }, { h: 'Còn nợ', n: 1 }, { h: 'Hạn nộp' }, { h: 'Tình trạng' }], hist, { empty: 'Chưa có bảng lương nào.' }))}
+  ${sec('Chứng từ thanh toán lương, tạm ứng, bảo hiểm kỳ ' + fmtM(m), 'Các phiếu này nằm trong sổ Thu chi. Chi phí đã ghi nhận theo bảng lương, nên phiếu chi chỉ là dòng tiền, không cộng thêm vào lãi lỗ.', table([{ h: 'Số phiếu' }, { h: 'Ngày' }, { h: 'Hạng mục' }, { h: 'Đối tượng' }, { h: 'Tài khoản / quỹ' }, { h: 'Chứng từ' }, { h: 'Số tiền', n: 1 }], salPay.map(l => [esc(l.id), fmtD(l.date), esc(l.cat), esc(l.party), esc(l.account || l.method || ''), esc(l.doc || ''), money(l.amount)]), { empty: 'Chưa có phiếu.' }))}`;
+}
+
+function payForm(title, rows, kind) {
+  // rows: [{ id, name, left }]; kind: 'Lương' | 'Tạm ứng lương' | 'Bảo hiểm'
+  const m = st.month, many = rows.length > 1, tot = rows.reduce((s, r) => s + Math.max(0, r.left), 0);
+  modal(title, `${many ? `<p>${rows.filter(r => r.left > 0).length} người, tổng <b>${vnd(tot)}</b>. Mỗi người một phiếu chi.</p>` : ''}<div class="fg">${many ? '' : field('amt', kind === 'Tạm ứng lương' ? 'Số tiền tạm ứng' : 'Số tiền (còn ' + money(Math.max(0, rows[0].left)) + ')', 'number', kind === 'Tạm ứng lương' ? '' : Math.max(0, rows[0].left), { min: 0, step: 1000, req: 1 })}${field('date', 'Ngày thanh toán', 'date', T)}${field('account', 'Tài khoản ngân hàng / quỹ tiền mặt', 'select', '', { options: ['Ngân hàng', 'Quỹ tiền mặt'].map(x => opt(x, x)).join('') })}${field('accNo', 'Chi tiết tài khoản (ngân hàng, số TK)', 'text', '')}${field('doc', 'Số chứng từ (UNC, phiếu chi…)', 'text', '')}${field('note', 'Ghi chú', 'text', '')}</div>`, f => {
+    const out = [];
+    for (const r of rows) { const v = many ? Math.max(0, r.left) : num(f.amt); if (!many && v <= 0) return 'Số tiền phải lớn hơn 0.'; if (v <= 0) continue; if (kind !== 'Tạm ứng lương' && !many && v > r.left + 1) return 'Số tiền lớn hơn số còn phải trả (' + vnd(r.left) + ').'; out.push([r, v]); }
+    if (!out.length) return 'Không còn khoản nào phải trả.';
+    for (const [r, v] of out) {
+      const ref = kind === 'Bảo hiểm' ? 'ins:' + m : (kind === 'Lương' ? 'pay:' : 'adv:') + m + ':' + r.id;
+      const l = { id: nextId('PC-', db.ledger.filter(x => String(x.id).startsWith('PC-'))), date: f.date, type: 'chi', amount: v, party: r.name, cat: kind, note: (kind === 'Bảo hiểm' ? 'BHXH, BHYT, BHTN tháng ' : kind + ' tháng ') + fmtM(m) + (f.note ? ' · ' + f.note : ''), ref, method: f.account === 'Ngân hàng' ? 'Chuyển khoản' : 'Tiền mặt', account: f.account + (f.accNo ? ' · ' + f.accNo.trim() : ''), doc: f.doc.trim() };
+      db.ledger.push(l);
+    }
+    const P = N.payrollOf(db, m); if (P) payHist(P, 'Ghi ' + kind.toLowerCase() + ': ' + out.length + ' phiếu, ' + vnd(out.reduce((s, x) => s + x[1], 0)));
+    log('Ghi ' + kind.toLowerCase(), fmtM(m) + ' · ' + vnd(out.reduce((s, x) => s + x[1], 0))); commit('Đã ghi ' + out.length + ' phiếu chi');
+  });
+}
+
+function nsReport() {
+  const p = st.filter.rp || 'm', g = st.filter.rg || 'staff', y = st.filter.ry || st.month.slice(0, 4), q = +(st.filter.rq || Math.ceil(+st.month.slice(5) / 3));
+  const ms = monthsOf(p, y, q), have = ms.filter(mm => N.payrollOf(db, mm)), all = [];
+  for (const mm of have) for (const r of payRows(mm)) all.push({ ...r, m: mm });
+  const key = r => g === 'staff' ? r.staff : g === 'dept' ? r.dept : g === 'month' ? r.m : 'Toàn công ty';
+  const lab = (k, r) => g === 'staff' ? esc(r.name) + ' <span class="mute">' + esc(k) + '</span>' : g === 'month' ? fmtM(k) : esc(k);
+  const grp = {}; for (const r of all) (grp[key(r)] = grp[key(r)] || []).push(r);
+  const keys = Object.keys(grp).sort(), t = addUp(all);
+  st._rep = { title: 'Báo cáo lương ' + (p === 'm' ? fmtM(ms[0]) : p === 'q' ? 'Quý ' + q + '/' + y : 'Năm ' + y), rows: keys.map(k => { const a = addUp(grp[k]); return [g === 'staff' ? grp[k][0].name + ' (' + k + ')' : g === 'month' ? fmtM(k) : k, ...SUMK.map(x => a[x])]; }), total: ['Tổng', ...SUMK.map(x => t[x])] };
+  const years = []; for (let i = +T.slice(0, 4) - 2; i <= +T.slice(0, 4); i++) years.push(String(i));
+  return `<div class="bar"><label class="f"><span>Kỳ</span><select id="rp">${opt('m', 'Tháng đang chọn (' + fmtM(st.month) + ')', p)}${opt('q', 'Quý', p)}${opt('y', 'Năm', p)}</select></label>
+    ${p !== 'm' ? `<label class="f"><span>Năm</span><select id="ry">${years.map(x => opt(x, x, y)).join('')}</select></label>` : ''}${p === 'q' ? `<label class="f"><span>Quý</span><select id="rq">${[1, 2, 3, 4].map(x => opt(String(x), 'Quý ' + x, String(q))).join('')}</select></label>` : ''}
+    <label class="f"><span>Nhóm theo</span><select id="rg">${opt('staff', 'Nhân viên', g)}${opt('dept', 'Bộ phận', g)}${opt('month', 'Tháng', g)}${opt('all', 'Toàn công ty', g)}</select></label><span class="sp"></span><button class="btn ghost" data-act="rep-xlsx">Xuất Excel</button></div>
+  <p class="mute" style="font-size:12px">Số liệu lấy từ các bảng lương đã lập: ${have.length ? have.map(fmtM).join(', ') : 'chưa có tháng nào trong kỳ'}${ms.length > have.length ? ' · ' + (ms.length - have.length) + ' tháng chưa lập bảng lương không được tính.' : ''}</p>
+  <div class="kpis">${kpi('Tổng thu nhập', tr(t.gross), '', true)}${kpi('Hoa hồng + thưởng', tr(t.commission + t.kpi + t.bonus), '')}${kpi('BH công ty', tr(t.cIns), 'NV đóng ' + tr(t.eIns))}${kpi('Tổng chi phí nhân sự', tr(t.cost), 'thực lĩnh ' + tr(t.net))}</div>
+  ${table([{ h: g === 'staff' ? 'Nhân viên' : g === 'dept' ? 'Bộ phận' : g === 'month' ? 'Tháng' : '' }, { h: 'Lương thực tế', n: 1 }, { h: 'Phụ cấp', n: 1 }, { h: 'Hoa hồng', n: 1 }, { h: 'Thưởng', n: 1 }, { h: 'Làm thêm', n: 1 }, { h: 'Tổng thu nhập', n: 1 }, { h: 'BH NV', n: 1 }, { h: 'Thuế TNCN', n: 1 }, { h: 'Thực lĩnh', n: 1 }, { h: 'Đã trả + tạm ứng', n: 1 }, { h: 'Còn phải trả', n: 1 }, { h: 'BH công ty', n: 1 }, { h: 'Chi phí công ty', n: 1 }],
+    keys.map(k => { const a = addUp(grp[k]); return [lab(k, grp[k][0]), money(a.actual), money(a.allow), money(a.commission), money(a.kpi + a.bonus), money(a.ot), money(a.gross), money(a.eIns), money(a.tax), money(a.net), money(a.paid + a.adv), money(a.left), money(a.cIns), `<b>${money(a.cost)}</b>`]; }),
+    { foot: ['Tổng', money(t.actual), money(t.allow), money(t.commission), money(t.kpi + t.bonus), money(t.ot), money(t.gross), money(t.eIns), money(t.tax), money(t.net), money(t.paid + t.adv), money(t.left), money(t.cIns), money(t.cost)], empty: 'Không có dữ liệu bảng lương trong kỳ.' })}`;
+}
+
+function nsSettings() {
+  const S = N.paySettings(db), rs = N.ratesOf(db).slice().sort((a, b) => b.from.localeCompare(a.from)), stored = (db.insuranceRates || []).length > 0;
+  const pct = o => ['bhxh', 'bhyt', 'bhtn', 'other'].filter(k => o[k] != null).map(k => k.toUpperCase().replace('OTHER', 'Khác') + ' ' + o[k] + '%').join(' · ');
+  return `${!stored ? '<p class="note">Đang dùng bảng tỷ lệ mặc định theo quy định năm 2026. Bấm vào một dòng để sửa, hoặc thêm thời kỳ mới khi Nhà nước thay đổi tỷ lệ, lương cơ sở, lương tối thiểu vùng.</p>' : ''}
+  ${sec('Tỷ lệ bảo hiểm theo thời kỳ', 'Mỗi tháng lương dùng thời kỳ có hiệu lực vào ngày 01 của tháng. Bảng lương đã chốt giữ nguyên tỷ lệ lúc chốt.', table([{ h: 'Mã' }, { h: 'Áp dụng' }, { h: 'Công ty đóng' }, { h: 'Nhân viên đóng' }, { h: 'Trần BHXH, BHYT', n: 1 }, { h: 'Trần BHTN', n: 1 }, { h: 'Ghi chú' }],
+    rs.map(r => Object.assign([esc(r.id), fmtD(r.from) + ' → ' + (r.to ? fmtD(r.to) : 'nay'), pct(r.company), pct(r.employee), money(r.capBase), money(r.capUnemp), `<span class="mute" style="font-size:12px">${esc(r.note || '')}</span>`], { _click: 'rate-edit', _id: r.id }))))}
+  <div class="bar"><span class="sp"></span><button class="btn ghost" data-act="rate-new">+ Thời kỳ tỷ lệ mới</button></div>
+  ${sec('Cài đặt tính lương, thuế TNCN', '', table([{ h: 'Mục' }, { h: 'Giá trị' }], [['Ngày công chuẩn / tháng', S.stdDays], ['Giảm trừ bản thân / tháng', money(S.personal)], ['Giảm trừ mỗi người phụ thuộc / tháng', money(S.dependent)], ['Biểu thuế lũy tiến (thu nhập tính thuế / tháng)', S.brackets.map(([l, r], i) => (i ? 'đến ' : 'đến ') + (+l ? tr(+l) : 'trên') + ': ' + r + '%').join(' · ')], ['Ngày trả lương', 'ngày ' + S.payDay + ' tháng sau'], ['Hạn nộp bảo hiểm', 'cuối tháng thứ ' + S.insDueMonths + ' sau kỳ lương']]))}
+  <div class="bar"><span class="sp"></span><button class="btn ghost" data-act="pay-settings">Sửa cài đặt</button></div>`;
+}
+
+function rateForm(id) {
+  const ex = id ? N.ratesOf(db).find(r => r.id === id) : null;
+  const r = ex ? JSON.parse(JSON.stringify(ex)) : { id: '', from: N.monthStart(T), to: '', capBase: 50600000, capUnemp: 106200000, company: { bhxh: 17.5, bhyt: 3, bhtn: 1, other: 0 }, employee: { bhxh: 8, bhyt: 1.5, bhtn: 1 }, note: '' };
+  modal(id ? 'Sửa tỷ lệ ' + id : 'Thời kỳ tỷ lệ mới', `<div class="fg">${field('from', 'Áp dụng từ ngày', 'date', r.from, { req: 1 })}${field('to', 'Đến ngày (trống = đến nay)', 'date', r.to)}
+    ${field('cbhxh', 'Công ty: BHXH %', 'number', r.company.bhxh, { step: 0.01, min: 0 })}${field('cbhyt', 'Công ty: BHYT %', 'number', r.company.bhyt, { step: 0.01, min: 0 })}${field('cbhtn', 'Công ty: BHTN %', 'number', r.company.bhtn, { step: 0.01, min: 0 })}${field('cother', 'Công ty: khoản khác % (kinh phí công đoàn…)', 'number', r.company.other || 0, { step: 0.01, min: 0 })}
+    ${field('ebhxh', 'Nhân viên: BHXH %', 'number', r.employee.bhxh, { step: 0.01, min: 0 })}${field('ebhyt', 'Nhân viên: BHYT %', 'number', r.employee.bhyt, { step: 0.01, min: 0 })}${field('ebhtn', 'Nhân viên: BHTN %', 'number', r.employee.bhtn, { step: 0.01, min: 0 })}
+    ${field('capBase', 'Trần lương đóng BHXH, BHYT (20 × lương cơ sở)', 'number', r.capBase, { step: 1e4, min: 0 })}${field('capUnemp', 'Trần lương đóng BHTN (20 × lương tối thiểu vùng)', 'number', r.capUnemp, { step: 1e4, min: 0 })}${field('note', 'Căn cứ / ghi chú', 'textarea', r.note)}</div>`, f => {
+    if (!f.from) return 'Nhập ngày áp dụng.'; if (f.to && f.to < f.from) return 'Ngày kết thúc phải sau ngày bắt đầu.';
+    const list = (db.insuranceRates && db.insuranceRates.length) ? db.insuranceRates : JSON.parse(JSON.stringify(N.RATES_DEFAULT));
+    const nr = { id: id || 'BH-' + f.from.slice(0, 7), from: f.from, to: f.to, capBase: num(f.capBase), capUnemp: num(f.capUnemp), company: { bhxh: +f.cbhxh || 0, bhyt: +f.cbhyt || 0, bhtn: +f.cbhtn || 0, other: +f.cother || 0 }, employee: { bhxh: +f.ebhxh || 0, bhyt: +f.ebhyt || 0, bhtn: +f.ebhtn || 0 }, note: f.note };
+    const ov = list.find(x => x.id !== nr.id && x.from <= (nr.to || '9999') && (!x.to || x.to >= nr.from));
+    if (ov && !(ov.to === '' && ov.from < nr.from)) return 'Trùng thời gian với ' + ov.id + '. Sửa ngày kết thúc của thời kỳ đó trước.';
+    if (ov) ov.to = N.addDays(nr.from, -1); // thời kỳ đang mở tự kết thúc trước ngày áp dụng mới
+    if (!id && list.some(x => x.id === nr.id)) nr.id += '-' + (list.length + 1);
+    const k = list.findIndex(x => x.id === nr.id); if (k >= 0) list[k] = nr; else list.push(nr);
+    db.insuranceRates = list; log('Sửa tỷ lệ bảo hiểm', nr.id + ' từ ' + fmtD(nr.from)); commit('Đã lưu tỷ lệ ' + nr.id);
+  });
+}
+
+function settingsForm() {
+  const S = N.paySettings(db);
+  modal('Cài đặt tính lương, thuế TNCN', `<div class="fg">${field('stdDays', 'Ngày công chuẩn / tháng', 'number', S.stdDays, { min: 1, step: 0.5 })}${field('personal', 'Giảm trừ bản thân / tháng', 'number', S.personal, { step: 1e5 })}${field('dependent', 'Giảm trừ mỗi người phụ thuộc / tháng', 'number', S.dependent, { step: 1e5 })}${field('payDay', 'Ngày trả lương (tháng sau)', 'number', S.payDay, { min: 1 })}${field('insDueMonths', 'Hạn nộp BH: cuối tháng thứ mấy sau kỳ lương', 'number', S.insDueMonths, { min: 0 })}
+    ${field('brackets', 'Biểu thuế: mỗi dòng "mức trên của bậc : thuế suất %", dòng cuối mức 0 = phần còn lại', 'textarea', S.brackets.map(([l, r]) => l + ' : ' + r).join('\n'))}</div>`, f => {
+    const br = f.brackets.split('\n').map(x => x.trim()).filter(Boolean).map(x => x.split(':').map(y => num(y)));
+    if (!br.length || br.some(b => b.length !== 2 || b[1] < 0 || b[1] > 100)) return 'Biểu thuế không hợp lệ.';
+    for (let i = 1; i < br.length - 1; i++) if (br[i][0] <= br[i - 1][0]) return 'Mức trên các bậc phải tăng dần.';
+    if (br[br.length - 1][0] !== 0) br.push([0, br[br.length - 1][1]]);
+    db.payrollSettings = { stdDays: +f.stdDays || 26, personal: num(f.personal), dependent: num(f.dependent), brackets: br, payDay: num(f.payDay) || 5, insDueMonths: num(f.insDueMonths) };
+    log('Sửa cài đặt lương', 'giảm trừ ' + vnd(db.payrollSettings.personal) + ' / ' + vnd(db.payrollSettings.dependent)); commit('Đã lưu cài đặt');
+  });
+}
+
+// ---------- Xuất Excel (.xlsx thật, không cần thư viện) ----------
+function xlsx(name, sheets) {
+  const enc = new TextEncoder(), X = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const col = n => { let s = ''; n++; while (n) { const r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26); } return s; };
+  const sheetXml = rows => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${rows.map((r, i) => `<row r="${i + 1}">${r.map((v, j) => { const ref = col(j) + (i + 1), b = i === 0 || r._b ? ' s="1"' : ''; return typeof v === 'number' && isFinite(v) ? `<c r="${ref}"${i === 0 ? b : r._b ? ' s="2"' : ' s="3"'}><v>${Math.round(v * 100) / 100}</v></c>` : `<c r="${ref}" t="inlineStr"${b}><is><t xml:space="preserve">${X(v == null ? '' : v)}</t></is></c>`; }).join('')}</row>`).join('')}</sheetData></worksheet>`;
+  const files = [['[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`],
+    ['_rels/.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+    ['xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((s, i) => `<sheet name="${X(s.name.slice(0, 31))}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`],
+    ['xl/_rels/workbook.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
+    ['xl/styles.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="164" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyNumberFormat="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`]]
+    .concat(sheets.map((s, i) => ['xl/worksheets/sheet' + (i + 1) + '.xml', sheetXml(s.rows)]));
+  const crcT = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; crcT[n] = c >>> 0; }
+  const crc = b => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = crcT[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  const parts = [], cen = []; let off = 0;
+  const u16 = v => [v & 255, (v >>> 8) & 255], u32 = v => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
+  for (const [n, txt] of files) {
+    const nb = enc.encode(n), db_ = enc.encode(txt), c = crc(db_);
+    const lh = new Uint8Array([...u32(0x04034b50), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(c), ...u32(db_.length), ...u32(db_.length), ...u16(nb.length), ...u16(0)]);
+    parts.push(lh, nb, db_);
+    cen.push(new Uint8Array([...u32(0x02014b50), ...u16(20), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(c), ...u32(db_.length), ...u32(db_.length), ...u16(nb.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(off)]), nb);
+    off += lh.length + nb.length + db_.length;
+  }
+  const cs = cen.reduce((s, b) => s + b.length, 0);
+  const end = new Uint8Array([...u32(0x06054b50), ...u16(0), ...u16(0), ...u16(files.length), ...u16(files.length), ...u32(cs), ...u32(off), ...u16(0)]);
+  download(name, new Blob([...parts, ...cen, end]), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+}
+const bold = r => Object.assign(r, { _b: 1 });
+function payrollXlsx(m) {
+  const P = N.payrollOf(db, m), rows = payRows(m), t = addUp(rows);
+  const H = ['Mã NV', 'Họ tên', 'Bộ phận', 'Ngày công', 'Công chuẩn', 'Lương cơ bản', 'Lương thực tế', 'PC ăn uống', 'PC đi lại', 'PC điện thoại', 'Hoa hồng', 'Thưởng KPI', 'Thưởng khác', 'Làm thêm giờ', 'Tổng thu nhập', 'Lương đóng BH', 'NV BHXH', 'NV BHYT', 'NV BHTN', 'Tổng BH NV', 'Thu nhập tính thuế', 'Thuế TNCN', 'Khấu trừ khác', 'Thực lĩnh', 'Tạm ứng', 'Đã thanh toán', 'Còn phải thanh toán', 'Cty BHXH', 'Cty BHYT', 'Cty BHTN', 'Cty khác', 'Tổng BH Cty', 'Chi phí khác', 'Tổng chi phí công ty', 'Ghi chú'];
+  const body = rows.map(r => [r.staff, r.name, r.dept, r.days, r.std, r.base, r.actual, r.meal, r.travel, r.phone, r.commission, r.kpi, r.bonus, r.ot, r.gross, r.insBase, r.eBhxh, r.eBhyt, r.eBhtn, r.eIns, r.taxable, r.tax, r.deduct, r.net, r.adv, r.paid, r.left, r.cBhxh, r.cBhyt, r.cBhtn, r.cOther, r.cIns, r.otherCost, r.cost, r.note]);
+  const sumRow = bold(['Tổng', '', '', '', '', '', t.actual, '', '', '', t.commission, t.kpi, t.bonus, t.ot, t.gross, '', '', '', '', t.eIns, '', t.tax, t.deduct, t.net, t.adv, t.paid, t.left, '', '', '', '', t.cIns, t.otherCost, t.cost, '']);
+  const info = [['Bảng lương tháng ' + fmtM(m) + ' — Công ty TNHH NESTAR Việt Nam'], ['Trạng thái', P ? P.status : 'Chưa lập'], ['Tỷ lệ bảo hiểm', N.rateFor(db, m).id], ['Xuất lúc', new Date().toLocaleString('vi-VN')]].concat((P && P.history || []).map(h => [new Date(h.at).toLocaleString('vi-VN'), h.user, h.action]));
+  xlsx('bang-luong-' + m + '.xlsx', [{ name: 'Bảng lương ' + m, rows: [H, ...body, sumRow] }, { name: 'Thông tin', rows: [['Mục', 'Giá trị', ''], ...info] }]);
 }
 
 V['doi-ngoai'] = () => {
@@ -617,7 +855,7 @@ V['thu-chi'] = () => {
     all.slice(0, 200).map(l => [esc(l.id), fmtD(l.date), l.type === 'thu' ? '<span class="b ok">Thu</span>' : '<span class="b bad">Chi</span>', esc(l.party), esc(l.cat), esc(l.note), esc(l.method || ''), `<span class="${l.type === 'chi' ? 'neg' : 'pos'}">${l.type === 'chi' ? '−' : '+'}${money(l.amount)}</span>`]), { empty: 'Không có phiếu trong kỳ.' }))}`;
 };
 function ledgerForm() {
-  modal('Phiếu thu / chi', `<div class="fg">${field('type', 'Loại', 'select', '', { options: opt('chi', 'Phiếu chi') + opt('thu', 'Phiếu thu') })}${field('date', 'Ngày', 'date', T)}${field('amount', 'Số tiền', 'number', '', { min: 0, step: 1000, req: 1 })}${field('party', 'Đối tượng', 'text', '', { req: 1 })}${field('cat', 'Hạng mục', 'select', '', { options: ['Tiền thuê', 'Lương', 'Thuê ngoài', 'Giặt là', 'Vật tư', 'Điện nước', 'Bảo trì', 'Vé du thuyền', 'Trả chủ nhà', 'Phí tòa nhà', 'Internet', 'Chi phí chung', 'Thu khác', 'Vốn góp'].map(x => opt(x, x)).join('') })}${field('method', 'Hình thức', 'select', '', { options: ['Chuyển khoản', 'Tiền mặt'].map(x => opt(x, x)).join('') })}${field('ref', 'Liên kết (căn, hợp đồng, lô vé…)', 'text', '')}${field('note', 'Nội dung', 'textarea', '')}</div>`, f => {
+  modal('Phiếu thu / chi', `<div class="fg">${field('type', 'Loại', 'select', '', { options: opt('chi', 'Phiếu chi') + opt('thu', 'Phiếu thu') })}${field('date', 'Ngày', 'date', T)}${field('amount', 'Số tiền', 'number', '', { min: 0, step: 1000, req: 1 })}${field('party', 'Đối tượng', 'text', '', { req: 1 })}${field('cat', 'Hạng mục', 'select', '', { options: ['Tiền thuê', 'Lương', 'Tạm ứng lương', 'Bảo hiểm', 'Thuê ngoài', 'Giặt là', 'Vật tư', 'Điện nước', 'Bảo trì', 'Vé du thuyền', 'Trả chủ nhà', 'Phí tòa nhà', 'Internet', 'Chi phí chung', 'Thu khác', 'Vốn góp'].map(x => opt(x, x)).join('') })}${field('method', 'Hình thức', 'select', '', { options: ['Chuyển khoản', 'Tiền mặt'].map(x => opt(x, x)).join('') })}${field('ref', 'Liên kết (căn, hợp đồng, lô vé…)', 'text', '')}${field('note', 'Nội dung', 'textarea', '')}</div>`, f => {
     if (num(f.amount) <= 0) return 'Số tiền phải lớn hơn 0.'; if (!f.party.trim()) return 'Nhập đối tượng.';
     const l = { id: nextId(f.type === 'thu' ? 'PT-' : 'PC-', db.ledger.filter(x => x.id.startsWith(f.type === 'thu' ? 'PT-' : 'PC-'))), date: f.date, type: f.type, amount: num(f.amount), party: f.party.trim(), cat: f.cat, note: f.note, ref: f.ref, method: f.method };
     db.ledger.push(l); log('Ghi phiếu ' + f.type, l.id + ' · ' + vnd(l.amount)); commit('Đã ghi ' + l.id);
@@ -653,7 +891,12 @@ V['bao-cao'] = () => {
     ['Giặt là', 'Chi phí / thu chủ nhà', tr(sum(P, 'lauCost') + sum(O, 'lauCost')) + ' / ' + tr(sum(O, 'lauOwner'))],
     ['Kho', 'Giá vốn cấp phát / thu chủ nhà', tr(sum(P, 'supCost') + sum(O, 'supCost')) + ' / ' + tr(sum(O, 'supOwner'))],
     ['Bộ máy', 'Lương nhàn rỗi + kho, kế toán', tr(s.idle + s.overhead)],
-    ['Toàn công ty', 'Lợi nhuận quản trị', tr(s.profit)]]))}`;
+    ['Toàn công ty', 'Lợi nhuận quản trị', tr(s.profit)]]))}
+  ${(() => { const P = N.payrollOf(db, m), L = db.staff.filter(x => N.staffActive(x, m) || (P && P.snapshot && P.snapshot[x.id])).map(x => P ? (P.status === 'Đã chốt' && P.snapshot ? P.snapshot[x.id] : N.payLine(db, x, m, P)) : x.baseSalary != null ? N.payLine(db, x, m, null) : { dept: x.dept, actual: x.salary || 0, allow: 0, commission: 0, kpi: 0, bonus: 0, ot: 0, cIns: 0, otherCost: 0, cost: x.salary || 0 }).filter(Boolean);
+    const ops = l => ['Dọn phòng', 'Check-in/out'].includes(l.dept), g = (f, k) => L.filter(f).reduce((t, l) => t + (l[k] || 0), 0), all = () => true, no = l => !ops(l);
+    return sec('Chi phí nhân sự trong lãi lỗ ' + fmtM(m), (P ? 'Theo bảng lương ' + P.status.toLowerCase() + '.' : 'Bảng lương tháng này chưa lập: đang tạm tính theo hồ sơ lương.') + ' Chi phí ghi nhận theo kỳ lương (dồn tích); phiếu chi trả lương, nộp bảo hiểm chỉ là dòng tiền nên không cộng thêm. Dọn phòng, check-in/out được phân bổ vào từng căn (cột Lương phân bổ), phần còn lại vào dòng Bộ máy.',
+      table([{ h: 'Khoản' }, { h: 'Dọn phòng, check-in/out', n: 1 }, { h: 'Bộ phận khác', n: 1 }, { h: 'Tổng', n: 1 }], [['Lương thực tế', 'actual'], ['Phụ cấp', 'allow'], ['Hoa hồng bán hàng', 'commission'], ['Thưởng KPI', 'kpi'], ['Thưởng khác', 'bonus'], ['Làm thêm giờ', 'ot'], ['BH công ty đóng', 'cIns'], ['Chi phí nhân sự khác', 'otherCost']].map(([h, k]) => [h, money(g(ops, k)), money(g(no, k)), money(g(all, k))]),
+        { foot: ['Tổng chi phí nhân sự', money(g(ops, 'cost')), money(g(no, 'cost')), money(g(all, 'cost'))] })); })()}`;
 };
 
 V['phan-quyen'] = () => `${table([{ h: 'Vai trò' }, { h: 'Quyền chính' }], [['Giám đốc', 'Toàn bộ'], ['Quản lý kinh doanh', 'Sale, booking, giá'], ['Quản lý nguồn phòng', 'Hợp đồng, quỹ, nguồn căn'], ['Quản lý nguồn vé', 'Hợp đồng, tồn vé'], ['Quản lý vận hành', 'Giao việc, dịch vụ, nghiệm thu'], ['Admin booking', 'Giữ và xác nhận'], ['Sale', 'Bán, chăm sóc khách'], ['Kế toán', 'Tài chính, công nợ, đối soát'], ['Kho', 'Nhập xuất, cấp phát'], ['Nhân viên vận hành', 'Công việc được giao'], ['Chủ nhà', 'Căn của mình'], ['CTV/đại lý', 'Giá, quỹ, booking của mình']].map(r => r.map(esc)))}
@@ -740,6 +983,18 @@ document.addEventListener('click', e => {
     'dp-shift': () => { st.filter.dpDate = addDays(st.filter.dpDate || T, +id); render(); }, 'job-new': jobForm,
     'job-next': () => { const j = db.jobs.find(x => x.id === id); const nx = FLOW[FLOW.indexOf(j.status) + 1]; if (!nx) return; j.status = nx; if (nx === 'Nghiệm thu') j.checkedBy = ROLES[st.role]; log('Cập nhật việc', j.id + ' → ' + nx); commit(j.unit + ' · ' + j.type + ': ' + nx); },
     'staff-new': () => staffForm(), 'staff-edit': () => staffForm(id),
+    'ns-tab': () => { st.filter.ns = id; render(); }, 'pr-line': () => payLineForm(id), 'rate-edit': () => rateForm(id), 'rate-new': () => rateForm(), 'pay-settings': settingsForm,
+    'pr-create': () => { const m = st.month; if (N.payrollOf(db, m)) return render(); const P = { id: 'PL-' + m, m, status: 'Nháp', lines: {}, history: [] }; payHist(P, 'Lập bảng lương'); db.payrolls = db.payrolls || []; db.payrolls.push(P); log('Lập bảng lương', P.id); commit('Đã lập bảng lương ' + fmtM(m)); },
+    'pr-approve': () => { const P = N.payrollOf(db, st.month); const t = addUp(payRows(st.month)); modal('Duyệt bảng lương ' + fmtM(P.m) + '?', `<p>Tổng thu nhập <b>${vnd(t.gross)}</b>, thực lĩnh <b>${vnd(t.net)}</b>, tổng chi phí công ty <b>${vnd(t.cost)}</b>.</p><p class="mute">Sau khi duyệt mới được thanh toán và chốt. Muốn sửa phải trả về nháp.</p>`, () => { P.status = 'Đã duyệt'; P.approvedBy = who(); P.approvedAt = new Date().toISOString(); payHist(P, 'Duyệt bảng lương'); log('Duyệt bảng lương', P.id); commit('Đã duyệt ' + P.id); }, 'Duyệt'); },
+    'pr-draft': () => { const P = N.payrollOf(db, st.month); P.status = 'Nháp'; payHist(P, 'Trả về nháp'); log('Trả bảng lương về nháp', P.id); commit('Đã trả về nháp'); },
+    'pr-lock': () => { const P = N.payrollOf(db, st.month); modal('Chốt bảng lương ' + fmtM(P.m) + '?', '<p>Số liệu được cố định: sửa hồ sơ lương hay tỷ lệ bảo hiểm sau này không làm thay đổi tháng đã chốt. Báo cáo lãi lỗ, phân bổ, công nợ dùng số đã chốt.</p>', () => { const snap = {}; for (const s of db.staff.filter(x => N.staffActive(x, P.m))) snap[s.id] = N.payLine(db, s, P.m, P); P.snapshot = snap; P.status = 'Đã chốt'; P.lockedBy = who(); P.lockedAt = new Date().toISOString(); payHist(P, 'Chốt bảng lương'); log('Chốt bảng lương', P.id); commit('Đã chốt ' + P.id); }, 'Chốt'); },
+    'pr-unlock': () => { const P = N.payrollOf(db, st.month); modal('Mở chốt bảng lương ' + fmtM(P.m) + '?', '<p>Bảng lương trở về nháp và được tính lại theo hồ sơ, tỷ lệ hiện hành. Các phiếu chi đã ghi vẫn giữ nguyên. Thao tác được ghi lịch sử.</p>' + field('why', 'Lý do mở chốt', 'text', ''), f => { if (!f.why.trim()) return 'Nhập lý do.'; P.status = 'Nháp'; delete P.snapshot; payHist(P, 'Mở chốt: ' + f.why.trim()); log('Mở chốt bảng lương', P.id + ' · ' + f.why.trim()); commit('Đã mở chốt ' + P.id); }, 'Mở chốt'); },
+    'pr-xlsx': () => payrollXlsx(st.month),
+    'rep-xlsx': () => { const r = st._rep; xlsx('bao-cao-luong.xlsx', [{ name: 'Báo cáo', rows: [[r.title], ['Nhóm', 'Lương thực tế', 'Phụ cấp', 'Hoa hồng', 'Thưởng KPI', 'Thưởng khác', 'Làm thêm', 'Tổng thu nhập', 'BH NV', 'Thuế TNCN', 'Khấu trừ', 'Thực lĩnh', 'Tạm ứng', 'Đã trả', 'Còn phải trả', 'BH công ty', 'Chi phí khác', 'Chi phí công ty'], ...r.rows, bold(r.total)] }]); },
+    'pay-one': () => { const r = payRows(st.month).find(x => x.staff === id); payForm('Thanh toán lương ' + r.name, [{ id, name: r.name, left: r.left }], 'Lương'); },
+    'pay-all': () => { const rs = payRows(st.month).filter(r => r.left > 0); if (!rs.length) return toast('Đã thanh toán đủ lương tháng ' + fmtM(st.month)); payForm('Thanh toán lương còn lại ' + fmtM(st.month), rs.map(r => ({ id: r.staff, name: r.name, left: r.left })), 'Lương'); },
+    'adv-new': () => { const rs = payRows(st.month); modal('Tạm ứng lương ' + fmtM(st.month), `<div class="fg">${field('who', 'Nhân viên', 'select', '', { options: rs.map(r => opt(r.staff, r.name + ' · còn ' + money(r.left))).join('') })}</div>`, f => { const r = rs.find(x => x.staff === f.who); setTimeout(() => payForm('Tạm ứng lương ' + r.name, [{ id: r.staff, name: r.name, left: r.left }], 'Tạm ứng lương'), 0); }, 'Tiếp tục'); },
+    'ins-pay': () => { const m = st.month, rs = N.payrollLines(db, m), left = rs.reduce((s, r) => s + r.eIns + r.cIns, 0) - insPaidOf(m); payForm('Nộp bảo hiểm tháng ' + fmtM(m), [{ id: '', name: 'Cơ quan BHXH', left }], 'Bảo hiểm'); },
     'team-pay': () => { const t = team(id), p = payables().find(x => x.party === t.name); modal('Thanh toán ' + t.name, `<p>Còn nợ: <b>${vnd(p.left)}</b></p><div class="fg">${field('amt', 'Số tiền', 'number', Math.max(0, p.left), { step: 1000 })}</div>`, f => { const v = num(f.amt); if (v <= 0) return 'Số tiền phải lớn hơn 0.'; db.ledger.push({ id: nextId('PC-', db.ledger), date: T, type: 'chi', amount: v, party: t.name, cat: id === 'GL' ? 'Giặt là' : 'Thuê ngoài', note: 'Thanh toán đối soát', ref: 'team:' + id, method: 'Chuyển khoản' }); log('Trả đội thuê ngoài', t.name + ' · ' + vnd(v)); commit('Đã ghi thanh toán ' + t.name); }); },
     'stock-in': stockInForm, issue: issueForm, 'laundry-new': laundryForm, 'util-new': utilForm,
     'util-pay': () => { const r = db.utilities.find(x => x.id === id); r.paid = true; r.paidAt = T; db.ledger.push({ id: nextId('PC-', db.ledger), date: T, type: 'chi', amount: N.utilAmount(r), party: 'EVN / nước / mạng', cat: 'Điện nước', note: 'Điện nước ' + r.unit + ' kỳ ' + fmtM(r.m), ref: r.id, method: 'Chuyển khoản' }); log('Trả điện nước', r.id); commit('Đã ghi trả điện nước ' + r.unit); },
@@ -756,7 +1011,7 @@ document.addEventListener('click', e => {
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.dataset.asg) { const j = db.jobs.find(x => x.id === t.dataset.asg); Object.assign(j, parseAsg(t.value)); log('Giao việc', j.id + ' → ' + asgLabel(j)); commit('Đã giao ' + j.unit + ' · ' + j.type + ' cho ' + asgLabel(j)); return; }
-  const map = { bks: () => { st.filter.bk = { ...(st.filter.bk || {}), s: t.value }; }, dpDate: () => { st.filter.dpDate = t.value; }, pm: () => { st.filter.pm = t.value; }, cnOwner: () => { st.filter.cnOwner = t.value; st.filter.cnUnit = ''; }, cnUnit: () => { st.filter.cnUnit = t.value; }, ctvSel: () => { st.filter.ctv = t.value; }, tcType: () => { st.filter.tc = t.value; } };
+  const map = { bks: () => { st.filter.bk = { ...(st.filter.bk || {}), s: t.value }; }, dpDate: () => { st.filter.dpDate = t.value; }, pm: () => { st.filter.pm = t.value; }, cnOwner: () => { st.filter.cnOwner = t.value; st.filter.cnUnit = ''; }, cnUnit: () => { st.filter.cnUnit = t.value; }, ctvSel: () => { st.filter.ctv = t.value; }, tcType: () => { st.filter.tc = t.value; }, rp: () => { st.filter.rp = t.value; }, rg: () => { st.filter.rg = t.value; }, ry: () => { st.filter.ry = t.value; }, rq: () => { st.filter.rq = t.value; } };
   if (map[t.id]) { map[t.id](); render(); }
   if (t.id === 'importFile' && t.files[0]) { const fr = new FileReader(); fr.onload = () => { try { const d = JSON.parse(fr.result); if (!d.units || !d.bookings) throw 0; db = d; log('Khôi phục dữ liệu', t.files[0].name); commit('Đã khôi phục dữ liệu'); } catch (_) { toast('File không hợp lệ.'); } }; fr.readAsText(t.files[0]); }
 });

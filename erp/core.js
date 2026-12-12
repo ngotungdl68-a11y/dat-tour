@@ -92,13 +92,72 @@
   const ownerFee = (db, job) => { const u = db.units.find(x => x.id === job.unit); if (!u || u.mode !== 'Nhận vận hành') return 0; return db.ownerPrices[svcKey(job, u)] || 0; };
   const DONE = ['Hoàn thành', 'Nghiệm thu'];
 
+
+  // ---------- Tiền lương, bảo hiểm, thuế TNCN ----------
+  // Mọi tỷ lệ, mức trần, giảm trừ, biểu thuế lấy từ dữ liệu (cài đặt được), các giá trị dưới đây chỉ là mặc định ban đầu.
+  const PAY_DEFAULT = { stdDays: 26, personal: 15500000, dependent: 6200000, brackets: [[10000000, 5], [30000000, 10], [60000000, 20], [100000000, 30], [0, 35]], payDay: 5, insDueMonths: 1 };
+  const RATES_DEFAULT = [
+    { id: 'BH-2026-01', from: '2026-01-01', to: '2026-06-30', capBase: 46800000, capUnemp: 106200000, company: { bhxh: 17.5, bhyt: 3, bhtn: 1, other: 0 }, employee: { bhxh: 8, bhyt: 1.5, bhtn: 1 }, note: 'Lương cơ sở 2,34 triệu; trần BHTN = 20 × lương tối thiểu vùng I 5,31 triệu' },
+    { id: 'BH-2026-07', from: '2026-07-01', to: '', capBase: 50600000, capUnemp: 106200000, company: { bhxh: 17.5, bhyt: 3, bhtn: 1, other: 0 }, employee: { bhxh: 8, bhyt: 1.5, bhtn: 1 }, note: 'Lương cơ sở 2,53 triệu (NĐ 161/2026); trần BHTN theo vùng I' }];
+  const paySettings = db => ({ ...PAY_DEFAULT, ...(db.payrollSettings || {}) });
+  const ratesOf = db => (db.insuranceRates && db.insuranceRates.length ? db.insuranceRates : RATES_DEFAULT);
+  function rateFor(db, m) {
+    const d = m + '-01', rs = ratesOf(db);
+    return rs.filter(r => r.from <= d && (!r.to || r.to >= d)).sort((a, b) => b.from.localeCompare(a.from))[0] || rs.slice().sort((a, b) => b.from.localeCompare(a.from))[0];
+  }
+  function pitTax(taxable, S) {
+    if (taxable <= 0) return 0; let t = 0, prev = 0;
+    for (const [lim, rate] of S.brackets) { const top = +lim > 0 ? +lim : Infinity; if (taxable > prev) t += (Math.min(taxable, top) - prev) * rate / 100; prev = top; if (taxable <= top) break; }
+    return Math.round(t);
+  }
+  const insActive = (s, m) => s.insStatus === 'Tham gia' && (!s.insFrom || s.insFrom <= monthEnd(m)) && (!s.insTo || s.insTo >= m + '-01');
+  const staffActive = (s, m) => (!s.joinDate || s.joinDate <= monthEnd(m)) && (!s.leaveDate || s.leaveDate >= m + '-01') && s.active !== false;
+  const payrollOf = (db, m) => (db.payrolls || []).find(p => p.m === m);
+  const hasProfile = s => s.baseSalary != null;
+  const num0 = v => (v === '' || v == null || isNaN(+v)) ? 0 : +v;
+  // Tính một dòng bảng lương. Kỳ đã chốt trả về số đã lưu, không tính lại theo hồ sơ mới.
+  function payLine(db, s, m, P) {
+    if (P && P.status === 'Đã chốt' && P.snapshot && P.snapshot[s.id]) return P.snapshot[s.id];
+    const S = paySettings(db), R = rateFor(db, m), L = (P && P.lines && P.lines[s.id]) || {};
+    const std = +S.stdDays || 26, days = L.days != null && L.days !== '' ? +L.days : std;
+    const base = hasProfile(s) ? num0(s.baseSalary) : num0(s.salary);
+    const actual = Math.round(base * days / std);
+    const meal = L.meal != null && L.meal !== '' ? +L.meal : num0(s.allowMeal), travel = L.travel != null && L.travel !== '' ? +L.travel : num0(s.allowTravel), phone = L.phone != null && L.phone !== '' ? +L.phone : num0(s.allowPhone);
+    const allow = meal + travel + phone, commission = num0(L.commission), kpi = num0(L.kpi), bonus = num0(L.bonus), ot = num0(L.ot);
+    const gross = actual + allow + commission + kpi + bonus + ot;
+    const on = insActive(s, m), sal = num0(s.insSalary);
+    const ib = on ? Math.min(sal, num0(R.capBase) || sal) : 0, iu = on ? Math.min(sal, num0(R.capUnemp) || sal) : 0;
+    const E = R.employee || {}, C = R.company || {}, pc = (b, r) => Math.round(b * num0(r) / 100);
+    const eBhxh = pc(ib, E.bhxh), eBhyt = pc(ib, E.bhyt), eBhtn = pc(iu, E.bhtn), cBhxh = pc(ib, C.bhxh), cBhyt = pc(ib, C.bhyt), cBhtn = pc(iu, C.bhtn), cOther = pc(ib, C.other);
+    const eIns = eBhxh + eBhyt + eBhtn, cIns = cBhxh + cBhyt + cBhtn + cOther;
+    const taxFree = num0(L.taxFree), deps = num0(s.dependents);
+    const taxable = Math.max(0, gross - taxFree - eIns - num0(S.personal) - deps * num0(S.dependent));
+    const tax = L.pitManual != null && L.pitManual !== '' ? +L.pitManual : pitTax(taxable, S);
+    const deduct = num0(L.deduct), net = gross - eIns - tax - deduct, otherCost = num0(L.otherCost);
+    return { staff: s.id, name: s.name, dept: s.dept, days, std, base, actual, meal, travel, phone, allow, commission, kpi, bonus, ot, gross,
+      insOn: on, insBase: ib, insBaseU: iu, eBhxh, eBhyt, eBhtn, eIns, cBhxh, cBhyt, cBhtn, cOther, cIns, taxFree, deps, taxable, tax, deduct, net, otherCost,
+      cost: gross + cIns + otherCost, rateId: R.id, note: L.note || '' };
+  }
+  function payrollLines(db, m) { const P = payrollOf(db, m); const ids = P && P.status === 'Đã chốt' && P.snapshot ? Object.keys(P.snapshot) : null;
+    return (ids ? ids.map(id => db.staff.find(s => s.id === id) || { id, name: P.snapshot[id].name, dept: P.snapshot[id].dept }) : db.staff.filter(s => staffActive(s, m))).map(s => payLine(db, s, m, P)); }
+  // Chi phí nhân sự công ty chịu của một nhân viên trong tháng (lương + phụ cấp + hoa hồng + thưởng + làm thêm + BH công ty + chi phí khác).
+  // Có bảng lương → lấy bảng lương; chưa có bảng lương nhưng đã có hồ sơ → tạm tính theo hồ sơ; chưa có hồ sơ → chi phí tháng cũ.
+  function staffCost(db, s, m) {
+    const P = payrollOf(db, m);
+    if (P) { const l = P.status === 'Đã chốt' && P.snapshot ? P.snapshot[s.id] : (staffActive(s, m) ? payLine(db, s, m, P) : null); return l ? l.cost : 0; }
+    if (!staffActive(s, m)) return 0;
+    return hasProfile(s) ? payLine(db, s, m, null).cost : num0(s.salary);
+  }
+  const insDue = (db, m) => { const S = paySettings(db); return monthEnd(ym(addMonths(m + '-01', +S.insDueMonths || 1))); };
+  const payDue = (db, m) => { const S = paySettings(db); return addMonths(m + '-01', 1).slice(0, 8) + String(Math.min(28, +S.payDay || 5)).padStart(2, '0'); };
+
   // Phân bổ lương nội bộ cuối tháng. Đơn giá chuẩn = lương bộ phận / định mức lượt (quy đổi hệ số) mỗi tháng.
   // Phần lương không phân bổ hết là chi phí nhàn rỗi / việc chung, không gán vào căn. Tổng luôn khớp lương thực tế.
   // method 'luot': mỗi lượt hệ số 1; 'heso': dọn phòng theo hệ số loại căn (Studio 1,0 … Villa 4,0).
   function payrollAlloc(db, m, method) {
     const res = [];
     for (const [dept, types] of [['Dọn phòng', ['Dọn phòng']], ['Check-in/out', ['Check-in', 'Check-out']]]) {
-      const salary = db.staff.filter(s => s.dept === dept).reduce((s, x) => s + x.salary, 0);
+      const salary = db.staff.filter(s => s.dept === dept).reduce((t, x) => t + staffCost(db, x, m), 0);
       const cap = (db.capacity || {})[dept] || 650;
       const jobs = db.jobs.filter(j => j.source === 'internal' && DONE.includes(j.status) && ym(j.date) === m && types.includes(j.type));
       const w = j => method === 'heso' && dept === 'Dọn phòng' ? (COEF[db.units.find(u => u.id === j.unit)?.type] || 1) : 1;
@@ -195,6 +254,9 @@
       { id: 'NV03', name: 'NV03 (mẫu)', dept: 'Dọn phòng', salary: 7.5e6 }, { id: 'NV04', name: 'NV04 (mẫu)', dept: 'Dọn phòng', salary: 9.5e6 },
       { id: 'NV05', name: 'NV05 (mẫu)', dept: 'Check-in/out', salary: 8e6 }, { id: 'NV06', name: 'NV06 (mẫu)', dept: 'Check-in/out', salary: 8e6 },
       { id: 'NV07', name: 'NV07 (mẫu)', dept: 'Kho', salary: 7e6 }, { id: 'NV08', name: 'NV08 (mẫu)', dept: 'Kế toán', salary: 10e6 }];
+    db.staff.forEach((s, k) => Object.assign(s, { baseSalary: Math.round(s.salary * 0.8 / 1e5) * 1e5, allowMeal: 730000, allowTravel: 300000, allowPhone: k > 5 ? 300000 : 0, insSalary: Math.round(s.salary * 0.6 / 1e5) * 1e5, insStatus: k === 3 ? 'Không tham gia' : 'Tham gia', insFrom: '2026-06-01', insTo: '', dependents: k % 3 === 0 ? 1 : 0, joinDate: '2026-06-01', bank: '', taxCode: '' }));
+    db.insuranceRates = RATES_DEFAULT.map(r => JSON.parse(JSON.stringify(r)));
+    db.payrollSettings = JSON.parse(JSON.stringify(PAY_DEFAULT));
     const P = (ci, co, s, a, b, c, v) => ({ 'Check-in': ci, 'Check-out': co, 'Dọn Studio': s, 'Dọn 1PN': a, 'Dọn 2PN': b, 'Dọn 3PN': c, 'Dọn Villa': v });
     db.teams = [
       { id: 'A', name: 'Đội A', kind: 'Dọn phòng, check-in/out', contact: '09xx xxx 201', prices: P(30000, 30000, 80000, 100000, 150000, 200000, 400000) },
@@ -300,6 +362,16 @@
       db.statements.push({ id: 'DS-' + oc.unit + '-2026-11', unit: oc.unit, owner: oc.owner, m: '2026-11', status: 'Đã khóa', share: Math.round(r.ownerShare) });
       db.ledger.push({ id: 'PC-' + oc.unit + '-11', date: '2026-12-03', type: 'chi', amount: Math.round(r.ownerShare), party: db.owners.find(o => o.id === oc.owner).name, cat: 'Trả chủ nhà', note: 'Quyết toán tháng 11/2026 ' + oc.unit, ref: 'owner:' + oc.unit + ':2026-11', method: 'Chuyển khoản' });
     }
+    // Bảng lương mẫu: tháng trước đã chốt, tháng này đang nháp
+    { const pm = ym(addMonths(T, -1)), cm = ym(T);
+      const P1 = { id: 'PL-' + pm, m: pm, status: 'Nháp', lines: { NV07: { commission: 0, kpi: 500000 }, NV08: { kpi: 1000000 } }, history: [{ at: pm + '-28T10:00:00Z', user: 'Hệ thống', action: 'Tạo bảng lương mẫu' }] };
+      db.payrolls = [P1];
+      P1.snapshot = Object.fromEntries(db.staff.map(s => [s.id, payLine(db, s, pm, P1)])); P1.status = 'Đã chốt'; P1.history.push({ at: pm + '-30T10:00:00Z', user: 'Hệ thống', action: 'Chốt bảng lương mẫu' });
+      db.payrolls.push({ id: 'PL-' + cm, m: cm, status: 'Nháp', lines: {}, history: [{ at: new Date().toISOString(), user: 'Hệ thống', action: 'Tạo bảng lương mẫu' }] });
+      const payDay = addMonths(pm + '-01', 1).slice(0, 8) + '05';
+      db.ledger = db.ledger.filter(l => !(l.cat === 'Lương' && l.note === 'Lương tháng ' + fmtM(pm)));
+      if (payDay <= T) { for (const s of db.staff) { const l = P1.snapshot[s.id]; if (l.net > 0) db.ledger.push({ id: 'PC-L-' + pm + '-' + s.id, date: payDay, type: 'chi', amount: l.net, party: s.name, cat: 'Lương', note: 'Lương tháng ' + fmtM(pm), ref: 'pay:' + pm + ':' + s.id, method: 'Chuyển khoản', account: 'Ngân hàng' }); }
+        const insT = Object.values(P1.snapshot).reduce((t, l) => t + l.eIns + l.cIns, 0); db.ledger.push({ id: 'PC-BH-' + pm, date: payDay, type: 'chi', amount: insT, party: 'BHXH tỉnh Quảng Ninh (mẫu)', cat: 'Bảo hiểm', note: 'BHXH, BHYT, BHTN tháng ' + fmtM(pm), ref: 'ins:' + pm, method: 'Chuyển khoản', account: 'Ngân hàng', doc: 'UNC mẫu' }); } }
     db.log.push({ at: new Date().toISOString(), role: 'Hệ thống', action: 'Khởi tạo dữ liệu mẫu', detail: db.bookings.length + ' booking, ' + db.jobs.length + ' phiếu việc' });
     return db;
   }
@@ -324,6 +396,6 @@
     TYPE_MULT, COEF, isPeak, isWeekend, nightPrice, floorPrice, quoteStay, ticketPrice,
     allocate, contractValue, allocByMonth, allocUpTo, allocInMonth,
     bkTotal, bkPaid, isActive, ACTIVE, overlap, roomNights, ticketStock, pickLot,
-    svcKey, teamCost, ownerFee, DONE, payrollAlloc, laborForUnit, stock, issueValue, laundryValue, utilAmount, unitPL,
+    svcKey, teamCost, ownerFee, DONE, payrollAlloc, PAY_DEFAULT, RATES_DEFAULT, paySettings, ratesOf, rateFor, pitTax, insActive, staffActive, payrollOf, payLine, payrollLines, staffCost, insDue, payDue, laborForUnit, stock, issueValue, laundryValue, utilAmount, unitPL,
     seed, load, save, reset, webQueue, pushWeb, clearWeb };
 })(window);
