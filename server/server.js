@@ -24,7 +24,7 @@ const plain = x => JSON.parse(JSON.stringify(x));
 
 const ROLES = { gd: 'Giám đốc', kt: 'Kế toán', vh: 'Quản lý vận hành', sale: 'Sale / Admin booking', cn: 'Chủ nhà', ctv: 'CTV / đại lý', tv: 'Thành viên góp vốn' };
 const INTERNAL = ['gd', 'kt', 'vh', 'sale'];
-const COLLS = ['priceGroups', 'units', 'owners', 'contracts', 'ownerContracts', 'staff', 'teams', 'items', 'laundryPrices', 'ticketProducts', 'ticketContracts', 'ticketLots', 'customers', 'bookings', 'jobs', 'issues', 'laundry', 'stockIn', 'utilities', 'ledger', 'statements', 'payrolls', 'insuranceRates', 'commissionPolicies', 'commissions', 'assets', 'unitAssets', 'assetMoves', 'surchargeItems', 'cancelPolicies', 'claims', 'tools', 'riskAlerts', 'dividends', 'stocktakes', 'members', 'capitalAgreements', 'capitalTx', 'ownershipEvents', 'profitRights', 'bankDeposits', 'interestTx', 'memberReports', 'importBatches'];
+const COLLS = ['priceGroups', 'units', 'owners', 'contracts', 'ownerContracts', 'staff', 'teams', 'items', 'laundryPrices', 'ticketProducts', 'ticketContracts', 'ticketLots', 'customers', 'bookings', 'jobs', 'issues', 'laundry', 'stockIn', 'utilities', 'ledger', 'statements', 'payrolls', 'insuranceRates', 'commissionPolicies', 'commissions', 'assets', 'unitAssets', 'assetMoves', 'surchargeItems', 'cancelPolicies', 'claims', 'tools', 'riskAlerts', 'dividends', 'stocktakes', 'members', 'capitalAgreements', 'capitalTx', 'ownershipEvents', 'profitRights', 'bankDeposits', 'interestTx', 'memberReports', 'importBatches', 'docDrafts'];
 const CONFIG = ['kits', 'ownerPrices', 'capacity', 'seededAt', 'payrollSettings', 'commissionSettings', 'depositSettings', 'assetTemplates', 'kitBasis', 'riskSettings', 'cashSettings', 'checkAcks', 'accounts', 'history', 'distPolicy'];
 const PAY_ROLES = ['gd', 'kt'];
 const CAP_COLLS = ['members', 'capitalAgreements', 'capitalTx', 'ownershipEvents', 'profitRights', 'bankDeposits', 'interestTx', 'memberReports', 'importBatches'];
@@ -198,8 +198,8 @@ async function applyPatch(u, p) {
       }
     }
     // Kho: sale không sửa kho; phiếu nhập đã duyệt, phiếu xuất không sửa, không xoá; duyệt nhập kho, sửa giá trị CCDC chỉ giám đốc, kế toán
-    if (u.role === 'sale' && (colls.items || colls.stockIn || colls.issues || colls.tools || colls.stocktakes || (p.config && (p.config.kits || p.config.kitBasis)))) throw new HttpErr(403, 'Sale không sửa kho vật tư.');
-    for (const k of ['stockIn', 'issues', 'tools', 'stocktakes']) if ((colls[k]?.del || []).length) throw new HttpErr(403, 'Không xoá chứng từ kho; lập chứng từ điều chỉnh.');
+    if (u.role === 'sale' && (colls.items || colls.stockIn || colls.issues || colls.tools || colls.stocktakes || colls.docDrafts || (p.config && (p.config.kits || p.config.kitBasis)))) throw new HttpErr(403, 'Sale không sửa kho vật tư.');
+    for (const k of ['stockIn', 'issues', 'tools', 'stocktakes', 'docDrafts']) if ((colls[k]?.del || []).length) throw new HttpErr(403, 'Không xoá chứng từ kho; lập chứng từ điều chỉnh.');
     for (const up of colls.issues?.upsert || []) if (db.issues.find(x => x.id === up.item.id)) throw new HttpErr(409, 'Phiếu xuất kho đã lưu không sửa được.');
     for (const up of colls.stockIn?.upsert || []) { const r = up.item, old = db.stockIn.find(x => x.id === r.id);
       if (!old) { if (r.status !== 'Chờ duyệt' && !PAY_ROLES.includes(u.role)) throw new HttpErr(403, 'Phiếu nhập kho cần giám đốc hoặc kế toán duyệt.'); continue; }
