@@ -168,7 +168,7 @@ async function applyPatch(u, p) {
     for (const up of colls.unitAssets?.upsert || []) { const old = db.unitAssets.find(x => x.id === up.item.id); if (old && u.role !== 'gd' && ['initialQty', 'lostPrice', 'damagePrice', 'unit', 'asset'].some(k => stable(old[k] ?? null) !== stable(up.item[k] ?? null))) throw new HttpErr(403, 'Số lượng bàn giao, giá đền bù riêng chỉ giám đốc sửa; số lượng thay đổi phải lập chứng từ.'); if (!old && up.item.lostPrice != null && up.item.lostPrice !== '' && u.role !== 'gd') throw new HttpErr(403, 'Giá đền bù riêng của căn chỉ giám đốc đặt.'); }
     for (const up of colls.claims?.upsert || []) {
       const c = up.item, old = db.claims.find(x => x.id === c.id), changed = (c.lines || []).some(l => +l.price !== +l.std) || (c.lines || []).some(l => l.pre);
-      if (!old) { if (c.status !== 'Chờ duyệt' && (changed || !['Đã duyệt', 'Chờ duyệt'].includes(c.status)) && u.role !== 'gd') throw new HttpErr(403, 'Đổi mức đền bù so với bảng giá hoặc tính tài sản hỏng sẵn cần quản lý phê duyệt.'); continue; }
+      if (!old) { if (c.status === 'Miễn' && u.role !== 'gd' || c.status === 'Đã duyệt' && changed && u.role !== 'gd' || !['Đã duyệt', 'Chờ duyệt', 'Tranh chấp', 'Miễn'].includes(c.status)) throw new HttpErr(403, 'Đổi mức đền bù so với bảng giá hoặc tính tài sản hỏng sẵn cần quản lý phê duyệt.'); continue; }
       if (old.status !== c.status && u.role !== 'gd') throw new HttpErr(403, 'Chỉ giám đốc duyệt, miễn giảm hoặc xử lý tranh chấp phiếu bồi thường.');
       if (old.status === 'Đã duyệt' && u.role !== 'gd' && stable({ l: old.lines, s: old.surcharges }) !== stable({ l: c.lines, s: c.surcharges })) throw new HttpErr(409, 'Phiếu đã duyệt không sửa được.');
       if (old.status === 'Chờ duyệt' && u.role !== 'gd' && (c.lines || []).some((l, k) => +l.price !== +((old.lines || [])[k] || {}).price)) throw new HttpErr(403, 'Không tự sửa mức đền bù.');
@@ -380,17 +380,35 @@ const routes = {
   'GET /api/audit': async (req, res, u) => { need(u, ['gd', 'kt']); const { rows } = await pool.query('select id,at,username,role,coll,item_id,action,before,after from audit order by id desc limit 300'); send(res, 200, { audit: rows }); },
   'GET /api/export': async (req, res, u) => { need(u, ['gd']); const { db } = await loadAll(); send(res, 200, db, { 'Content-Disposition': `attachment; filename="nestar-erp-${N.today()}.json"` }); },
   'POST /api/wipe': async (req, res, u) => {
-    need(u, ['gd']); const b = await body(req, 1e4); if (b.confirm !== 'XOA DU LIEU MAU') throw new HttpErr(400, 'Gõ đúng XOA DU LIEU MAU để xác nhận.');
+    need(u, ['gd']); const b = await body(req, 1e4); if (!b.dry && b.confirm !== 'XOA DU LIEU MAU') throw new HttpErr(400, 'Gõ đúng XOA DU LIEU MAU để xác nhận.');
     const c = await pool.connect();
     try {
       await c.query('begin'); await c.query('select pg_advisory_xact_lock(4242)');
-      const keep = ['priceGroups', 'items', 'laundryPrices', 'ticketProducts', 'teams'];
-      await c.query("update docs set deleted=true, seq=nextval('docs_seq'), updated_at=now(), updated_by=$2 where not deleted and coll <> 'config' and not (coll = any($1))", [keep, u.username]);
+      // Chỉ xoá dữ liệu mẫu chưa ai sửa (updated_by = 'hệ thống') và bản ghi ghi rõ "(mẫu)". Không xoá danh mục, cài đặt, dữ liệu người dùng đã nhập hoặc đã sửa.
+      const CATALOG = ['priceGroups', 'items', 'laundryPrices', 'ticketProducts', 'teams', 'insuranceRates', 'commissionPolicies', 'assets', 'surchargeItems', 'cancelPolicies'];
+      const { rows } = await c.query("select coll, id, data, updated_by from docs where not deleted and coll <> 'config'");
+      const by = {}; for (const r of rows) (by[r.coll] = by[r.coll] || []).push(r);
+      const seedU = r => r.updated_by === 'hệ thống', del = {}, add = (k, id) => (del[k] = del[k] || new Set()).add(id), has = (k, id) => !!(del[k] && del[k].has(String(id)));
+      for (const r of by.bookings || []) { const d = r.data; if (seedU(r) || (/^Khách \d+$/.test(d.guest || '') && !d.webId && !['Website', 'Cổng CTV'].includes(d.source))) add('bookings', r.id); }
+      const keptB = (by.bookings || []).filter(r => !has('bookings', r.id)).map(r => r.data);
+      for (const r of by.jobs || []) if (seedU(r) || (r.data.booking && has('bookings', r.data.booking))) add('jobs', r.id);
+      const used = k => new Set(keptB.flatMap(x => k === 'units' ? x.items.map(i => i.unit) : [x.customer]).concat(k === 'units' ? (by.jobs || []).filter(r => !has('jobs', r.id)).map(r => r.data.unit) : []));
+      const usedU = used('units'), usedC = used('customers');
+      for (const k of ['staff', 'owners', 'customers']) for (const r of by[k] || []) if ((seedU(r) || /\(mẫu\)/.test(r.data.name || '')) && !(k === 'customers' && usedC.has(r.id) && r.id !== 'KH001')) add(k, r.id);
+      for (const r of by.units || []) if (seedU(r) && !usedU.has(r.id)) add('units', r.id);
+      const usedO = new Set((by.units || []).filter(r => !has('units', r.id)).map(r => r.data.owner).concat((by.ownerContracts || []).filter(r => !has('units', r.data.unit)).map(r => r.data.owner)));
+      if (del.owners) for (const id of [...del.owners]) if (usedO.has(id)) del.owners.delete(id);
+      for (const k of ['contracts', 'ownerContracts']) for (const r of by[k] || []) if (seedU(r) && has('units', r.data.unit)) add(k, r.id);
+      for (const r of by.unitAssets || []) if (has('units', r.data.unit)) add('unitAssets', r.id);
+      for (const [k, list] of Object.entries(by)) if (!CATALOG.includes(k) && !['bookings', 'jobs', 'staff', 'owners', 'customers', 'units', 'contracts', 'ownerContracts', 'unitAssets'].includes(k)) for (const r of list) if (seedU(r)) add(k, r.id);
+      const counts = Object.fromEntries(Object.entries(del).map(([k, v]) => [k, v.size])), kept = { bookings: keptB.length, staff: (by.staff || []).filter(r => !has('staff', r.id)).map(r => r.data.name), units: (by.units || []).filter(r => !has('units', r.id)).map(r => r.id), owners: (by.owners || []).filter(r => !has('owners', r.id)).map(r => r.data.name) };
+      if (b.dry) { await c.query('rollback'); return send(res, 200, { ok: true, counts, kept }); }
+      for (const [k, v] of Object.entries(del)) await c.query("update docs set deleted=true, seq=nextval('docs_seq'), updated_at=now(), updated_by=$3 where coll=$1 and id = any($2) and not deleted", [k, [...v], u.username]);
       await putDoc(c, 'customers', 'KH001', { id: 'KH001', name: 'Khách lẻ', group: 'le', phone: '', note: '' }, u.username);
-      await c.query("insert into audit(user_id,username,role,coll,action,note) values($1,$2,$3,'*','Xoá dữ liệu mẫu','Giữ lại bảng giá, danh mục vật tư, giá giặt, sản phẩm vé, đội thuê ngoài')", [u.id, u.username, u.role]);
+      await c.query("insert into audit(user_id,username,role,coll,action,note) values($1,$2,$3,'*','Xoá dữ liệu mẫu',$4)", [u.id, u.username, u.role, JSON.stringify(counts).slice(0, 900)]);
       await c.query('commit');
-    } catch (e) { await c.query('rollback'); throw e; } finally { c.release(); }
-    send(res, 200, { ok: true });
+      send(res, 200, { ok: true, counts, kept });
+    } catch (e) { await c.query('rollback').catch(() => {}); throw e; } finally { c.release(); }
   },
   'POST /api/web-order': async (req, res) => {
     const ip = ipOf(req); if (limited('web:' + ip, 20, 3600e3)) throw new HttpErr(429, 'Gửi quá nhiều lần, vui lòng gọi hotline.');
