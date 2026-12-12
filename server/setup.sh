@@ -167,6 +167,7 @@ cat >/usr/local/bin/nestar-update <<EOF
 #!/usr/bin/env bash
 # Cập nhật NESTAR ERP lên bản mới nhất trên GitHub
 set -e
+git config --global --get-all safe.directory | grep -qx "$APP" || git config --global --add safe.directory "$APP"
 git -C $APP fetch --depth 1 origin main && git -C $APP reset --hard origin/main
 chown -R nestar:nestar $APP
 cd $APP/server && runuser -u nestar -- env HOME=$BASE npm install --omit=dev --no-audit --no-fund --loglevel=error
