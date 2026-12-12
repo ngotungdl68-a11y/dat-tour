@@ -24,8 +24,11 @@ const plain = x => JSON.parse(JSON.stringify(x));
 
 const ROLES = { gd: 'Giám đốc', kt: 'Kế toán', vh: 'Quản lý vận hành', sale: 'Sale / Admin booking', cn: 'Chủ nhà', ctv: 'CTV / đại lý' };
 const INTERNAL = ['gd', 'kt', 'vh', 'sale'];
-const COLLS = ['priceGroups', 'units', 'owners', 'contracts', 'ownerContracts', 'staff', 'teams', 'items', 'laundryPrices', 'ticketProducts', 'ticketContracts', 'ticketLots', 'customers', 'bookings', 'jobs', 'issues', 'laundry', 'stockIn', 'utilities', 'ledger', 'statements'];
-const CONFIG = ['kits', 'ownerPrices', 'capacity', 'seededAt'];
+const COLLS = ['priceGroups', 'units', 'owners', 'contracts', 'ownerContracts', 'staff', 'teams', 'items', 'laundryPrices', 'ticketProducts', 'ticketContracts', 'ticketLots', 'customers', 'bookings', 'jobs', 'issues', 'laundry', 'stockIn', 'utilities', 'ledger', 'statements', 'payrolls', 'insuranceRates'];
+const CONFIG = ['kits', 'ownerPrices', 'capacity', 'seededAt', 'payrollSettings'];
+const PAY_ROLES = ['gd', 'kt'];
+const PAY_LEDGER = ['Lương', 'Bảo hiểm', 'Tạm ứng lương'];
+const STAFF_PRIVATE = ['salary', 'baseSalary', 'allowMeal', 'allowTravel', 'allowPhone', 'insSalary', 'insStatus', 'insFrom', 'insTo', 'dependents', 'bank', 'taxCode'];
 
 // ---------- CSDL ----------
 const SCHEMA = `
@@ -51,7 +54,8 @@ async function loadAll(client) {
     else if (db[r.coll]) { db[r.coll].push(r.data); meta[r.coll][r.id] = +r.seq; }
   }
   db.log.sort((a, b) => String(b.at).localeCompare(String(a.at))); db.log = db.log.slice(0, 400);
-  for (const k of CONFIG) if (db[k] === undefined) db[k] = k === 'seededAt' ? N.today() : {};
+  for (const k of CONFIG) if (db[k] === undefined) db[k] = k === 'seededAt' ? N.today() : k === 'payrollSettings' ? null : {};
+  if (!db.payrollSettings) delete db.payrollSettings;
   return { db, meta, version };
 }
 async function maxSeq() { const { rows } = await pool.query('select coalesce(max(seq),0) v from docs'); return +rows[0].v; }
@@ -88,7 +92,12 @@ const hit = key => { const a = fails.get(key) || []; a.push(Date.now()); fails.s
 
 // ---------- Phạm vi dữ liệu theo vai trò ----------
 function project(db, u) {
-  if (INTERNAL.includes(u.role)) return db;
+  if (PAY_ROLES.includes(u.role)) return db;
+  if (INTERNAL.includes(u.role)) {
+    // Vận hành, sale: không thấy lương, bảo hiểm, bảng lương, khoản chi lương
+    return { ...db, staff: db.staff.map(s => { const o = { ...s }; for (const k of STAFF_PRIVATE) delete o[k]; return o; }), payrolls: [], insuranceRates: [], payrollSettings: undefined,
+      ledger: db.ledger.filter(l => !PAY_LEDGER.includes(l.cat)) };
+  }
   const out = { v: 1, log: [], kits: db.kits, ownerPrices: db.ownerPrices, capacity: {}, seededAt: db.seededAt, priceGroups: db.priceGroups };
   for (const c of COLLS) if (!out[c]) out[c] = [];
   const maskB = (b, keep) => ({ id: b.id, status: b.status, group: b.group, customer: '', guest: '', source: '', createdAt: b.createdAt, payments: [], items: b.items.filter(keep).map(i => ({ ...i })) });
@@ -128,6 +137,7 @@ const nextNum = (ids, pre, w) => pre + String(ids.reduce((m, id) => { const k = 
 function deepReplace(o, a, b) { if (Array.isArray(o)) return o.map(x => deepReplace(x, a, b)); if (o && typeof o === 'object') { const r = {}; for (const k in o) r[k] = deepReplace(o[k], a, b); return r; } return o === a ? b : o; }
 
 // ---------- Ghi thay đổi ----------
+const stable = v => JSON.stringify(v, (k, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(y => [y, x[y]])) : x);
 class HttpErr extends Error { constructor(code, msg, extra) { super(msg); this.code = code; this.extra = extra; } }
 async function applyPatch(u, p) {
   const c = await pool.connect();
@@ -143,6 +153,25 @@ async function applyPatch(u, p) {
       for (const k of Object.keys(colls)) if (!['bookings', 'jobs'].includes(k) || (colls[k].del || []).length) throw new HttpErr(403, 'CTV chỉ được gửi yêu cầu giữ phòng.');
       if (p.config && Object.keys(p.config).length) throw new HttpErr(403, 'Không có quyền sửa cấu hình.');
     }
+    if (!PAY_ROLES.includes(u.role)) {
+      for (const k of ['payrolls', 'insuranceRates', 'staff']) if (colls[k]) throw new HttpErr(403, 'Chỉ giám đốc và kế toán được sửa nhân sự, bảng lương, bảo hiểm.');
+      if (p.config && p.config.payrollSettings) throw new HttpErr(403, 'Không có quyền sửa cài đặt lương.');
+      for (const up of colls.ledger?.upsert || []) if (PAY_LEDGER.includes(up?.item?.cat)) throw new HttpErr(403, 'Không có quyền ghi chi lương, bảo hiểm.');
+    }
+    // Bảng lương: chỉ giám đốc duyệt; chốt sau khi duyệt; kỳ đã chốt chỉ giám đốc mở lại, không sửa số liệu khi đang chốt
+    for (const up of colls.payrolls?.upsert || []) {
+      const nw = up && up.item; if (!nw || !nw.id) throw new HttpErr(400, 'Dữ liệu bảng lương không hợp lệ.'); const old = db.payrolls.find(x => x.id === nw.id);
+      const st0 = old ? old.status : 'Nháp', st1 = nw.status;
+      if (st0 === 'Đã chốt') {
+        if (st1 === 'Đã chốt') throw new HttpErr(409, 'Bảng lương ' + nw.m + ' đã chốt, không sửa được. Giám đốc mở chốt trước.');
+        if (u.role !== 'gd') throw new HttpErr(403, 'Chỉ giám đốc được mở chốt bảng lương.');
+        if (stable(nw.lines || {}) !== stable(old.lines || {})) throw new HttpErr(409, 'Mở chốt trước rồi mới sửa số liệu.');
+      }
+      if (st1 === 'Đã duyệt' && st0 !== 'Đã duyệt' && st0 !== 'Đã chốt' && u.role !== 'gd') throw new HttpErr(403, 'Chỉ giám đốc được duyệt bảng lương.');
+      if (st1 === 'Đã chốt' && st0 !== 'Đã chốt') { if (st0 !== 'Đã duyệt') throw new HttpErr(409, 'Bảng lương phải được duyệt trước khi chốt.'); if (!nw.snapshot) throw new HttpErr(400, 'Thiếu số liệu chốt.'); }
+      if (st0 === 'Đã duyệt' && st1 === 'Đã duyệt' && stable(nw.lines || {}) !== stable(old.lines || {}) && u.role !== 'gd') throw new HttpErr(409, 'Bảng lương đã duyệt; chuyển về nháp để sửa.');
+    }
+    if ((colls.payrolls?.del || []).length || (colls.insuranceRates?.del || []).length && u.role !== 'gd') throw new HttpErr(403, 'Không xoá bảng lương; chỉ giám đốc xoá bảng tỷ lệ bảo hiểm.');
     // Xung đột và đổi mã khi hai người cùng tạo
     for (const [coll, ch] of Object.entries(colls)) {
       if (!COLLS.includes(coll)) throw new HttpErr(400, 'Danh mục không hợp lệ: ' + coll);
