@@ -307,12 +307,16 @@
 
   // ---------- Hoa hồng bán hàng ----------
   // Mức, cách tính, điều kiện đều lấy từ dữ liệu (cài đặt được); dưới đây chỉ là mặc định ban đầu.
-  const LEAD = { 'tu-tim': 'Khách lẻ do nhân viên tự tìm, chốt', 'phan-giao': 'Khách lẻ công ty phân giao', ctv: 'Cộng tác viên, đại lý', buon: 'Bán buôn, đối tác' };
-  const CMETHOD = { unit: 'Theo căn', night: 'Theo đêm phòng', booking: 'Theo booking', ticket: 'Theo số vé', pctRevenue: '% doanh thu', pctProfit: '% lợi nhuận gộp' };
-  const CPRODUCT = { '*': 'Mọi sản phẩm', room: 'Phòng', ticket: 'Vé du thuyền', other: 'Dịch vụ khác' };
+  const LEAD = { 'tu-tim': 'Khách lẻ do nhân viên tự tìm, chốt', 'phan-giao': 'Khách lẻ công ty phân giao', ctv: 'CTV, đại lý đang hợp tác', buon: 'Bán buôn, đối tác', 'phat-trien': 'Nhân viên phát triển đối tác mới', 'khach-cu': 'Khách cũ quay lại', khac: 'Khác' };
+  const CHANNEL = ['Zalo cá nhân', 'Nhóm Zalo', 'Điện thoại', 'Facebook', 'Trực tiếp', 'Website', 'Cổng CTV', 'Khác'];
+  const CMETHOD = { unit: 'Theo căn (phòng khách sạn)', night: 'Theo đêm phòng', booking: 'Theo booking', ticket: 'Theo số vé', pctRevenue: '% doanh thu ròng', pctProfit: '% lợi nhuận gộp (trước hoa hồng)' };
+  const CROLE = { pool: 'Quỹ chung chia theo tỷ lệ', closer: 'Người chốt khách', finder: 'Người giới thiệu / tìm khách', admin: 'Sale Admin xử lý đơn', partner: 'Phát triển / phụ trách đối tác' };
+  const CGROUP = { '*': 'Mọi nhóm khách', le: 'Khách lẻ', ctv: 'CTV, đại lý', dt: 'Đối tác chiến lược' };
+  const CPRODUCT = { '*': 'Mọi sản phẩm', room: 'Phòng, căn hộ', villa: 'Villa', hotel: 'Khách sạn', ticket: 'Vé du thuyền', combo: 'Combo', other: 'Dịch vụ khác' };
   const COMM_DEFAULT = [
-    { id: 'CS-01', name: 'Bán buôn, đối tác: không hưởng', lead: 'buon', product: '*', staff: '*', method: 'unit', rate: 0, from: '2026-01-01', to: '', active: true },
-    { id: 'CS-02', name: 'Bán cho CTV, đại lý: không hưởng', lead: 'ctv', product: '*', staff: '*', method: 'unit', rate: 0, from: '2026-01-01', to: '', active: true },
+    { id: 'CS-01', name: 'Đơn đối tác, bán buôn: quỹ chung (chưa đặt mức — giám đốc cấu hình)', lead: 'buon', product: '*', staff: '*', method: 'unit', rate: 0, from: '2026-01-01', to: '', active: true },
+    { id: 'CS-02', name: 'Đơn CTV, đại lý: quỹ chung (chưa đặt mức — giám đốc cấu hình)', lead: 'ctv', product: '*', staff: '*', method: 'unit', rate: 0, from: '2026-01-01', to: '', active: true },
+    { id: 'CS-05', name: 'Sale Admin xử lý đơn CTV, đại lý (chưa đặt mức — giám đốc cấu hình)', role: 'admin', lead: '*', group: '*', product: '*', staff: '*', method: 'booking', rate: 0, from: '2026-01-01', to: '', active: true },
     { id: 'CS-03', name: 'Nhân viên tự tìm, chốt khách lẻ: 50.000đ/căn', lead: 'tu-tim', product: 'room', staff: '*', method: 'unit', rate: 50000, from: '2026-01-01', to: '', active: true },
     { id: 'CS-04', name: 'Khách công ty phân giao (cài đặt riêng)', lead: 'phan-giao', product: '*', staff: '*', method: 'unit', rate: 0, from: '2026-01-01', to: '', active: true }];
   const COMM_SET_DEFAULT = { requirePaid: true, requireUsed: true, cancelKeep: false, startMonth: '' };
@@ -320,14 +324,32 @@
   const commSettings = db => { const o = { ...COMM_SET_DEFAULT, ...(db.commissionSettings || {}) }; if (!o.startMonth) o.startMonth = ym(db.seededAt || today()); return o; };
   const policiesOf = db => (db.commissionPolicies && db.commissionPolicies.length ? db.commissionPolicies : COMM_DEFAULT);
   const leadOf = (db, b) => b.lead || (b.group === 'ctv' ? 'ctv' : b.group === 'dt' ? 'buon' : b.seller ? 'tu-tim' : 'phan-giao');
-  const itemKind = i => i.kind === 'room' ? 'room' : i.kind === 'ticket' ? 'ticket' : 'other';
+  const itemKind = i => i.kind === 'room' ? 'room' : i.kind === 'ticket' ? 'ticket' : 'other'; // nhóm hiển thị bảng lương
+  const prodKind = (db, i) => i.combo ? 'combo' : i.kind === 'room' ? ((db.units.find(u => u.id === i.unit) || {}).type === 'Villa' ? 'villa' : 'room') : i.kind === 'ticket' ? 'ticket' : ((svcById(db, i.product) || {}).group === 'Khách sạn' ? 'hotel' : 'other');
+  const prodMatch = (p, k) => p === '*' || p === k || (p === 'room' && k === 'villa') || (p === 'other' && k === 'hotel');
   const itemEnd = i => i.kind === 'room' ? i.to : (i.date || i.to || i.from);
-  function policyFor(db, b, i) {
-    const d = b.createdAt || itemEnd(i), lead = leadOf(db, b), k = itemKind(i), ut = i.unit ? (db.units.find(u => u.id === i.unit) || {}).type : '';
-    const c = policiesOf(db).filter(p => p.active !== false && (!p.from || p.from <= d) && (!p.to || p.to >= d) && (p.lead === '*' || p.lead === lead) && (p.product === '*' || p.product === k) && (!p.staff || p.staff === '*' || p.staff === b.seller) && (!p.unitType || p.unitType === '*' || p.unitType === ut));
-    const sc = p => (p.staff && p.staff !== '*' ? 8 : 0) + (p.product !== '*' ? 4 : 0) + (p.unitType && p.unitType !== '*' ? 2 : 0) + (p.lead !== '*' ? 1 : 0);
+  // Chọn chính sách cụ thể nhất cho một dòng dịch vụ và một vai trò ('pool' = quỹ chung chia theo tỷ lệ; vai trò khác = khoản riêng cho vai trò đó)
+  function policyFor(db, b, i, role = 'pool', staffId) {
+    const d = b.createdAt || itemEnd(i), lead = leadOf(db, b), k = prodKind(db, i), ut = i.unit ? (db.units.find(u => u.id === i.unit) || {}).type : '', sf = (db.staff || []).find(s => s.id === staffId) || {};
+    const c = policiesOf(db).filter(p => p.active !== false && (p.role || 'pool') === role && (!p.from || p.from <= d) && (!p.to || p.to >= d) && (p.lead === '*' || !p.lead || p.lead === lead) && prodMatch(p.product || '*', k) && (!p.group || p.group === '*' || p.group === b.group) && (!p.staff || p.staff === '*' || p.staff === (role === 'pool' ? b.seller : staffId)) && (!p.dept || p.dept === '*' || p.dept === sf.dept || (sf.roles || []).includes(p.dept)) && (!p.unitType || p.unitType === '*' || p.unitType === ut));
+    const sc = p => (p.staff && p.staff !== '*' ? 16 : 0) + (p.dept && p.dept !== '*' ? 8 : 0) + (p.product && p.product !== '*' ? 4 : 0) + (p.unitType && p.unitType !== '*' ? 2 : 0) + (p.lead && p.lead !== '*' ? 1 : 0) + (p.group && p.group !== '*' ? 1 : 0);
     return c.sort((a, b2) => sc(b2) - sc(a) || String(b2.from || '').localeCompare(String(a.from || '')))[0] || null;
   }
+  const isDirector = sf => !!sf && (sf.noCommission || /giám đốc/i.test(sf.position || '') || sf.dept === 'Ban giám đốc' || sf.dept === 'Giám đốc');
+  // Hồ sơ hưởng hoa hồng của nhân viên: công tắc, nhóm khách, sản phẩm, vai trò, thời gian hiệu lực. Chưa khai báo = được hưởng mọi nhóm, mọi sản phẩm, các vai trò chốt / giới thiệu / Sale Admin.
+  const COMM_PROFILE_DEFAULT = { on: true, groups: [], products: [], roles: ['closer', 'finder', 'admin'], from: '', to: '', allowDouble: false };
+  const commProfile = sf => ({ ...COMM_PROFILE_DEFAULT, ...((sf && sf.comm) || {}) });
+  function commAllowed(db, b, i, staffId, role) {
+    const sf = (db.staff || []).find(s => s.id === staffId); if (!sf) return 'Không có hồ sơ nhân viên'; if (isDirector(sf)) return 'Giám đốc không hưởng hoa hồng';
+    const P = commProfile(sf), d = b.createdAt || itemEnd(i); if (!P.on) return 'Nhân viên không được hưởng hoa hồng';
+    if (P.from && d < P.from || P.to && d > P.to) return 'Ngoài thời gian hiệu lực chính sách nhân viên';
+    if (P.groups.length && !P.groups.includes(b.group)) return 'Nhân viên không hưởng nhóm khách này';
+    if (P.products.length && !P.products.some(p => prodMatch(p, prodKind(db, i)))) return 'Nhân viên không hưởng sản phẩm này';
+    if (!P.roles.includes(role)) return 'Vai trò không được cấu hình hưởng';
+    return '';
+  }
+  const DEFAULT_SPLIT = { closer: 100 };
+  const roleHolders = (db, b) => ({ closer: b.seller || '', finder: b.finder || '', admin: b.saleAdmin || '', partner: ((db.customers || []).find(c => c.id === b.customer) || {}).manager || '' });
   // Doanh thu, giá vốn trực tiếp của từng sản phẩm trong booking (phần thuộc công ty), dùng cho % lợi nhuận và báo cáo lợi nhuận booking.
   function itemProfit(db, b, i) {
     if (i.kind === 'ticket') { const lot = db.ticketLots.find(l => l.id === i.lot); const cost = (lot ? lot.cost : 0) * (i.qty || 0); return { revenue: i.amount, cost, profit: i.amount - cost }; }
@@ -338,20 +360,40 @@
     }
     const cost = Math.round(+i.costTotal || 0); return { revenue: i.amount || 0, cost, profit: (i.amount || 0) - cost };
   }
-  // Hoa hồng tính theo chính sách cho từng sản phẩm của booking (chưa xét điều kiện hưởng).
+  // Hoa hồng tính theo chính sách cho từng dòng dịch vụ của booking, nhiều người theo vai trò (chưa xét điều kiện hưởng). Khóa bút toán: booking#dòng#nhân viên.
+  function commBase(db, b, i, p, done) {
+    const r = +p.rate || 0, n = i.kind === 'room' ? ((i.nights || []).length || diff(i.from, i.to)) : 0, pr = itemProfit(db, b, i).profit; let v = 0;
+    if (p.method === 'unit') v = i.kind === 'room' ? r : i.kind === 'service' && i.rooms ? r * i.rooms : 0;
+    else if (p.method === 'night') v = i.kind === 'room' ? r * n : i.kind === 'service' && i.rooms ? r * i.rooms * (i.qty || 1) : 0;
+    else if (p.method === 'ticket') v = i.kind === 'ticket' || (i.kind === 'service' && !i.rooms) ? r * (i.qty || 0) : 0;
+    else if (p.method === 'booking') { if (!done.has(p.id)) { done.add(p.id); v = r; } }
+    else if (p.method === 'pctRevenue') v = (+i.amount || 0) * r / 100;
+    else if (p.method === 'pctProfit') v = Math.max(0, pr) * r / 100;
+    if (+p.minProfit && pr < +p.minProfit) v = 0;
+    if (+p.cap && v > +p.cap) v = +p.cap;
+    return Math.round(v);
+  }
   function commCalc(db, b) {
-    const out = []; if (!b.seller) return out; let bookingDone = false;
-    const sf = (db.staff || []).find(s => s.id === b.seller); if (sf && (sf.noCommission || /giám đốc/i.test(sf.position || '') || sf.dept === 'Ban giám đốc')) return out; // giám đốc không hưởng hoa hồng
+    const out = [], H = roleHolders(db, b), done = new Set(), cd = new Set();
     b.items.forEach((i, k) => {
-      const p = policyFor(db, b, i), n = i.kind === 'room' ? ((i.nights || []).length || diff(i.from, i.to)) : 0;
-      let base = 0; if (p) { const r = +p.rate || 0;
-        base = p.method === 'unit' ? (i.kind === 'room' ? r : 0) : p.method === 'night' ? r * n : p.method === 'ticket' ? (i.kind === 'ticket' ? r * (i.qty || 0) : 0) : p.method === 'booking' ? (bookingDone ? 0 : (bookingDone = true, r)) : p.method === 'pctRevenue' ? i.amount * r / 100 : p.method === 'pctProfit' ? Math.max(0, itemProfit(db, b, i).profit) * r / 100 : 0; }
-      const kk = i.uid != null ? i.uid : k;
-      out.push({ k, ik: kk, key: b.id + '#' + kk + '#' + b.seller, staff: b.seller, kind: itemKind(i), unit: i.unit || '', product: i.product || '', nights: n, qty: i.qty || 0, policy: p ? p.id : '', policyName: p ? p.name : 'Không có chính sách phù hợp', method: p ? p.method : '', rate: p ? +p.rate || 0 : 0, amount: Math.round(base), end: itemEnd(i) });
+      if (['Hủy', 'Hoàn tiền'].includes(i.status)) return;
+      const kk = i.uid != null ? i.uid : k, per = {}; // per[staff] = [{src, role, amount, policy}]
+      const add = (sid, src, roles, amount, p, note) => { if (!sid || !amount) return; (per[sid] = per[sid] || []).push({ src, roles, amount, policy: p.id, policyName: p.name, method: p.method, rate: +p.rate || 0, note }); };
+      const pool = policyFor(db, b, i, 'pool');
+      if (pool) { const base = commBase(db, b, i, pool, done); const split = pool.split && Object.keys(pool.split).length ? pool.split : DEFAULT_SPLIT;
+        const present = Object.entries(split).filter(([role, pct]) => +pct > 0 && H[role]); const tot = present.reduce((t, [, pct]) => t + +pct, 0);
+        const shares = {}; for (const [role, pct] of present) { const sid = H[role]; (shares[sid] = shares[sid] || { pct: 0, roles: [] }); shares[sid].pct += +pct / (tot || 1) * 100; shares[sid].roles.push(role); }
+        for (const [sid, sh] of Object.entries(shares)) { const okRoles = sh.roles.filter(role => !commAllowed(db, b, i, sid, role)); if (!okRoles.length) continue; const pct = sh.roles.length === okRoles.length ? sh.pct : sh.pct * okRoles.length / sh.roles.length; add(sid, 'pool', okRoles, Math.round(base * pct / 100), pool, Math.round(pct) + '% quỹ'); } }
+      for (const role of ['closer', 'finder', 'admin', 'partner']) { const sid = H[role]; if (!sid) continue; const p = policyFor(db, b, i, role, sid); if (!p || commAllowed(db, b, i, sid, role)) continue; const key = p.method === 'booking' ? p.id + ':' + sid : ''; if (key && cd.has(key)) continue; if (key) cd.add(key); const v = commBase(db, b, i, { ...p, method: p.method === 'booking' ? 'unitBk' : p.method }, done); add(sid, role, [role], p.method === 'booking' ? Math.round(+p.rate || 0) : v, p, CROLE[role]); }
+      for (const [sid, list] of Object.entries(per)) { const P = commProfile((db.staff || []).find(s => s.id === sid)); const pick = P.allowDouble ? list : [list.slice().sort((a, x) => x.amount - a.amount)[0]]; // một người kiêm nhiều vai trò: mặc định chỉ hưởng khoản cao nhất
+        const amount = pick.reduce((t, x) => t + x.amount, 0); if (!amount) continue;
+        out.push({ k, ik: kk, key: b.id + '#' + kk + '#' + sid, staff: sid, roles: [...new Set(pick.flatMap(x => x.roles))], kind: itemKind(i), pkind: prodKind(db, i), group: b.group, unit: i.unit || '', product: i.product || '', nights: i.kind === 'room' ? (i.nights || []).length : 0, qty: i.qty || 0, policy: pick.map(x => x.policy).join('+'), policyName: pick.map(x => x.policyName + (x.note ? ' (' + x.note + ')' : '')).join(' + '), method: pick[0].method, rate: pick[0].rate, amount, end: itemEnd(i), skipped: list.length > pick.length ? list.length - pick.length : 0 }); }
     });
-    if (b.commOverride != null && b.commOverride !== '' && out.length) { // mức hoa hồng giám đốc duyệt riêng cho booking: chia theo giá trị sản phẩm
-      const tot = +b.commOverride || 0, sum = b.items.reduce((t, i) => t + (i.amount || 0), 0) || 1; let left = tot;
-      out.forEach((o, j) => { o.amount = j === out.length - 1 ? left : Math.round(tot * (b.items[o.k].amount || 0) / sum); left -= o.amount; o.policy = 'RIENG'; o.policyName = 'Mức duyệt riêng cho booking'; });
+    if (b.commOverride != null && b.commOverride !== '' && b.seller) { // mức giám đốc duyệt riêng cho người chốt: chia theo giá trị dòng
+      const sf = (db.staff || []).find(s => s.id === b.seller); const mine = out.filter(o => o.staff === b.seller), act = b.items.map((i, k) => [i, k]).filter(([i]) => !['Hủy', 'Hoàn tiền'].includes(i.status));
+      for (const o of mine) out.splice(out.indexOf(o), 1);
+      if (!isDirector(sf)) { const tot = +b.commOverride || 0, sum = act.reduce((t, [i]) => t + (i.amount || 0), 0) || 1; let left = tot;
+        act.forEach(([i, k], j) => { const kk = i.uid != null ? i.uid : k, v = j === act.length - 1 ? left : Math.round(tot * (i.amount || 0) / sum); left -= v; out.push({ k, ik: kk, key: b.id + '#' + kk + '#' + b.seller, staff: b.seller, roles: ['closer'], kind: itemKind(i), pkind: prodKind(db, i), group: b.group, unit: i.unit || '', product: i.product || '', policy: 'RIENG', policyName: 'Mức duyệt riêng cho booking', method: '', rate: 0, amount: v, end: itemEnd(i) }); }); }
     }
     return out;
   }
@@ -378,7 +420,7 @@
       const want = blocked.has(key) ? 0 : (exp[key] || 0), d = want - (rec[key] || 0); if (!d) continue;
       const mt = meta[key], src = mt ? mt.l : last[key], b = mt ? mt.b : db.bookings.find(x => x.id === key.split('#')[0]);
       const m0 = d > 0 && mt ? ym(mt.l.end) : ym(today());
-      add.push({ id: 'HH-' + String(++n).padStart(5, '0'), key, booking: key.split('#')[0], item: +key.split('#')[1], staff: key.split('#')[2], kind: src.kind, unit: src.unit || '', product: src.product || '', policy: src.policy || '', amount: d, month: nextOpen(db, d > 0 ? m0 : (last[key] ? (ym(today()) > last[key].month ? ym(today()) : last[key].month) : m0)),
+      add.push({ id: 'HH-' + String(++n).padStart(5, '0'), key, booking: key.split('#')[0], item: +key.split('#')[1], staff: key.split('#')[2], kind: src.kind, pkind: src.pkind || '', group: src.group || (b && b.group) || '', roles: src.roles || [], unit: src.unit || '', product: src.product || '', policy: src.policy || '', policyName: src.policyName || '', amount: d, month: nextOpen(db, d > 0 ? m0 : (last[key] ? (ym(today()) > last[key].month ? ym(today()) : last[key].month) : m0)),
         type: rec[key] ? 'Điều chỉnh' : 'Ghi nhận', status: d < 0 ? 'Đã duyệt' : 'Chờ duyệt', reason: d < 0 ? (b && ['Hủy', 'Hoàn tiền'].includes(b.status) ? 'Booking hủy / hoàn tiền' : 'Booking thay đổi') + ', tự giảm' : (rec[key] ? 'Booking thay đổi, tăng thêm' : 'Đủ điều kiện hưởng'),
         createdAt: new Date().toISOString(), createdBy: by || 'Hệ thống', approvedBy: d < 0 ? 'Hệ thống' : '', approvedAt: d < 0 ? new Date().toISOString() : '' });
     }
@@ -850,6 +892,7 @@
     allocate, contractValue, allocByMonth, allocUpTo, allocInMonth,
     bkTotal, bkPaid, holdExpired, occupies, dayKind, SVC_GROUPS, SERVICE_DEFAULT, servicesOf, svcById, svcPrice, COMBO_DEFAULT, combosOf, svcUsed, capacityIssue, PAY_MODES, PAY_DUE, PAYPOL_DEFAULT, payPoliciesOf, payPolicyFor, lineRequired, lineKey, lineAlloc, LINE_ST, lineStatus, rollupStatus, allocDiscount, CAP_TX, CAP_IN, OWN_EV, capContrib, memberLoan, ownershipAt, RIGHT_BASIS, rightsActive, econSplit, finRevenue, interestReceivable, depositBalance, expectedInterest, SUR_GROUPS, SUR_UNITS, SUR_FIELDS, SUR_BENEFIT, SUR_BEARER, surNorm, surFactor, surCalc, surCostOf, surOk, surLines, surTotal, surFor, surUnit, surTickets, paidOf, ptype, PTYPE, DEP_DEFAULT, depSettings, assetDepReq, roomDepReq, assetDeducted, assetCollected, assetRefunded, assetHeld, cancelsOf, cancelSum, legacyCancel, roomOwed, roomBalance, CANCEL_REASONS, CUSTOMER_FAULT, CANCEL_DEFAULT, cancelPoliciesOf, cancelPolicyFor, cancelCalc, itemStart,
     ASSET_GROUPS, MOVE_TYPES, ASSET_DEFAULT, TEMPLATE_DEFAULT, SURCHARGE_DEFAULT, assetsOf, surchargesOf, templatesOf, assetById, lostPriceOf, damagePriceOf, unitAssetState, claimTotal, claimOk, claimDeducted, claimCollected, claimDue, extrasForUnit, cancelTickets, cancelOwnerPct, isActive, ACTIVE, overlap, roomNights, ticketStock, pickLot,
+    CHANNEL, CROLE, CGROUP, prodKind, commProfile, commAllowed, roleHolders, isDirector, COMM_PROFILE_DEFAULT,
     svcKey, teamCost, ownerFee, DONE, OPEX_CATS, opexOf, IGROUPS, DEPTS_ALL, COST_METHODS, itemNorm, itemOf, receiptLines, receiptOk, receiptTotal, lineUnitCost, stockAt, avgCost, GUEST_KINDS, KIT_BASIS, kitQty, suppliesAlloc, toolCost, toolAllocated, toolsCost, toolSched, toolLoss, toolsLoss, toolRemain, toolValueAt, toolHolder, toolAt, toolGain, toolNoAlloc, TOOL_OWNER, TOOL_END, FIRST_MONTH, stockAdjOf, payrollAlloc, PAY_DEFAULT, RATES_DEFAULT, paySettings, ratesOf, rateFor, pitTax, insActive, staffActive, payrollOf, payLine, payrollLines, staffCost, staffFixed, staffLine, insDue, LEAD, CMETHOD, CPRODUCT, COMM_DEFAULT, COMM_SET_DEFAULT, commSettings, policiesOf, leadOf, itemKind, policyFor, itemProfit, commCalc, commEligible, commReconcile, commOf, commApproved, nextOpen, payDue, laborForUnit, stock, issueValue, laundryValue, utilAmount, unitPL,
     seed, load, save, reset, webQueue, pushWeb, clearWeb };
 })(window);
