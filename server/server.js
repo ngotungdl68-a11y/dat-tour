@@ -24,8 +24,8 @@ const plain = x => JSON.parse(JSON.stringify(x));
 
 const ROLES = { gd: 'Giám đốc', kt: 'Kế toán', vh: 'Quản lý vận hành', sale: 'Sale / Admin booking', cn: 'Chủ nhà', ctv: 'CTV / đại lý' };
 const INTERNAL = ['gd', 'kt', 'vh', 'sale'];
-const COLLS = ['priceGroups', 'units', 'owners', 'contracts', 'ownerContracts', 'staff', 'teams', 'items', 'laundryPrices', 'ticketProducts', 'ticketContracts', 'ticketLots', 'customers', 'bookings', 'jobs', 'issues', 'laundry', 'stockIn', 'utilities', 'ledger', 'statements', 'payrolls', 'insuranceRates'];
-const CONFIG = ['kits', 'ownerPrices', 'capacity', 'seededAt', 'payrollSettings'];
+const COLLS = ['priceGroups', 'units', 'owners', 'contracts', 'ownerContracts', 'staff', 'teams', 'items', 'laundryPrices', 'ticketProducts', 'ticketContracts', 'ticketLots', 'customers', 'bookings', 'jobs', 'issues', 'laundry', 'stockIn', 'utilities', 'ledger', 'statements', 'payrolls', 'insuranceRates', 'commissionPolicies', 'commissions'];
+const CONFIG = ['kits', 'ownerPrices', 'capacity', 'seededAt', 'payrollSettings', 'commissionSettings'];
 const PAY_ROLES = ['gd', 'kt'];
 const PAY_LEDGER = ['Lương', 'Bảo hiểm', 'Tạm ứng lương'];
 const STAFF_PRIVATE = ['salary', 'baseSalary', 'allowMeal', 'allowTravel', 'allowPhone', 'insSalary', 'insStatus', 'insFrom', 'insTo', 'dependents', 'bank', 'taxCode'];
@@ -95,7 +95,7 @@ function project(db, u) {
   if (PAY_ROLES.includes(u.role)) return db;
   if (INTERNAL.includes(u.role)) {
     // Vận hành, sale: không thấy lương, bảo hiểm, bảng lương, khoản chi lương
-    return { ...db, staff: db.staff.map(s => { const o = { ...s }; for (const k of STAFF_PRIVATE) delete o[k]; return o; }), payrolls: [], insuranceRates: [], payrollSettings: undefined,
+    return { ...db, staff: db.staff.map(s => { const o = { ...s }; for (const k of STAFF_PRIVATE) delete o[k]; return o; }), payrolls: [], insuranceRates: [], payrollSettings: undefined, commissions: [],
       ledger: db.ledger.filter(l => !PAY_LEDGER.includes(l.cat)) };
   }
   const out = { v: 1, log: [], kits: db.kits, ownerPrices: db.ownerPrices, capacity: {}, seededAt: db.seededAt, priceGroups: db.priceGroups };
@@ -154,9 +154,47 @@ async function applyPatch(u, p) {
       if (p.config && Object.keys(p.config).length) throw new HttpErr(403, 'Không có quyền sửa cấu hình.');
     }
     if (!PAY_ROLES.includes(u.role)) {
-      for (const k of ['payrolls', 'insuranceRates', 'staff']) if (colls[k]) throw new HttpErr(403, 'Chỉ giám đốc và kế toán được sửa nhân sự, bảng lương, bảo hiểm.');
+      for (const k of ['payrolls', 'insuranceRates', 'staff', 'commissions', 'commissionPolicies']) if (colls[k]) throw new HttpErr(403, 'Chỉ giám đốc và kế toán được sửa nhân sự, bảng lương, bảo hiểm, hoa hồng.');
       if (p.config && p.config.payrollSettings) throw new HttpErr(403, 'Không có quyền sửa cài đặt lương.');
       for (const up of colls.ledger?.upsert || []) if (PAY_LEDGER.includes(up?.item?.cat)) throw new HttpErr(403, 'Không có quyền ghi chi lương, bảo hiểm.');
+    }
+    // Hoa hồng: chính sách, điều kiện chỉ giám đốc sửa
+    if (u.role !== 'gd' && (colls.commissionPolicies || (p.config && p.config.commissionSettings))) throw new HttpErr(403, 'Chỉ giám đốc được sửa chính sách hoa hồng.');
+    // Booking: nhân viên không tự đổi người bán, nguồn khách, mức hoa hồng sau khi đã tạo
+    const SALEF = ['seller', 'finder', 'lead', 'commOverride'];
+    if (!PAY_ROLES.includes(u.role)) for (const up of colls.bookings?.upsert || []) {
+      const nw = up && up.item; if (!nw) continue; const old = db.bookings.find(x => x.id === nw.id);
+      if (!old) { if (nw.commOverride != null && nw.commOverride !== '') throw new HttpErr(403, 'Mức hoa hồng riêng cần giám đốc hoặc kế toán duyệt.'); if (u.role === 'ctv' && (nw.seller || nw.lead)) throw new HttpErr(403, 'Không hợp lệ.'); }
+      else if (SALEF.some(k => stable(old[k] ?? null) !== stable(nw[k] ?? null))) throw new HttpErr(403, 'Đổi nhân viên bán, nguồn khách hoặc mức hoa hồng cần quản lý (giám đốc, kế toán) thực hiện.');
+    }
+    // Sổ hoa hồng: bút toán không xoá, không sửa số tiền; chỉ chuyển Chờ duyệt → Đã duyệt / Từ chối; khoản tăng chỉ giám đốc duyệt
+    if ((colls.commissions?.del || []).length) throw new HttpErr(403, 'Không xoá bút toán hoa hồng; điều chỉnh bằng bút toán mới.');
+    const lockedM = m => (db.payrolls.find(x => x.m === m) || {}).status === 'Đã chốt';
+    for (const up of colls.commissions?.upsert || []) {
+      const nw = up && up.item; if (!nw || !nw.id) throw new HttpErr(400, 'Bút toán hoa hồng không hợp lệ.');
+      const old = db.commissions.find(x => x.id === nw.id);
+      if (!old) {
+        if (!['Chờ duyệt', 'Đã duyệt'].includes(nw.status) || (nw.status === 'Đã duyệt' && nw.amount > 0 && u.role !== 'gd')) throw new HttpErr(403, 'Khoản hoa hồng tăng phải chờ giám đốc duyệt.');
+        if (lockedM(nw.month)) throw new HttpErr(409, 'Kỳ lương ' + nw.month + ' đã chốt.');
+        continue;
+      }
+      for (const k of ['key', 'booking', 'staff', 'amount', 'kind', 'unit', 'createdAt']) if (stable(old[k] ?? null) !== stable(nw[k] ?? null)) throw new HttpErr(409, 'Không sửa nội dung bút toán hoa hồng ' + old.id + '.');
+      if (old.status !== nw.status) {
+        if (old.status !== 'Chờ duyệt') throw new HttpErr(409, 'Bút toán ' + old.id + ' đã xử lý.');
+        if (u.role !== 'gd') throw new HttpErr(403, 'Chỉ giám đốc được duyệt hoa hồng.');
+      } else if (old.month !== nw.month || old.status !== 'Chờ duyệt' && stable(old) !== stable(nw)) throw new HttpErr(409, 'Bút toán ' + old.id + ' đã xử lý.');
+      if (old.month !== nw.month && !lockedM(old.month)) throw new HttpErr(409, 'Chỉ chuyển kỳ khi kỳ lương cũ đã chốt.');
+      if (nw.status === 'Đã duyệt' && lockedM(nw.month)) throw new HttpErr(409, 'Kỳ lương ' + nw.month + ' đã chốt.');
+    }
+    // Hai người cùng đối chiếu: không cho ghi nhận vượt mức hoa hồng đủ điều kiện tính trên máy chủ
+    const newComm = (colls.commissions?.upsert || []).filter(up => !db.commissions.find(x => x.id === up.item.id));
+    if (newComm.length) {
+      const bk = db.bookings.slice(); for (const up of colls.bookings?.upsert || []) { const k = bk.findIndex(b => b.id === up.item.id); if (k >= 0) bk[k] = up.item; else bk.push(up.item); }
+      const view = { ...db, bookings: bk }, exp = {}, rec = {}, blocked = new Set();
+      for (const b of bk) for (const l of N.commCalc(view, b)) exp[l.key] = N.commEligible(view, b, l) ? l.amount : 0;
+      for (const e of db.commissions) { if (e.status === 'Từ chối') { blocked.add(e.key); continue; } rec[e.key] = (rec[e.key] || 0) + e.amount; }
+      for (const up of newComm) { const e = up.item, want = blocked.has(e.key) ? 0 : (exp[e.key] || 0), r1 = (rec[e.key] || 0) + e.amount;
+        if (e.amount > 0 ? r1 > want : r1 < want) throw new HttpErr(409, 'Hoa hồng của ' + e.booking + ' vừa được ghi nhận ở máy khác. Đã tải lại dữ liệu mới.'); rec[e.key] = r1; }
     }
     // Bảng lương: chỉ giám đốc duyệt; chốt sau khi duyệt; kỳ đã chốt chỉ giám đốc mở lại, không sửa số liệu khi đang chốt
     for (const up of colls.payrolls?.upsert || []) {
