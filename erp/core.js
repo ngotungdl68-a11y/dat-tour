@@ -373,6 +373,9 @@
   const laborForUnit = (alloc, unitId) => alloc.reduce((s, a) => s + a.per.filter(x => x.j.unit === unitId).reduce((t, x) => t + x.v, 0), 0);
 
   // ---------- Kho ----------
+  // Chi phí hoạt động ghi qua sổ thu chi (không có phân hệ riêng): có liên kết mã căn → chi phí căn; không → chi phí chung công ty
+  const OPEX_CATS = ['Chi phí chung', 'Internet', 'Phí tòa nhà', 'Marketing', 'Bảo trì', 'Chi phí khác'];
+  const opexOf = (db, m, f) => db.ledger.filter(l => l.type === 'chi' && OPEX_CATS.includes(l.cat) && ym(l.date) === m && (!f || f(l))).reduce((t, l) => t + l.amount, 0);
   // ---------- Kho vật tư, công cụ dụng cụ, phân bổ ----------
   const IGROUPS = { A: 'Vật tư tiêu hao cho khách lưu trú', B: 'Vật tư tiêu hao nội bộ', C: 'Công cụ dụng cụ dùng nhiều lần', D: 'Trang thiết bị, tài sản dài hạn', E: 'Hàng cung ứng thu phí chủ nhà' };
   const DEPTS_ALL = ['Dọn phòng', 'Check-in/out', 'Kinh doanh', 'Marketing', 'Văn phòng', 'Kế toán', 'Quản lý', 'Kho', 'Bộ phận khác'];
@@ -435,7 +438,9 @@
   function unitPL(db, unitId, m, alloc) {
     const u = db.units.find(x => x.id === unitId);
     const nights = roomNights(db, { unit: unitId, m });
-    const revenue = nights.reduce((s, n) => s + n.p, 0);
+    const surchargeRev = db.bookings.filter(b => isActive(b) && +b.surcharge > 0).reduce((t, b) => { const r0 = b.items.find(i => i.kind === 'room'); return t + (r0 && r0.unit === unitId && ym(r0.from) === m ? +b.surcharge : 0); }, 0);
+    const revenue = nights.reduce((s, n) => s + n.p, 0) + surchargeRev;
+    const opexDirect = opexOf(db, m, l => l.ref === unitId);
     const jobs = db.jobs.filter(j => j.unit === unitId && ym(j.date) === m && DONE.includes(j.status));
     const outsource = jobs.reduce((s, j) => s + teamCost(db, j), 0);
     const ownerSvc = jobs.reduce((s, j) => s + ownerFee(db, j), 0);
@@ -453,18 +458,18 @@
     const staffComm = commApproved(db, m, e => e.kind === 'room' && e.unit === unitId); // hoa hồng nhân viên gắn booking của căn, kỳ lương m
     const oc = db.ownerContracts.find(c => c.unit === unitId);
     const X = extrasForUnit(db, unitId, m);
-    const r = { u, revenue, outsource, ownerSvc, labor, supCost, supOwner, lauCost, lauOwner, util, rent, commission, staffComm, occ, dim, jobs, oc, ...X, intCost, toolCo, toolOwner };
+    const r = { u, revenue, surchargeRev, outsource, ownerSvc, labor, supCost, supOwner, lauCost, lauOwner, util, rent, commission, staffComm, occ, dim, jobs, oc, ...X, intCost, toolCo, toolOwner, opexDirect };
     r.otherCo = X.cancelIncome - X.cancelOwner + X.claimCo + X.surcharge; // thu từ hủy, bồi thường, phụ thu thuộc công ty
     if (u.mode === 'Công ty thuê') {
       r.cost = rent + labor + outsource + lauCost + util + supCost + commission + staffComm;
-      r.cost += X.cancelCost + X.repairCo + intCost + toolCo + toolOwner; // tài sản trong căn công ty thuê: sửa chữa, mua thay do công ty chịu trừ khi ghi rõ chủ nhà chịu
+      r.cost += X.cancelCost + X.repairCo + intCost + toolCo + toolOwner + opexDirect; // tài sản trong căn công ty thuê: sửa chữa, mua thay do công ty chịu trừ khi ghi rõ chủ nhà chịu
       r.profit = revenue - r.cost + r.otherCo;
     } else {
       r.fee = oc ? (oc.basis === 'Lợi nhuận' ? Math.max(0, revenue - ownerSvc - supOwner - lauOwner - util) : revenue) * oc.rate : 0;
       r.ownerCosts = ownerSvc + supOwner + lauOwner + util;
       r.ownerExtra = X.cancelOwner + X.claimOwner - X.repairOwner - toolOwner; // tiền cọc mất, đền bù thuộc chủ nhà − sửa chữa chủ nhà chịu
       r.ownerShare = revenue - r.fee - r.ownerCosts + r.ownerExtra;
-      r.contribution = r.fee + (ownerSvc - outsource - labor) + (supOwner - supCost) + (lauOwner - lauCost) - staffComm + r.otherCo - X.cancelCost - X.repairCo - intCost - toolCo; // hoa hồng là chi phí công ty, không trừ vào phần chủ nhà
+      r.contribution = r.fee + (ownerSvc - outsource - labor) + (supOwner - supCost) + (lauOwner - lauCost) - staffComm + r.otherCo - X.cancelCost - X.repairCo - intCost - toolCo - opexDirect; // hoa hồng là chi phí công ty, không trừ vào phần chủ nhà
       r.profit = r.contribution;
     }
     return r;
@@ -658,6 +663,6 @@
     allocate, contractValue, allocByMonth, allocUpTo, allocInMonth,
     bkTotal, bkPaid, paidOf, ptype, PTYPE, DEP_DEFAULT, depSettings, assetDepReq, roomDepReq, assetDeducted, assetCollected, assetRefunded, assetHeld, cancelsOf, cancelSum, legacyCancel, roomOwed, roomBalance, CANCEL_REASONS, CUSTOMER_FAULT, CANCEL_DEFAULT, cancelPoliciesOf, cancelPolicyFor, cancelCalc, itemStart,
     ASSET_GROUPS, MOVE_TYPES, ASSET_DEFAULT, TEMPLATE_DEFAULT, SURCHARGE_DEFAULT, assetsOf, surchargesOf, templatesOf, assetById, lostPriceOf, damagePriceOf, unitAssetState, claimTotal, claimOk, claimDeducted, claimCollected, claimDue, extrasForUnit, cancelTickets, cancelOwnerPct, isActive, ACTIVE, overlap, roomNights, ticketStock, pickLot,
-    svcKey, teamCost, ownerFee, DONE, IGROUPS, DEPTS_ALL, COST_METHODS, itemNorm, itemOf, receiptLines, receiptOk, receiptTotal, lineUnitCost, stockAt, avgCost, GUEST_KINDS, KIT_BASIS, kitQty, suppliesAlloc, toolCost, toolAllocated, toolsCost, payrollAlloc, PAY_DEFAULT, RATES_DEFAULT, paySettings, ratesOf, rateFor, pitTax, insActive, staffActive, payrollOf, payLine, payrollLines, staffCost, staffFixed, staffLine, insDue, LEAD, CMETHOD, CPRODUCT, COMM_DEFAULT, COMM_SET_DEFAULT, commSettings, policiesOf, leadOf, itemKind, policyFor, itemProfit, commCalc, commEligible, commReconcile, commOf, commApproved, nextOpen, payDue, laborForUnit, stock, issueValue, laundryValue, utilAmount, unitPL,
+    svcKey, teamCost, ownerFee, DONE, OPEX_CATS, opexOf, IGROUPS, DEPTS_ALL, COST_METHODS, itemNorm, itemOf, receiptLines, receiptOk, receiptTotal, lineUnitCost, stockAt, avgCost, GUEST_KINDS, KIT_BASIS, kitQty, suppliesAlloc, toolCost, toolAllocated, toolsCost, payrollAlloc, PAY_DEFAULT, RATES_DEFAULT, paySettings, ratesOf, rateFor, pitTax, insActive, staffActive, payrollOf, payLine, payrollLines, staffCost, staffFixed, staffLine, insDue, LEAD, CMETHOD, CPRODUCT, COMM_DEFAULT, COMM_SET_DEFAULT, commSettings, policiesOf, leadOf, itemKind, policyFor, itemProfit, commCalc, commEligible, commReconcile, commOf, commApproved, nextOpen, payDue, laborForUnit, stock, issueValue, laundryValue, utilAmount, unitPL,
     seed, load, save, reset, webQueue, pushWeb, clearWeb };
 })(window);

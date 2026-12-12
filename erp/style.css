@@ -129,3 +129,4 @@ tfoot td{font-weight:700;background:light-dark(#f8faf9,#101c1f)}
 .tabs button{flex:0 0 auto;white-space:nowrap}
 @media(max-width:600px){.tabs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch}}
 .thumbs{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.thumbs img{width:84px;height:84px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
+.b.org{background:light-dark(#ffe7d6,#3d2414);color:light-dark(#b34d00,#ffad70)}
