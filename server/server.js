@@ -253,8 +253,12 @@ async function applyPatch(u, p) {
     if ((colls.dividends?.del || []).length || (colls.riskAlerts?.del || []).length) throw new HttpErr(403, 'Không xoá lịch sử cảnh báo, chia lợi nhuận.');
     // Hoa hồng: chính sách, điều kiện chỉ giám đốc sửa
     if (u.role !== 'gd' && (colls.commissionPolicies || (p.config && p.config.commissionSettings))) throw new HttpErr(403, 'Chỉ giám đốc được sửa chính sách hoa hồng.');
+    // Hồ sơ hưởng hoa hồng của nhân viên: chỉ giám đốc; giám đốc không được bật hưởng hoa hồng
+    for (const up of colls.staff?.upsert || []) { const nw = up.item, old = db.staff.find(x => x.id === nw.id) || {}; if (stable(nw.comm ?? null) !== stable(old.comm ?? null) && u.role !== 'gd') throw new HttpErr(403, 'Chỉ giám đốc sửa hồ sơ hưởng hoa hồng.'); }
+    // Hạn mức, công nợ đầu kỳ của đối tác: giám đốc, kế toán
+    if (!PAY_ROLES.includes(u.role)) for (const up of colls.customers?.upsert || []) { const nw = up.item, old = db.customers.find(x => x.id === nw.id) || {}; for (const k of ['limit', 'opening', 'openingDue']) if (stable(nw[k] || 0) !== stable(old[k] || 0)) throw new HttpErr(403, 'Hạn mức, công nợ đầu kỳ do giám đốc / kế toán đặt.'); }
     // Booking: nhân viên không tự đổi người bán, nguồn khách, mức hoa hồng sau khi đã tạo
-    const SALEF = ['seller', 'finder', 'lead', 'commOverride'];
+    const SALEF = ['seller', 'finder', 'saleAdmin', 'lead', 'commOverride', 'payer'];
     if (!PAY_ROLES.includes(u.role)) for (const up of colls.bookings?.upsert || []) {
       const nw = up && up.item; if (!nw) continue; const old = db.bookings.find(x => x.id === nw.id);
       if (!old) { if (nw.commOverride != null && nw.commOverride !== '') throw new HttpErr(403, 'Mức hoa hồng riêng cần giám đốc hoặc kế toán duyệt.'); if (u.role === 'ctv' && (nw.seller || nw.lead)) throw new HttpErr(403, 'Không hợp lệ.'); }
