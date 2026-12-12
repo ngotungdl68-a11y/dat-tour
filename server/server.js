@@ -24,8 +24,8 @@ const plain = x => JSON.parse(JSON.stringify(x));
 
 const ROLES = { gd: 'Giám đốc', kt: 'Kế toán', vh: 'Quản lý vận hành', sale: 'Sale / Admin booking', cn: 'Chủ nhà', ctv: 'CTV / đại lý', tv: 'Thành viên góp vốn' };
 const INTERNAL = ['gd', 'kt', 'vh', 'sale'];
-const COLLS = ['priceGroups', 'units', 'owners', 'contracts', 'ownerContracts', 'staff', 'teams', 'items', 'laundryPrices', 'ticketProducts', 'ticketContracts', 'ticketLots', 'customers', 'bookings', 'jobs', 'issues', 'laundry', 'stockIn', 'utilities', 'ledger', 'statements', 'payrolls', 'insuranceRates', 'commissionPolicies', 'commissions', 'assets', 'unitAssets', 'assetMoves', 'surchargeItems', 'cancelPolicies', 'claims', 'tools', 'riskAlerts', 'dividends', 'stocktakes', 'members', 'capitalAgreements', 'capitalTx', 'ownershipEvents', 'profitRights', 'bankDeposits', 'interestTx', 'memberReports', 'importBatches', 'docDrafts'];
-const CONFIG = ['kits', 'ownerPrices', 'capacity', 'seededAt', 'payrollSettings', 'commissionSettings', 'depositSettings', 'assetTemplates', 'kitBasis', 'riskSettings', 'cashSettings', 'checkAcks', 'accounts', 'history', 'distPolicy'];
+const COLLS = ['priceGroups', 'units', 'owners', 'contracts', 'ownerContracts', 'staff', 'teams', 'items', 'laundryPrices', 'ticketProducts', 'ticketContracts', 'ticketLots', 'customers', 'bookings', 'jobs', 'issues', 'laundry', 'stockIn', 'utilities', 'ledger', 'statements', 'payrolls', 'insuranceRates', 'commissionPolicies', 'commissions', 'assets', 'unitAssets', 'assetMoves', 'surchargeItems', 'cancelPolicies', 'claims', 'tools', 'riskAlerts', 'dividends', 'stocktakes', 'members', 'capitalAgreements', 'capitalTx', 'ownershipEvents', 'profitRights', 'bankDeposits', 'interestTx', 'memberReports', 'importBatches', 'docDrafts', 'services', 'combos'];
+const CONFIG = ['kits', 'ownerPrices', 'capacity', 'seededAt', 'payrollSettings', 'commissionSettings', 'depositSettings', 'assetTemplates', 'kitBasis', 'riskSettings', 'cashSettings', 'checkAcks', 'accounts', 'history', 'distPolicy', 'salesSettings'];
 const PAY_ROLES = ['gd', 'kt'];
 const CAP_COLLS = ['members', 'capitalAgreements', 'capitalTx', 'ownershipEvents', 'profitRights', 'bankDeposits', 'interestTx', 'memberReports', 'importBatches'];
 const CAP_LEDGER = ['Vốn góp', 'Chia lợi nhuận', 'Vay thành viên', 'Trả nợ gốc vay thành viên', 'Tạm ứng thành viên', 'Hoàn vốn', 'Lãi tiền gửi', 'Lãi nhập gốc'];
@@ -140,9 +140,9 @@ function project(db, u) {
 
 // ---------- Kiểm tra trùng lịch phía máy chủ ----------
 function overlapIn(bookings, b) {
-  if (!N.isActive(b)) return null;
+  if (!N.occupies(b)) return null; // giữ chỗ hết hạn không chiếm quỹ
   for (const i of b.items) if (i.kind === 'room') {
-    const o = bookings.find(x => x.id !== b.id && N.isActive(x) && x.items.some(j => j.kind === 'room' && j.unit === i.unit && j.from < i.to && i.from < j.to));
+    const o = bookings.find(x => x.id !== b.id && N.occupies(x) && x.items.some(j => j.kind === 'room' && j.unit === i.unit && j.from < i.to && i.from < j.to));
     if (o) return { unit: i.unit, other: o.id };
   }
   return null;
@@ -215,6 +215,9 @@ async function applyPatch(u, p) {
       if (old.status !== 'Chờ duyệt') throw new HttpErr(409, 'Phiếu kiểm kê ' + k.id + ' đã xử lý, không sửa được.');
       if (!PAY_ROLES.includes(u.role)) throw new HttpErr(403, 'Chỉ giám đốc, kế toán duyệt kiểm kê.'); }
     if (p.config && p.config.checkAcks && !PAY_ROLES.includes(u.role)) throw new HttpErr(403, 'Chỉ giám đốc, kế toán xác nhận xử lý sai lệch.');
+    // Danh mục dịch vụ, combo, chính sách thanh toán, lịch giá: giám đốc
+    if (u.role !== 'gd' && (colls.services || colls.combos || (p.config && p.config.salesSettings))) throw new HttpErr(403, 'Chỉ giám đốc sửa danh mục dịch vụ, combo, chính sách bán.');
+    if ((colls.services?.del || []).length || (colls.combos?.del || []).length) throw new HttpErr(403, 'Không xoá dịch vụ, combo; chuyển sang ngừng bán.');
     // Khóa kỳ: không thêm chứng từ có ngày nghiệp vụ thuộc kỳ đã khóa; chỉ giám đốc khóa / mở kỳ
     const LK = (db.history || {}).lockedUntil, inLock = d => LK && d && String(d).slice(0, 7) <= LK;
     if (p.config && p.config.history && u.role !== 'gd' && stable((p.config.history || {}).lockedUntil ?? '') !== stable((db.history || {}).lockedUntil ?? '')) throw new HttpErr(403, 'Chỉ giám đốc khóa / mở kỳ.');
@@ -344,8 +347,11 @@ async function applyPatch(u, p) {
         b.status = 'Giữ chỗ'; b.source = 'Cổng CTV'; b.payments = []; b.group = (db.customers.find(x => x.id === u.link) || {}).group || 'ctv';
         for (const i of b.items) {
           if (i.kind === 'room') { const unit = db.units.find(x => x.id === i.unit); if (!unit) throw new HttpErr(400, 'Căn không tồn tại.'); const q = N.quoteStay(db, unit, i.from, i.to, b.group); i.nights = plain(q.nights); i.amount = q.total; }
-          if (i.kind === 'ticket') { i.price = N.ticketPrice(db, i.product, b.group); i.amount = i.qty * i.price; }
+          if (i.kind === 'ticket') { const tp = db.ticketProducts.find(x => x.id === i.product) || {}; i.price = i.ptype === 'Trẻ em' && (tp.childPrices || {})[b.group] ? +tp.childPrices[b.group] : N.ticketPrice(db, i.product, b.group); i.amount = i.qty * i.price; }
+          if (i.kind === 'service') { const s = N.svcById(db, i.product); if (!s || s.active === false) throw new HttpErr(400, 'Dịch vụ không tồn tại.'); const pr = N.svcPrice(s, i.type, b.group); i.price = pr.sale; i.cost = pr.cost; i.amount = Math.round(pr.sale * (+i.qty || 1) * (+i.rooms || 1)); i.costTotal = Math.round(pr.cost * (+i.qty || 1) * (+i.rooms || 1)); }
+          i.discount = 0; i.status = 'Giữ chỗ'; if (i.pay) i.pay.approvedBy = ''; i.priceApproval = '';
         }
+        b.discount = 0; b.combos = []; b.holdUntil = new Date(Date.now() + (+(db.salesSettings || {}).holdHours || 24) * 3600e3).toISOString();
         newB.add(b.id);
       }
       for (const up of P.colls.jobs?.upsert || []) if (!newB.has(up.item.booking) || up.item.status !== 'Chờ') throw new HttpErr(403, 'Không hợp lệ.');
@@ -354,6 +360,7 @@ async function applyPatch(u, p) {
     const merged = db.bookings.filter(b => !(P.colls.bookings?.del || []).some(d => d.id === b.id));
     for (const up of P.colls.bookings?.upsert || []) { const k = merged.findIndex(b => b.id === up.item.id); if (k >= 0) merged[k] = up.item; else merged.push(up.item); }
     for (const up of P.colls.bookings?.upsert || []) { const o = overlapIn(merged, up.item); if (o) throw new HttpErr(409, `Căn ${o.unit} đã có booking ${o.other} trùng ngày.`); }
+    for (const up of P.colls.bookings?.upsert || []) { const old = db.bookings.find(b => b.id === up.item.id); if (old && stable(old.items) === stable(up.item.items) && N.occupies(old) === N.occupies(up.item)) continue; const e = N.capacityIssue({ ...db, bookings: merged }, up.item); if (e) throw new HttpErr(409, e); } // khóa quỹ vé, sức chứa dịch vụ tại máy chủ
     // Ghi
     const by = u.username, before = {};
     for (const [coll, ch] of Object.entries(P.colls)) {
