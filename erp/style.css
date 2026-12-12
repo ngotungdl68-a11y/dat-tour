@@ -128,3 +128,4 @@ tfoot td{font-weight:700;background:light-dark(#f8faf9,#101c1f)}
 .mini-t{width:100%;border-collapse:collapse;font-size:13px;margin:12px 0 6px}.mini-t td,.mini-t th{padding:5px 6px;border-bottom:1px solid var(--line);text-align:left}.mini-t td:last-child,.mini-t th:last-child{text-align:right;white-space:nowrap}
 .tabs button{flex:0 0 auto;white-space:nowrap}
 @media(max-width:600px){.tabs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch}}
+.thumbs{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.thumbs img{width:84px;height:84px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}

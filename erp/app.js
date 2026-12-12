@@ -16,9 +16,9 @@ if (!st.month) st.month = ym(T);
 // ---------- Vai trò và menu ----------
 const ROLES = { gd: 'Giám đốc', kt: 'Kế toán', vh: 'Quản lý vận hành', sale: 'Sale / Admin booking', cn: 'Chủ nhà', ctv: 'CTV / đại lý' };
 const MENU = [
-  ['Kinh doanh', [['tong-quan', 'Dashboard giám đốc', 'gd kt'], ['lich-phong', 'Lịch phòng', 'gd vh sale'], ['booking', 'Bán hàng & booking', 'gd sale kt'], ['hoa-hong', 'Hoa hồng bán hàng', 'gd kt'], ['bang-gia', 'Bảng giá', 'gd sale'], ['ve', 'Vé du thuyền & voucher', 'gd sale kt']]],
+  ['Kinh doanh', [['tong-quan', 'Dashboard giám đốc', 'gd kt'], ['lich-phong', 'Lịch phòng', 'gd vh sale'], ['booking', 'Bán hàng & booking', 'gd sale kt'], ['hoa-hong', 'Hoa hồng bán hàng', 'gd kt'], ['tien-coc', 'Tiền cọc, hủy & bồi thường', 'gd kt'], ['bang-gia', 'Bảng giá', 'gd sale'], ['ve', 'Vé du thuyền & voucher', 'gd sale kt']]],
   ['Nguồn căn & vốn', [['can-ho', 'Căn hộ, villa, homestay', 'gd vh sale'], ['hop-dong', 'Hợp đồng & phân bổ giá vốn', 'gd kt'], ['thu-hoi-von', 'Thu hồi vốn', 'gd kt']]],
-  ['Vận hành', [['dieu-phoi', 'Điều phối công việc', 'gd vh'], ['nhan-su', 'Nhân sự & phân bổ lương', 'gd vh kt'], ['doi-ngoai', 'Đội thuê ngoài', 'gd vh kt'], ['kho', 'Kho vật tư & cấp phát', 'gd vh kt'], ['giat-la', 'Giặt là', 'gd vh kt'], ['dien-nuoc', 'Điện, nước, internet', 'gd vh kt']]],
+  ['Vận hành', [['dieu-phoi', 'Điều phối công việc', 'gd vh'], ['tai-san', 'Tài sản & đồ dùng căn hộ', 'gd vh kt'], ['nhan-su', 'Nhân sự & phân bổ lương', 'gd vh kt'], ['doi-ngoai', 'Đội thuê ngoài', 'gd vh kt'], ['kho', 'Kho vật tư & cấp phát', 'gd vh kt'], ['giat-la', 'Giặt là', 'gd vh kt'], ['dien-nuoc', 'Điện, nước, internet', 'gd vh kt']]],
   ['Đối tác & tài chính', [['chu-nha', 'Cổng chủ nhà', 'gd kt cn'], ['doi-soat', 'Đối soát chủ nhà', 'gd kt'], ['khach-ctv', 'Khách hàng, CTV, đại lý', 'gd sale kt'], ['cong-ctv', 'Cổng CTV', 'gd sale ctv'], ['thu-chi', 'Thu chi', 'gd kt'], ['cong-no', 'Công nợ', 'gd kt'], ['bao-cao', 'Báo cáo hiệu quả', 'gd kt']]],
   ['Hệ thống', [['phan-quyen', 'Phân quyền', 'gd'], ['nhat-ky', 'Nhật ký & dữ liệu', 'gd kt']]]];
 const ALL = MENU.flatMap(g => g[1]);
@@ -51,8 +51,8 @@ function commit(msg) {
 }
 
 // ---------- Đồng bộ với máy chủ (hệ thống thật) ----------
-const COLLS = ['priceGroups', 'units', 'owners', 'contracts', 'ownerContracts', 'staff', 'teams', 'items', 'laundryPrices', 'ticketProducts', 'ticketContracts', 'ticketLots', 'customers', 'bookings', 'jobs', 'issues', 'laundry', 'stockIn', 'utilities', 'ledger', 'statements', 'payrolls', 'insuranceRates', 'commissionPolicies', 'commissions'];
-const CFGK = ['kits', 'ownerPrices', 'capacity', 'seededAt', 'payrollSettings', 'commissionSettings'];
+const COLLS = ['priceGroups', 'units', 'owners', 'contracts', 'ownerContracts', 'staff', 'teams', 'items', 'laundryPrices', 'ticketProducts', 'ticketContracts', 'ticketLots', 'customers', 'bookings', 'jobs', 'issues', 'laundry', 'stockIn', 'utilities', 'ledger', 'statements', 'payrolls', 'insuranceRates', 'commissionPolicies', 'commissions', 'assets', 'unitAssets', 'assetMoves', 'surchargeItems', 'cancelPolicies', 'claims'];
+const CFGK = ['kits', 'ownerPrices', 'capacity', 'seededAt', 'payrollSettings', 'commissionSettings', 'depositSettings', 'assetTemplates'];
 async function api(method, path, body) {
   const r = await fetch(path, { method, credentials: 'same-origin', headers: { 'x-nestar': '1', ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' });
   let j = {}; try { j = await r.json(); } catch (_) {}
@@ -100,7 +100,7 @@ function ticketsIn(m) {
 function summary(m) {
   let sales = 0, revenue = 0, profit = 0;
   for (const u of db.units) { const r = pl(u.id, m); sales += r.revenue; if (u.mode === 'Công ty thuê') { revenue += r.revenue; profit += r.profit; } else { revenue += r.fee + r.ownerSvc + r.supOwner + r.lauOwner; profit += r.contribution; } }
-  const t = ticketsIn(m); t.comm = N.commApproved(db, m, e => e.kind === 'ticket'); sales += t.rev; revenue += t.rev; profit += t.rev - t.cost - t.comm;
+  const t = ticketsIn(m); t.comm = N.commApproved(db, m, e => e.kind === 'ticket'); const tcx = N.cancelTickets(db, m); t.cancel = tcx.inc - tcx.cost; profit += t.cancel; sales += t.rev; revenue += t.rev; profit += t.rev - t.cost - t.comm;
   const otherComm = N.commApproved(db, m, e => e.kind !== 'ticket' && e.kind !== 'room');
   const a = alloc(m); const idle = a.reduce((s, x) => s + x.idle, 0); const overhead = db.staff.filter(s => !['Dọn phòng', 'Check-in/out'].includes(s.dept)).reduce((t, x) => t + N.staffFixed(db, x, m), 0);
   profit -= idle + overhead + otherComm;
@@ -112,7 +112,8 @@ function recovered(u) {
   return { v, monthly: out };
 }
 const rentPaid = c => db.ledger.filter(l => l.ref === c.id && l.cat === 'Tiền thuê').reduce((s, l) => s + l.amount, 0);
-function receipts() { const out = []; for (const b of db.bookings) (b.payments || []).forEach((p, k) => out.push({ id: 'PT-' + b.id.slice(3) + '-' + (k + 1), date: p.date, type: p.amount >= 0 ? 'thu' : 'chi', amount: Math.abs(p.amount), party: b.guest || cust(b.customer).name, cat: p.amount >= 0 ? 'Thu khách' : 'Hoàn tiền khách', note: (p.note || '') + ' · ' + b.id, method: p.method, ref: b.id })); return out; }
+const RCAT = { room: ['Thu khách', 'Hoàn tiền khách'], asset: ['Thu cọc tài sản', 'Hoàn cọc tài sản'], claim: ['Thu đền bù, phụ thu', 'Hoàn đền bù'] };
+function receipts() { const out = []; for (const b of db.bookings) (b.payments || []).forEach((p, k) => { if (p.transfer) return; const t = N.ptype(p); out.push({ id: (p.amount >= 0 ? 'PT-' : 'PC-') + b.id.slice(3) + '-' + (k + 1), date: p.date, type: p.amount >= 0 ? 'thu' : 'chi', amount: Math.abs(p.amount), party: b.guest || cust(b.customer).name, cat: RCAT[t][p.amount >= 0 ? 0 : 1], note: (p.note || '') + ' · ' + b.id, method: p.method, account: accOf(p), doc: p.doc, ref: b.id }); }); return out; }
 function payables() {
   const rows = [];
   for (const t of db.teams) {
@@ -123,6 +124,9 @@ function payables() {
   for (const c of db.ticketContracts) { const due = c.parts.reduce((s, p) => s + p.due, 0), paid = c.parts.reduce((s, p) => s + p.paid, 0); rows.push({ kind: 'Hợp đồng vé', party: c.supplier + ' · ' + c.id, due, paid, left: due - paid }); }
   for (const c of db.contracts) { const due = N.allocUpTo(c, T).v, paid = rentPaid(c); rows.push({ kind: 'Tiền thuê căn (đã phát sinh)', party: c.unit + ' · ' + c.id, due, paid, left: Math.max(0, due - paid) }); }
   for (const oc of db.ownerContracts) { const m = st.month; const r = pl(oc.unit, m); const paid = db.ledger.filter(l => l.ref === 'owner:' + oc.unit + ':' + m).reduce((s, l) => s + l.amount, 0); rows.push({ kind: 'Chủ nhà (kỳ ' + fmtM(m) + ')', party: owner(oc.owner).name + ' · ' + oc.unit, due: Math.max(0, Math.round(r.ownerShare)), paid, left: Math.max(0, Math.round(r.ownerShare)) - paid }); }
+  for (const b of db.bookings.filter(b => N.cancelsOf(b).length && N.roomBalance(b) > 0 && !N.isActive(b))) rows.push({ kind: N.cancelsOf(b).some(c => c.handling === 'Bảo lưu tiền cọc') ? 'Tiền cọc bảo lưu của khách' : 'Hoàn tiền khách hủy', party: b.id + ' · ' + (b.guest || ''), due: N.roomBalance(b), paid: 0, left: N.roomBalance(b) });
+  for (const b of db.bookings.filter(b => N.assetHeld(b) > 0 && (b.checkouts || []).length)) rows.push({ kind: 'Cọc tài sản chờ hoàn (đã check-out)', party: b.id + ' · ' + (b.guest || ''), due: N.assetHeld(b), paid: 0, left: N.assetHeld(b) });
+  for (const c of (db.claims || []).filter(c => N.claimOk(c))) { const ow = (c.lines || []).filter(l => l.to === 'Chủ nhà').reduce((t, l) => t + l.amount, 0); if (ow && U(c.unit).mode === 'Công ty thuê') rows.push({ kind: 'Đền bù thu hộ chủ căn thuê', party: c.id + ' · ' + c.unit, due: ow, paid: 0, left: ow }); }
   // Lương, bảo hiểm: theo từng bảng lương đã duyệt/chốt đến kỳ đang xem; tháng chưa lập bảng lương dùng cách tính cũ
   for (const P of (db.payrolls || []).filter(p => p.m <= st.month && p.status !== 'Nháp').sort((a, b) => a.m.localeCompare(b.m))) {
     const rs = payRows(P.m), net = rs.reduce((s, r) => s + r.net, 0), pd = rs.reduce((s, r) => s + r.adv + r.paid, 0), ins = rs.reduce((s, r) => s + r.eIns + r.cIns, 0), ip = insPaidOf(P.m);
@@ -133,7 +137,7 @@ function payables() {
     rows.push({ kind: 'Lương (chưa lập bảng lương)', party: 'Lương tháng ' + fmtM(st.month) + ' (tạm tính)', due: sal, paid: salPaid, left: sal - salPaid }); }
   return rows;
 }
-const receivables = () => db.bookings.filter(b => N.isActive(b) && N.bkTotal(b) - N.bkPaid(b) > 0).map(b => ({ b, left: N.bkTotal(b) - N.bkPaid(b), first: b.items.map(i => i.from || i.date).sort()[0] }));
+const receivables = () => db.bookings.filter(b => (N.isActive(b) || N.cancelsOf(b).length) && N.roomBalance(b) < 0).map(b => ({ b, left: -N.roomBalance(b), first: N.isActive(b) ? b.items.map(i => i.from || i.date).sort()[0] : N.cancelsOf(b).slice(-1)[0].at }));
 function alerts() {
   const a = [], d60 = addDays(T, 60), d30 = addDays(T, 30);
   for (const c of db.contracts) if (c.end >= T && c.end <= d60) a.push(['warn', 'Hợp đồng thuê ' + c.unit + ' hết hạn ' + fmtD(c.end), diff(T, c.end) + ' ngày', 'hop-dong']);
@@ -144,6 +148,10 @@ function alerts() {
   const late = db.jobs.filter(j => j.date < T && !N.DONE.includes(j.status) && j.status !== 'Hủy'); if (late.length) a.push(['bad', late.length + ' việc quá hạn chưa hoàn thành', 'điều phối', 'dieu-phoi']);
   const un = db.jobs.filter(j => j.date >= T && j.date <= addDays(T, 1) && j.source === 'none' && j.status !== 'Hủy'); if (un.length) a.push(['warn', un.length + ' việc hôm nay/mai chưa giao người', 'giao việc', 'dieu-phoi']);
   const loss = db.units.filter(u => pl(u.id, st.month).profit < 0); if (loss.length) a.push(['bad', loss.length + ' căn lỗ trong kỳ ' + fmtM(st.month) + ': ' + loss.map(u => u.id).join(', '), 'xem báo cáo', 'bao-cao']);
+  if (PAYR()) { const rf = db.bookings.filter(b => N.cancelsOf(b).length && !N.isActive(b) && N.roomBalance(b) > 0 && !N.cancelsOf(b).some(c => c.handling === 'Bảo lưu tiền cọc')); if (rf.length) a.push(['bad', rf.length + ' khách hủy chưa được hoàn tiền', vnd(rf.reduce((t, b) => t + N.roomBalance(b), 0)), 'tien-coc']);
+    const ah = db.bookings.filter(b => N.assetHeld(b) > 0 && (b.checkouts || []).length); if (ah.length) a.push(['warn', ah.length + ' khách đã trả phòng, chưa hoàn cọc tài sản', vnd(ah.reduce((t, b) => t + N.assetHeld(b), 0)), 'tien-coc']);
+    const cd = (db.claims || []).filter(c => N.claimDue(db, c) > 0); if (cd.length) a.push(['warn', cd.length + ' phiếu bồi thường khách còn nợ', vnd(cd.reduce((t, c) => t + N.claimDue(db, c), 0)), 'tien-coc']); }
+  if (st.role === 'gd') { const pc = (db.claims || []).filter(c => c.status === 'Chờ duyệt'); if (pc.length) a.push(['warn', pc.length + ' phiếu bồi thường chờ duyệt', 'duyệt', 'tien-coc']); }
   if (st.role === 'gd') { const pe = (db.commissions || []).filter(e => e.status === 'Chờ duyệt'); if (pe.length) a.push(['warn', pe.length + ' khoản hoa hồng chờ duyệt', vnd(pe.reduce((t, e) => t + e.amount, 0)), 'hoa-hong']); }
   if (PAYR()) for (const P of (db.payrolls || []).filter(p => p.status !== 'Nháp')) {
     const rs = N.payrollLines(db, P.m), ins = rs.reduce((s, r) => s + r.eIns + r.cIns, 0), left = ins - insPaidOf(P.m), due = N.insDue(db, P.m);
@@ -266,7 +274,8 @@ function bookingForm(pre = {}) {
     ${ctv ? '' : field('manual', 'Giá phòng/đêm chỉnh tay (để trống = theo bảng giá)', 'number', '', { min: 0, step: 10000 })}
     ${ctv ? '' : field('surcharge', 'Phụ thu', 'number', 0, { min: 0, step: 10000 })}
     ${ctv ? '' : field('approved', 'Giám đốc đã duyệt bán dưới giá sàn', 'checkbox', false, { full: 1 })}
-    ${field('deposit', 'Thu cọc ngay', 'number', 0, { min: 0, step: 10000 })}${field('method', 'Hình thức', 'select', '', { options: ['Chuyển khoản', 'Tiền mặt'].map(x => opt(x, x)).join('') })}
+    ${ctv ? '' : field('roomDepReq', 'Cọc giữ phòng yêu cầu (trống = ' + N.depSettings(db).roomPct + '% giá trị)', 'number', '', { min: 0, step: 10000 })}${ctv ? '' : field('assetDepReq', 'Cọc đảm bảo tài sản yêu cầu (trống = theo loại căn)', 'number', '', { min: 0, step: 100000 })}
+    ${field('deposit', 'Thu cọc giữ phòng ngay', 'number', 0, { min: 0, step: 10000 })}${ctv ? '' : field('adeposit', 'Thu cọc tài sản ngay', 'number', 0, { min: 0, step: 100000 })}${field('account', 'Tài khoản / quỹ nhận tiền', 'select', '', { options: ACCS.map(x => opt(x, x)).join('') })}${ctv ? '' : field('doc', 'Số chứng từ thu', 'text', '')}
     ${ctv ? `<input type="hidden" name="status" value="Giữ chỗ">` : field('status', 'Trạng thái', 'select', '', { options: ['Báo giá', 'Giữ chỗ', 'Chờ thanh toán', 'Xác nhận'].map(x => opt(x, x, pre.status || 'Xác nhận')).join('') })}
     ${field('note', 'Ghi chú', 'textarea', pre.note || '')}</div><div class="quote" id="bkQuote">…</div>`;
   modal(ctv ? 'Gửi yêu cầu giữ phòng' : 'Tạo booking', body, f => saveBooking(f), ctv ? 'Gửi yêu cầu' : 'Tạo booking');
@@ -299,8 +308,10 @@ function quoteForm(f) {
   total += num(f.surcharge);
   room = rooms[0] || null;
   let commHtml = '';
+  if (rooms.length || tick) { const tb = { id: '_new', group: g, items: [...rooms, tick].filter(Boolean), roomDepReq: String(f.roomDepReq || '').trim() !== '' ? num(f.roomDepReq) : undefined, assetDepReq: String(f.assetDepReq || '').trim() !== '' ? num(f.assetDepReq) : undefined, surcharge: num(f.surcharge) }; const pol = N.cancelPolicyFor(db, tb);
+    commHtml += `<br>Cọc giữ phòng yêu cầu ${vnd(N.roomDepReq(db, tb))}${st.role !== 'ctv' ? ' · cọc tài sản ' + vnd(N.assetDepReq(db, tb)) : ''} · chính sách hủy: ${esc(pol ? pol.name : 'chưa có')}`; }
   if (st.role !== 'ctv' && (rooms.length || tick)) { const tb = { id: '_new', seller: f.seller, lead: f.lead, group: g, createdAt: T, items: [...rooms, tick].filter(Boolean) }; const cl = N.commCalc(db, tb);
-    commHtml = f.seller ? `<br>Hoa hồng dự kiến cho ${esc(staffName(f.seller))}: <b style="font-size:inherit">${vnd(cl.reduce((t, l) => t + l.amount, 0))}</b> <span class="mute">(${[...new Set(cl.map(l => l.policyName))].map(esc).join('; ')})</span>` : '<br><span class="mute">Chưa chọn nhân viên chốt booking: không phát sinh hoa hồng.</span>'; }
+    commHtml += f.seller ? `<br>Hoa hồng dự kiến cho ${esc(staffName(f.seller))}: <b style="font-size:inherit">${vnd(cl.reduce((t, l) => t + l.amount, 0))}</b> <span class="mute">(${[...new Set(cl.map(l => l.policyName))].map(esc).join('; ')})</span>` : '<br><span class="mute">Chưa chọn nhân viên chốt booking: không phát sinh hoa hồng.</span>'; }
   const html = `${lines.join('<br>') || '<span class="mute">Chọn căn hoặc vé để báo giá.</span>'}${num(f.surcharge) ? '<br>Phụ thu: ' + vnd(num(f.surcharge)) : ''}<br>Nhóm giá: ${esc(GROUP[g])} · Tổng: <b>${vnd(total)}</b>${num(f.deposit) ? ` · Còn thu ${vnd(total - num(f.deposit))}` : ''}${commHtml}${warn.length ? `<div class="neg" style="margin-top:6px">${warn.map(esc).join('<br>')}</div>` : ''}`;
   return { html, room, rooms, tick, total, g, warn };
 }
@@ -316,7 +327,11 @@ function saveBooking(f) {
   const c = cust(f.customer);
   const b = { id: nextId('BK-', db.bookings, 6), customer: f.customer, guest: f.guest.trim(), phone: f.phone, group: q.g, source: st.role === 'ctv' ? 'Cổng CTV' : c.id === 'OTA' ? 'OTA' : c.group === 'le' ? 'Trực tiếp' : 'CTV/đối tác', items, payments: [], status: f.status, createdAt: T, surcharge: num(f.surcharge), note: f.note, commission: c.commission ? Math.round(q.rooms.reduce((t, r) => t + r.amount, 0) * c.commission) : 0, approvedBelow: !!f.approved };
   if (st.role !== 'ctv' && f.seller) { b.seller = f.seller; b.finder = f.finder || f.seller; b.lead = f.lead || defLead(q.g, true); } else if (st.role !== 'ctv') b.lead = f.lead === 'tu-tim' ? 'phan-giao' : (f.lead || undefined);
-  if (num(f.deposit) > 0) b.payments.push({ date: T, amount: num(f.deposit), method: f.method, note: 'Cọc' });
+  b.items.forEach((i, k) => i.uid = k);
+  if (String(f.roomDepReq || '').trim() !== '') b.roomDepReq = num(f.roomDepReq); if (String(f.assetDepReq || '').trim() !== '') b.assetDepReq = num(f.assetDepReq);
+  b.cancelPolicy = N.cancelPolicyFor(db, b) || undefined;
+  if (num(f.deposit) > 0) b.payments.push(newPay('room', num(f.deposit), f, 'Cọc giữ phòng'));
+  if (num(f.adeposit) > 0) b.payments.push(newPay('asset', num(f.adeposit), f, 'Cọc đảm bảo tài sản'));
   db.bookings.push(b);
   for (const r of q.rooms) for (const [type, date, time] of [['Check-in', r.from, '14:00'], ['Check-out', r.to, '12:00'], ['Dọn phòng', r.to, '12:30']]) db.jobs.push({ id: nextId('PV-', db.jobs, 5), unit: r.unit, booking: b.id, type, date, time, status: 'Chờ', source: 'none' });
   log('Tạo booking', b.id + ' · ' + b.guest + ' · ' + vnd(N.bkTotal(b)));
@@ -330,19 +345,18 @@ function bookingDetail(id) {
   const body = `<div class="kv"><span>Khách</span><b>${esc(b.guest)} ${b.phone ? '· ' + esc(b.phone) : ''}</b><span>Kênh / nhóm giá</span><span>${esc(cust(b.customer).name)} · ${esc(GROUP[b.group])}</span><span>Trạng thái</span><span>${badge(b.status)}</span></div>
     <h3 style="font-size:15px;margin:14px 0 6px">Sản phẩm</h3>
     ${table([{ h: 'Sản phẩm' }, { h: 'Chi tiết' }, { h: 'Thành tiền', n: 1 }], b.items.map(i => i.kind === 'room' ? [esc(i.unit) + ' · ' + esc(U(i.unit).type), fmtD(i.from) + ' → ' + fmtD(i.to) + ' · ' + i.nights.length + ' đêm', money(i.amount)] : [esc(db.ticketProducts.find(x => x.id === i.product)?.name), i.qty + ' vé · ' + fmtD(i.date) + (seeCost() ? ' · lô ' + i.lot : ''), money(i.amount)]).concat(b.surcharge ? [['Phụ thu', '', money(b.surcharge)]] : []), { foot: ['Tổng', '', money(t)], stack: false })}
-    <h3 style="font-size:15px;margin:14px 0 6px">Thanh toán</h3>
-    ${table([{ h: 'Ngày' }, { h: 'Nội dung' }, { h: 'Hình thức' }, { h: 'Số tiền', n: 1 }], (b.payments || []).map(x => [fmtD(x.date), esc(x.note), esc(x.method), money(x.amount)]), { foot: ['Đã thu', '', '', money(p)], empty: 'Chưa thu tiền.', stack: false })}
-    <p style="margin:8px 0 0">Còn thu: <b class="${t - p > 0 ? 'neg' : ''}">${vnd(t - p)}</b></p>
+    ${st.role === 'ctv' ? `<p style="margin:8px 0 0">Đã thu ${vnd(p)} · còn thu <b class="${t - p > 0 ? 'neg' : ''}">${vnd(t - p)}</b></p>` : depSummary(b)}
+    <h3 style="font-size:15px;margin:14px 0 6px">Chứng từ thu, hoàn tiền</h3>
+    ${table([{ h: 'Ngày' }, { h: 'Loại' }, { h: 'Nội dung' }, { h: 'Tài khoản / quỹ' }, { h: 'Người thu' }, { h: 'Chứng từ' }, { h: 'Số tiền', n: 1 }], (b.payments || []).map(x => [fmtD(x.date), esc({ room: 'Tiền phòng', asset: 'Cọc tài sản', claim: 'Đền bù, phụ thu' }[N.ptype(x)]), esc(x.note || '') + (x.transfer ? ' <span class="b mute">chuyển cọc</span>' : ''), esc(x.transfer ? '—' : accOf(x)), esc(x.by || ''), esc(x.doc || ''), `<span class="${x.amount < 0 ? 'neg' : ''}">${money(x.amount)}</span>`]), { empty: 'Chưa thu tiền.', stack: false })}
+    ${(b.checkins || []).length || (b.checkouts || []).length ? '<p class="mute" style="font-size:12px">' + (b.checkins || []).map(c => 'Check-in ' + esc(c.unit) + ' ' + new Date(c.at).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' }) + ' · ' + esc(c.by) + (c.pre.length ? ' · ' + c.pre.length + ' hư hỏng/thiếu sẵn' : '')).concat((b.checkouts || []).map(c => 'Check-out ' + esc(c.unit) + ' ' + new Date(c.at).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' }) + ' · ' + esc(c.by) + (c.claim ? ' · phiếu ' + esc(c.claim) : ' · tài sản đầy đủ'))).join('<br>') + '</p>' + (b.checkins || []).map(c => thumbs(c.photos)).join('') : ''}
+    ${st.role === 'ctv' ? '' : `<div class="bar" style="flex-wrap:wrap;margin-top:10px">${N.isActive(b) || b.status === 'Báo giá' ? `<button class="btn ghost" data-act="bk-cancel" data-id="${esc(b.id)}">Hủy booking</button><button class="btn ghost" data-act="bk-move" data-id="${esc(b.id)}">Đổi ngày / đổi căn</button>` : ''}<button class="btn ghost" data-act="bk-pay" data-id="${esc(b.id)}">Thu tiền</button>${PAYR() ? `<button class="btn ghost" data-act="bk-refund" data-id="${esc(b.id)}">Hoàn tiền</button>` : ''}${PAYR() && !N.isActive(b) && N.roomBalance(b) > 0 ? `<button class="btn ghost" data-act="bk-transfer" data-id="${esc(b.id)}">Chuyển cọc sang booking khác</button>` : ''}</div>`}
     ${st.role === 'ctv' ? '' : bkCommSection(b)}
-    ${st.role === 'ctv' ? '' : `<div class="fg" style="margin-top:14px">${field('pay', 'Thu thêm / hoàn (số âm = hoàn tiền)', 'number', '', { step: 10000 })}${field('pmethod', 'Hình thức', 'select', '', { options: ['Chuyển khoản', 'Tiền mặt'].map(x => opt(x, x)).join('') })}${field('pnote', 'Nội dung chứng từ', 'text', '')}
-    ${field('status', 'Đổi trạng thái', 'select', '', { options: ['Báo giá', 'Giữ chỗ', 'Chờ thanh toán', 'Xác nhận', 'Đang sử dụng', 'Hoàn thành', 'Hủy', 'Hoàn tiền'].map(x => opt(x, x, b.status)).join('') })}</div>
-    <p class="mute" style="font-size:12px;margin:8px 0 0">Tiền đã thu không sửa trực tiếp; điều chỉnh bằng phiếu thu/hoàn mới có chứng từ.</p>`}`;
+    ${st.role === 'ctv' ? '' : `<div class="fg" style="margin-top:14px">${field('status', 'Đổi trạng thái', 'select', '', { options: ['Báo giá', 'Giữ chỗ', 'Chờ thanh toán', 'Xác nhận', 'Đang sử dụng', 'Hoàn thành'].concat(['Hủy', 'Hoàn tiền'].includes(b.status) ? [b.status] : []).map(x => opt(x, x, b.status)).join('') })}</div>
+    <p class="mute" style="font-size:12px;margin:8px 0 0">Số tiền đã thu tổng hợp từ chứng từ, không sửa trực tiếp; điều chỉnh bằng phiếu thu / hoàn mới. Hủy booking dùng nút "Hủy booking" để áp chính sách hủy.</p>`}`;
   modal(b.id, body, st.role === 'ctv' ? null : f => {
-    const amt = num(f.pay);
     if (PAYR() && 'cSeller' in f) { const nv = { seller: f.cSeller || undefined, finder: f.cSeller ? (f.cFinder || f.cSeller) : undefined, lead: f.cLead, commOverride: String(f.cOver).trim() === '' ? undefined : num(f.cOver), commNote: f.cNote.trim() || undefined };
       if (nv.commOverride != null && nv.commOverride < 0) return 'Mức hoa hồng không được âm.'; if (nv.commOverride != null && !nv.commNote) return 'Ghi lý do khi duyệt mức hoa hồng riêng.';
       const ch = ['seller', 'finder', 'lead', 'commOverride', 'commNote'].filter(k => (b[k] ?? '') !== (nv[k] ?? '')); if (ch.length) { b.commHistory = (b.commHistory || []).concat([{ at: new Date().toISOString(), user: who(), from: Object.fromEntries(ch.map(k => [k, b[k] ?? ''])), to: Object.fromEntries(ch.map(k => [k, nv[k] ?? ''])) }]); for (const k of ch) { if (nv[k] === undefined) delete b[k]; else b[k] = nv[k]; } log('Sửa hoa hồng booking', b.id + ' · ' + ch.join(', ')); } }
-    if (amt) { if (!f.pnote.trim()) return 'Nhập nội dung chứng từ cho khoản thu/hoàn.'; b.payments.push({ date: T, amount: amt, method: f.pmethod, note: f.pnote.trim() }); log(amt > 0 ? 'Thu tiền' : 'Hoàn tiền', b.id + ' · ' + vnd(amt)); }
     if (f.status !== b.status) {
       if (['Giữ chỗ', 'Chờ thanh toán', 'Xác nhận', 'Đang sử dụng'].includes(f.status) && ['Báo giá', 'Hủy', 'Hoàn tiền'].includes(b.status)) { for (const r of b.items.filter(i => i.kind === 'room')) { const ov = N.overlap(db, r.unit, r.from, r.to, b.id); if (ov) return 'Không thể kích hoạt: trùng lịch ' + r.unit + ' với ' + ov.id + '.'; } }
       log('Đổi trạng thái', b.id + ': ' + b.status + ' → ' + f.status); b.status = f.status;
@@ -452,7 +466,7 @@ V['dieu-phoi'] = () => {
     jobs.map(j => { const i = FLOW.indexOf(j.status); return [j.time, `<b>${esc(j.unit)}</b> <span class="mute">${esc(U(j.unit).type)}</span>`, esc(j.type), esc(j.booking || '—'),
       `<select data-asg="${j.id}" aria-label="Giao việc ${j.id}" ${N.DONE.includes(j.status) ? 'disabled' : ''} style="min-width:170px">${ASSIGN.map(([k, l]) => opt(k, l, asgKey(j))).join('')}</select>`,
       j.source === 'team' ? money(N.teamCost(db, j)) : '<span class="mute">lương</span>', N.ownerFee(db, j) ? money(N.ownerFee(db, j)) : '<span class="mute">—</span>', badge(j.status),
-      i < 3 ? `<button class="btn sm" data-act="job-next" data-id="${j.id}" ${j.source === 'none' ? 'disabled title="Giao việc trước"' : ''}>${FLOW[i + 1]}</button>` : ''] }), { empty: 'Không có công việc trong ngày này.' }))}`;
+      (j.booking && j.type === 'Check-in' && !(bookingForJob(j) || {}).checkins?.some(c => c.unit === j.unit) ? `<button class="btn sm" data-act="ci-open" data-id="${j.id}">Bàn giao tài sản</button> ` : '') + (j.booking && j.type === 'Check-out' && !(bookingForJob(j) || {}).checkouts?.some(c => c.unit === j.unit) ? `<button class="btn sm" data-act="co-open" data-id="${j.id}">Kiểm tra tài sản & hoàn cọc</button> ` : '') + (i < 3 ? `<button class="btn sm" data-act="job-next" data-id="${j.id}" ${j.source === 'none' ? 'disabled title="Giao việc trước"' : ''}>${FLOW[i + 1]}</button>` : '')] }), { empty: 'Không có công việc trong ngày này.' }))}`;
 };
 function jobForm() {
   modal('Phiếu công việc mới', `<div class="fg">${field('unit', 'Căn', 'select', '', { options: db.units.map(u => opt(u.id, u.id + ' · ' + u.type)).join('') })}${field('type', 'Loại công việc', 'select', '', { options: ['Check-in', 'Check-out', 'Dọn phòng', 'Tổng vệ sinh', 'Bảo trì', 'Cấp vật tư', 'Phát sinh khác'].map(x => opt(x, x)).join('') })}${field('date', 'Ngày', 'date', st.filter.dpDate || T)}${field('time', 'Giờ', 'time', '10:00')}${field('asg', 'Giao cho', 'select', '', { options: ASSIGN.map(([k, l]) => opt(k, l)).join('') })}${field('booking', 'Mã booking (nếu có)', 'text', '')}${field('note', 'Ghi chú', 'textarea', '')}</div>`, f => {
@@ -461,6 +475,343 @@ function jobForm() {
   });
 }
 const parseAsg = k => k.startsWith('internal:') ? { source: 'internal', staff: k.slice(9).split(','), team: undefined } : k.startsWith('team:') ? { source: 'team', team: k.slice(5), staff: undefined } : { source: 'none', staff: undefined, team: undefined };
+
+// ================= TIỀN CỌC, HỦY BOOKING, TÀI SẢN, BỒI THƯỜNG =================
+const ACCS = ['Ngân hàng', 'Quỹ tiền mặt'];
+const accOf = p => p.account || (p.method === 'Tiền mặt' ? 'Quỹ tiền mặt' : 'Ngân hàng');
+const accFields = (pre = '') => field(pre + 'account', 'Tài khoản / quỹ', 'select', '', { options: ACCS.map(x => opt(x, x)).join('') }) + field(pre + 'doc', 'Số chứng từ', 'text', '');
+const newPay = (type, amount, f, note, extra = {}) => ({ date: f.pdate || T, amount, type, method: (f.account || f.paccount) === 'Quỹ tiền mặt' ? 'Tiền mặt' : 'Chuyển khoản', account: f.account || f.paccount || 'Ngân hàng', doc: (f.doc || f.pdoc || '').trim(), by: who() || ROLES[st.role], note, ...extra });
+const DB_ST = { 'Chờ duyệt': 'warn', 'Đã duyệt': 'ok', 'Tranh chấp': 'bad', 'Miễn': 'mute' };
+const itemByKey = (b, k) => b.items.find((i, x) => String(i.uid != null ? i.uid : x) === String(k));
+let photoBuf = [];
+function photoInput(label = 'Ảnh hiện trạng (tối đa 6)') { photoBuf = []; return `<label class="full">${esc(label)}<input type="file" accept="image/*" capture="environment" multiple data-photos></label><div id="photoPrev" class="thumbs"></div>`; }
+async function shrink(file) { const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = URL.createObjectURL(file); }); const k = Math.min(1, 640 / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(img.src); return c.toDataURL('image/jpeg', 0.6); }
+document.addEventListener('change', async e => { if (!e.target.matches || !e.target.matches('[data-photos]')) return; for (const f of [...e.target.files].slice(0, 6 - photoBuf.length)) { try { photoBuf.push(await shrink(f)); } catch (_) {} } const p = $('photoPrev'); if (p) p.innerHTML = photoBuf.map(src => `<img src="${src}" alt="">`).join(''); });
+const thumbs = a => (a || []).length ? `<div class="thumbs">${a.map(src => `<a href="${src}" target="_blank" rel="noopener"><img src="${src}" alt="Ảnh hiện trạng"></a>`).join('')}</div>` : '';
+function printDoc(title, html) {
+  const w = window.open('', '_blank'); if (!w) return toast('Trình duyệt chặn cửa sổ in. Cho phép cửa sổ bật lên rồi thử lại.', true);
+  w.document.write(`<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>${esc(title)}</title><style>body{font:14px/1.5 system-ui,sans-serif;margin:28px;color:#111}h1{font-size:20px;margin:0 0 4px}h2{font-size:15px;margin:18px 0 6px}table{border-collapse:collapse;width:100%;margin:8px 0}td,th{border:1px solid #bbb;padding:5px 8px;text-align:left}td.n,th.n{text-align:right}.m{color:#555;font-size:12px}img{max-width:180px;margin:4px}@media print{button{display:none}}</style></head><body>${html}<p class="m">In lúc ${new Date().toLocaleString('vi-VN')} · Công ty TNHH NESTAR Việt Nam · Vịnh Travel</p><button onclick="print()">In / lưu PDF</button></body></html>`);
+  w.document.close(); setTimeout(() => { try { w.print(); } catch (_) {} }, 300);
+}
+const priceRows = unit => N.assetsOf(db).filter(a => a.active !== false && a.group !== 'Vật tư tiêu hao' && (!unit || (db.unitAssets || []).some(x => x.unit === unit && x.asset === a.id)));
+function printPriceList(unit) {
+  const rows = priceRows(unit);
+  printDoc('Bảng giá đền bù' + (unit ? ' ' + unit : ''), `<h1>Bảng giá đền bù tài sản, đồ dùng${unit ? ' — căn ' + esc(unit) : ''}</h1><p class="m">Áp dụng khi khách làm mất hoặc hư hỏng. Đồ hư hỏng có thể sửa chữa tính theo chi phí sửa chữa thực tế. Vật tư tiêu hao cung cấp miễn phí theo tiêu chuẩn phòng không tính đền bù.</p>
+    <table><tr><th>Đồ dùng</th><th>Đơn vị</th><th class="n">Đền khi mất (đ)</th><th class="n">Đền khi hỏng, tham khảo (đ)</th></tr>${rows.map(a => `<tr><td>${esc(a.name)}</td><td>${esc(a.unit || 'Chiếc')}</td><td class="n">${money(unit ? N.lostPriceOf(db, unit, a.id) : a.lostPrice)}</td><td class="n">${money(unit ? N.damagePriceOf(db, unit, a.id) : a.damagePrice)}</td></tr>`).join('')}</table>`);
+}
+const priceText = unit => 'Bảng giá đền bù tài sản' + (unit ? ' căn ' + unit : '') + ' (Vịnh Travel):\n' + priceRows(unit).map(a => '- ' + a.name + ': ' + money(unit ? N.lostPriceOf(db, unit, a.id) : a.lostPrice) + 'đ/' + (a.unit || 'chiếc')).join('\n');
+
+// ---------- Booking: tiền cọc, hủy, đổi căn ----------
+function depSummary(b) {
+  const rq = N.roomDepReq(db, b), rp = N.bkPaid(b), aq = N.assetDepReq(db, b), bal = N.roomBalance(b);
+  return `<h3 style="font-size:15px;margin:14px 0 6px">Tiền cọc</h3>
+  <div class="kv"><span>Cọc giữ phòng yêu cầu / đã thu</span><span>${money(rq)} / <b>${money(rp)}</b>${rp < rq && N.isActive(b) ? ' <span class="b warn">thiếu ' + money(rq - rp) + '</span>' : ''}</span>
+  <span>Tiền phòng còn phải thu</span><b class="${bal < 0 ? 'neg' : ''}">${money(Math.max(0, -bal))}</b>
+  ${bal > 0 && !N.isActive(b) ? `<span>Tiền khách còn giữ trong booking</span><b class="neg">${money(bal)}</b>` : ''}
+  <span>Cọc tài sản yêu cầu / đã thu</span><span>${money(aq)} / <b>${money(N.assetCollected(b))}</b></span>
+  <span>Cọc tài sản đã khấu trừ / đã hoàn / đang giữ</span><span>${money(N.assetDeducted(b))} / ${money(N.assetRefunded(b))} / <b>${money(N.assetHeld(b))}</b></span>
+  <span>Chính sách hủy áp dụng</span><span>${esc((b.cancelPolicy || {}).name || 'Chưa lưu (dùng chính sách hiện hành)')}</span></div>
+  ${N.cancelsOf(b).map(c => `<p class="note" style="margin:8px 0 0">Hủy ${c.full ? 'toàn bộ' : 'một phần'} ngày ${fmtD(c.at)} · ${esc(c.reason)} · giá trị hủy ${vnd(c.V)} · khách mất ${vnd(c.forfeited)}${c.extraDue ? ' · phí hủy phải thu ' + vnd(c.extraDue) : ''}${c.compensation ? ' · công ty bồi thường ' + vnd(c.compensation) : ''} · ${esc(c.handling)}${c.target ? ' ' + esc(c.target) : ''} · ${esc(c.by || '')}</p>`).join('')}`;
+}
+function cancelForm(id) {
+  const b = db.bookings.find(x => x.id === id); if (!b || !N.isActive(b) && b.status !== 'Báo giá') return toast('Booking này không còn hiệu lực để hủy.');
+  const gd = st.role === 'gd', multi = b.items.length > 1, before = commExpected(b);
+  const body = `<div class="fg">${field('reason', 'Nguyên nhân hủy', 'select', '', { options: N.CANCEL_REASONS.map(x => opt(x, x)).join(''), full: 1 })}
+    ${multi ? '<div class="full"><b style="font-size:13px">Sản phẩm hủy</b>' + b.items.map((i, k) => field('it' + k, itemLabel(b, i.uid != null ? i.uid : k).replace(/<[^>]+>/g, '') + ' · ' + money(i.amount), 'checkbox', true, { full: 1 })).join('') + '</div>' : ''}
+    ${field('supplierCost', 'Chi phí hủy dịch vụ nhà cung cấp thu', 'number', 0, { min: 0, step: 1000 })}${field('compensation', 'Công ty bồi thường cho khách', 'number', 0, { min: 0, step: 1000 })}
+    ${field('handling', 'Xử lý tiền khách còn giữ', 'select', '', { options: ['Hoàn tiền cho khách', 'Bảo lưu tiền cọc', 'Chuyển sang booking khác'].map(x => opt(x, x)).join('') })}${field('target', 'Mã booking nhận tiền chuyển (nếu chuyển)', 'text', '')}
+    ${field('waive', 'Không truy thu phí hủy vượt tiền cọc', 'checkbox', false)}${gd ? field('override', 'Thỏa thuận riêng: số tiền khách mất (trống = theo chính sách)', 'number', '', { min: 0, step: 1000 }) : ''}
+    ${field('note', 'Ghi chú, căn cứ', 'textarea', '')}</div><div class="quote" id="cxQuote"></div>`;
+  const calc = f => { const items = multi ? b.items.map((_, k) => k).filter(k => f['it' + k] === 'on' || f['it' + k] === true) : null; const c = N.cancelCalc(db, b, { reason: f.reason, items: items || undefined, at: T });
+    const sup = num(f.supplierCost), comp = num(f.compensation); let forf = c.forfeited, extra = c.extraDue; if (gd && String(f.override || '').trim() !== '') { forf = Math.min(c.A, num(f.override)); extra = Math.max(0, num(f.override) - forf); }
+    if (f.waive === 'on' || f.waive === true) extra = 0; const refund = Math.max(0, Math.round(c.P - c.Rt - forf + comp)); return { ...c, forf, extra, sup, comp, refund, empty: items && !items.length }; };
+  modal('Hủy booking ' + b.id, body, f => {
+    const c = calc(f); if (c.empty) return 'Chọn ít nhất một sản phẩm để hủy.';
+    if (f.handling === 'Chuyển sang booking khác') { const t = db.bookings.find(x => x.id === f.target.trim().toUpperCase()); if (!t || t.id === b.id || !N.isActive(t)) return 'Mã booking nhận tiền không hợp lệ hoặc không còn hiệu lực.'; if (!PAYR()) return 'Chỉ giám đốc, kế toán được chuyển cọc.'; }
+    b.items.forEach((i, k) => { if (i.uid == null) i.uid = k; });
+    const removed = c.idx.map(k => b.items[k]), ev = { id: 'HUY-' + b.id.slice(3) + '-' + (N.cancelsOf(b).length + 1), at: T, by: who() || ROLES[st.role], reason: f.reason, full: c.full, items: JSON.parse(JSON.stringify(removed)), V: Math.round(c.V), paid: Math.round(c.P), policy: c.pol ? c.pol.name : '', days: c.days, lose: c.lose, forfeited: c.forf, extraDue: c.extra, supplierCost: c.sup, compensation: c.comp, refundDue: c.refund, handling: f.handling, target: f.handling === 'Chuyển sang booking khác' ? f.target.trim().toUpperCase() : '', override: gd && String(f.override || '').trim() !== '', note: f.note.trim(), commBefore: before };
+    b.cancels = N.cancelsOf(b).concat([ev]);
+    if (c.full) { b.status = 'Hủy'; db.jobs.filter(j => j.booking === b.id && !N.DONE.includes(j.status)).forEach(j => j.status = 'Hủy'); }
+    else { const units = removed.filter(i => i.kind === 'room').map(i => i.unit); b.items = b.items.filter((_, k) => !c.idx.includes(k)); db.jobs.filter(j => j.booking === b.id && units.includes(j.unit) && !N.DONE.includes(j.status)).forEach(j => j.status = 'Hủy'); }
+    if (ev.target && c.refund > 0) { const t = db.bookings.find(x => x.id === ev.target); const p = { date: T, type: 'room', amount: -c.refund, transfer: t.id, by: who(), note: 'Chuyển cọc sang ' + t.id }; b.payments.push(p); t.payments = t.payments || []; t.payments.push({ ...p, amount: c.refund, transfer: b.id, note: 'Nhận cọc chuyển từ ' + b.id }); }
+    log('Hủy booking', b.id + (c.full ? ' toàn bộ' : ' một phần') + ' · mất ' + vnd(c.forf) + ' · hoàn ' + vnd(c.refund) + ' · ' + f.reason); commit('Đã hủy ' + b.id + (c.refund > 0 && f.handling === 'Hoàn tiền cho khách' ? '. Khoản phải hoàn ' + vnd(c.refund) + ' chờ kế toán chi.' : ''));
+  }, 'Xác nhận hủy');
+  const upd = () => { const c = calc(Object.fromEntries(new FormData($('sheet')))); const after = c.full ? 0 : N.commCalc(db, { ...b, items: b.items.filter((_, k) => !c.idx.includes(k)) }).reduce((t, l) => t + l.amount, 0);
+    $('cxQuote').innerHTML = `Giá trị hủy <b>${vnd(c.V)}</b> · khách đã trả ${vnd(Math.max(0, c.P))} (phần của sản phẩm hủy ${vnd(c.A)}) · còn hiệu lực ${vnd(c.Rt)}<br>Chính sách: ${esc(c.pol ? c.pol.name : 'không có')} · hủy trước ${c.days} ngày${c.fault ? ` · mất ${c.lose}% tiền cọc${c.fee ? ' + phí hủy ' + vnd(c.fee) : ''}` : ' · lỗi không thuộc khách: không phạt'}<br>
+      Khách bị mất <b>${vnd(c.forf)}</b>${c.extra ? ` · phải trả thêm <b class="neg">${vnd(c.extra)}</b>` : ''} · phải hoàn / giữ cho khách <b>${vnd(c.refund)}</b><br>Chi phí nhà cung cấp ${vnd(c.sup)} · bồi thường khách ${vnd(c.comp)} · <b>lãi / lỗ từ hủy ${vnd(c.forf + c.extra - c.sup - c.comp)}</b><br>Hoa hồng nhân viên: ${vnd(before)} → ${vnd(after)} (tự điều chỉnh khi đối chiếu)`; };
+  $('sheet').oninput = upd; upd();
+}
+function moveForm(id) {
+  const b = db.bookings.find(x => x.id === id), rooms = b.items.map((i, k) => [i, k]).filter(([i]) => i.kind === 'room'); if (!rooms.length) return toast('Booking không có phòng.');
+  const [r0] = rooms[0];
+  modal('Đổi ngày / đổi căn ' + b.id, `<div class="fg">${rooms.length > 1 ? field('k', 'Căn cần đổi', 'select', '', { options: rooms.map(([i, k]) => opt(String(k), i.unit + ' · ' + fmtD(i.from) + '→' + fmtD(i.to))).join('') }) : `<input type="hidden" name="k" value="${rooms[0][1]}">`}
+    ${field('unit', 'Căn mới', 'select', '', { options: db.units.filter(u => u.status !== 'Bảo trì').map(u => opt(u.id, u.id + ' · ' + u.type, r0.unit)).join('') })}${field('from', 'Nhận phòng mới', 'date', r0.from)}${field('to', 'Trả phòng mới', 'date', r0.to)}
+    ${field('price', 'Giá', 'select', '', { options: opt('keep', 'Giữ nguyên giá đã chốt') + opt('requote', 'Tính lại theo bảng giá') })}${field('note', 'Lý do', 'text', '')}</div><div class="quote" id="mvQuote"></div>`, f => {
+    const k = +f.k, it = b.items[k], u = U(f.unit); if (!f.from || f.to <= f.from) return 'Ngày trả phòng phải sau ngày nhận phòng.';
+    const ov = N.overlap(db, u.id, f.from, f.to, b.id); if (ov) return 'Trùng lịch với ' + ov.id + '.';
+    const q = N.quoteStay(db, u, f.from, f.to, b.group); let nights = q.nights, amount = q.total;
+    if (f.price === 'keep') { const per = Math.round(it.amount / nights.length); nights = nights.map((n, x) => ({ ...n, p: x === nights.length - 1 ? it.amount - per * (nights.length - 1) : per })); amount = it.amount; }
+    b.items.forEach((i, x) => { if (i.uid == null) i.uid = x; });
+    const old = { unit: it.unit, from: it.from, to: it.to, amount: it.amount };
+    db.jobs.filter(j => j.booking === b.id && j.unit === it.unit && !N.DONE.includes(j.status)).forEach(j => j.status = 'Hủy');
+    Object.assign(it, { unit: u.id, from: f.from, to: f.to, nights, amount });
+    for (const [type, date, time] of [['Check-in', f.from, '14:00'], ['Check-out', f.to, '12:00'], ['Dọn phòng', f.to, '12:30']]) db.jobs.push({ id: nextId('PV-', db.jobs, 5), unit: u.id, booking: b.id, type, date, time, status: 'Chờ', source: 'none' });
+    b.changes = (b.changes || []).concat([{ at: new Date().toISOString(), by: who(), from: old, to: { unit: u.id, from: f.from, to: f.to, amount }, note: f.note }]);
+    log('Đổi ngày / đổi căn', b.id + ': ' + old.unit + ' ' + fmtD(old.from) + ' → ' + u.id + ' ' + fmtD(f.from) + ' · ' + vnd(old.amount) + ' → ' + vnd(amount)); commit('Đã đổi ' + b.id + '. Hoa hồng không tính lại hai lần.');
+  }, 'Đổi');
+  const upd = () => { const f = Object.fromEntries(new FormData($('sheet'))), it = b.items[+f.k], u = U(f.unit); if (!f.from || f.to <= f.from) { $('mvQuote').textContent = 'Chọn ngày hợp lệ.'; return; } const ov = N.overlap(db, u.id, f.from, f.to, b.id), q = N.quoteStay(db, u, f.from, f.to, b.group); $('mvQuote').innerHTML = (ov ? `<span class="neg">Trùng lịch với ${esc(ov.id)}</span><br>` : '') + `Giá cũ ${vnd(it.amount)} · giá theo bảng ${vnd(q.total)} (${q.nights.length} đêm) · ${f.price === 'keep' ? 'giữ giá cũ' : 'chênh lệch ' + vnd(q.total - it.amount)}`; };
+  $('sheet').oninput = upd; upd();
+}
+function payForm2(id, type0, amount0, extra) { // thu / hoàn tiền khách theo loại
+  const b = db.bookings.find(x => x.id === id), mgr = PAYR();
+  modal((amount0 < 0 ? 'Hoàn tiền ' : 'Thu tiền ') + b.id, `<div class="fg">${field('ptype', 'Loại tiền', 'select', '', { options: Object.entries(N.PTYPE).map(([k, v]) => opt(k, v, type0 || 'room')).join('') })}${field('amt', mgr ? 'Số tiền (âm = hoàn tiền)' : 'Số tiền thu', 'number', amount0 || '', { step: 1000 })}${field('pdate', 'Ngày', 'date', T)}${accFields()}${field('pnote', 'Nội dung', 'text', amount0 < 0 ? 'Hoàn tiền' : '')}</div>`, f => {
+    const v = num(f.amt); if (!v) return 'Nhập số tiền.'; if (v < 0 && !mgr) return 'Chỉ giám đốc, kế toán được hoàn tiền.';
+    if (f.ptype === 'asset' && v < 0 && -v > N.assetHeld(b)) return 'Số hoàn lớn hơn cọc tài sản đang giữ (' + vnd(N.assetHeld(b)) + ').';
+    if (f.ptype === 'room' && v < 0 && -v > Math.max(0, N.roomBalance(b))) return 'Số hoàn lớn hơn tiền khách đang giữ trong booking (' + vnd(Math.max(0, N.roomBalance(b))) + ').';
+    if (!f.pnote.trim()) return 'Nhập nội dung chứng từ.';
+    b.payments.push(newPay(f.ptype, v, f, f.pnote.trim(), extra || {})); log(v < 0 ? 'Hoàn tiền' : 'Thu tiền', b.id + ' · ' + N.PTYPE[f.ptype] + ' · ' + vnd(v)); commit('Đã ghi ' + (v < 0 ? 'phiếu chi hoàn ' : 'phiếu thu ') + vnd(Math.abs(v)));
+  });
+}
+
+// ---------- Check-in, check-out ----------
+function ownerOfLine(unitId, ua) { const u = U(unitId), oc = db.ownerContracts.find(c => c.unit === unitId); return ua && ua.owner === 'Chủ nhà' && u.mode !== 'Công ty thuê' && (oc ? (oc.claimTo || 'Chủ nhà') : 'Chủ nhà') === 'Chủ nhà' ? 'Chủ nhà' : 'Công ty'; }
+function bookingForJob(j) { return db.bookings.find(x => x.id === j.booking) || null; }
+function checkinForm(jobId) {
+  const j = db.jobs.find(x => x.id === jobId), b = bookingForJob(j), rows = N.unitAssetState(db, j.unit);
+  if (!b) return toast('Phiếu việc chưa gắn booking.');
+  const req = N.assetDepReq(db, b), held = N.assetHeld(b);
+  modal('Check-in ' + j.unit + ' · ' + b.id, `<div class="kv"><span>Khách</span><b>${esc(b.guest)} ${b.phone ? '· ' + esc(b.phone) : ''}</b><span>Cọc tài sản yêu cầu / đang giữ</span><span>${money(req)} / <b>${money(held)}</b></span></div>
+    ${rows.length ? table([{ h: 'Tài sản' }, { h: 'Đang dùng', n: 1 }, { h: 'Hỏng sẵn', n: 1 }, { h: 'Thiếu phát hiện khi giao', n: 1 }, { h: 'Hỏng phát hiện khi giao', n: 1 }], rows.map(r => [esc(r.a.name), r.inUse, r.damaged || '', `<input type="number" min="0" name="miss_${esc(r.asset)}" value="0" style="width:70px">`, `<input type="number" min="0" name="dmg_${esc(r.asset)}" value="0" style="width:70px">`]), { stack: false }) : '<p class="note">Căn chưa có danh sách tài sản. Vào Tài sản & đồ dùng → Tài sản từng căn để lập.</p>'}
+    <div class="fg">${field('collect', 'Thu cọc tài sản ngay', 'number', Math.max(0, req - held), { min: 0, step: 1000 })}${accFields()}${field('notice', 'Đã gửi / in bảng giá đền bù cho khách', 'checkbox', true)}${field('confirm', 'Khách xác nhận nhận bàn giao', 'checkbox', true)}${photoInput()}${field('note', 'Ghi chú hiện trạng', 'textarea', '')}</div>
+    <div class="bar"><button class="btn ghost" data-act="price-print" data-id="${esc(j.unit)}">In bảng giá đền bù</button><button class="btn ghost" data-act="price-copy" data-id="${esc(j.unit)}">Sao chép để gửi Zalo</button></div>`, f => {
+    const v = num(f.collect), pre = [];
+    for (const r of rows) { const m = num(f['miss_' + r.asset]), d = num(f['dmg_' + r.asset]); if (m > r.inUse || d > r.inUse - m) return 'Số lượng thiếu / hỏng của ' + r.a.name + ' vượt số đang dùng.'; if (m) pre.push({ asset: r.asset, kind: 'Mất', qty: m }); if (d) pre.push({ asset: r.asset, kind: 'Hỏng', qty: d }); }
+    for (const p of pre) db.assetMoves = (db.assetMoves || []).concat([{ id: nextId('CT-', db.assetMoves || [], 6), date: T, unit: j.unit, asset: p.asset, type: p.kind, qty: p.qty, cost: 0, booking: b.id, note: 'Phát hiện trước khi giao khách ' + b.id + ' (không tính cho khách)', user: who() }]);
+    if (v > 0) b.payments.push(newPay('asset', v, f, 'Cọc đảm bảo tài sản khi check-in'));
+    if (f.notice === 'on' || f.notice === true) b.priceNotice = { at: new Date().toISOString(), by: who(), unit: j.unit, prices: Object.fromEntries(rows.map(r => [r.asset, N.lostPriceOf(db, j.unit, r.asset)])) };
+    b.checkins = (b.checkins || []).concat([{ at: new Date().toISOString(), by: who() || ROLES[st.role], unit: j.unit, pre, photos: photoBuf.slice(), confirmed: f.confirm === 'on' || f.confirm === true, note: f.note.trim() }]);
+    if (!N.DONE.includes(j.status)) j.status = 'Hoàn thành';
+    log('Check-in bàn giao', b.id + ' · ' + j.unit + (v ? ' · cọc ' + vnd(v) : '') + (pre.length ? ' · ghi nhận ' + pre.length + ' hư hỏng/thiếu sẵn' : '')); commit('Đã bàn giao ' + j.unit);
+  }, 'Xác nhận bàn giao');
+}
+function checkoutForm(jobId) {
+  const j = db.jobs.find(x => x.id === jobId), b = bookingForJob(j); if (!b) return toast('Phiếu việc chưa gắn booking.');
+  const rows = N.unitAssetState(db, j.unit), held = N.assetHeld(b), mgr = PAYR(), notice = (b.priceNotice && b.priceNotice.unit === j.unit) ? b.priceNotice.prices : {};
+  const pre = {}; for (const c of b.checkins || []) if (c.unit === j.unit) for (const p of c.pre || []) pre[p.asset] = (pre[p.asset] || 0) + p.qty;
+  const std = (a, kind) => kind === 'Mất' ? (notice[a] != null ? notice[a] : N.lostPriceOf(db, j.unit, a)) : kind === 'Hỏng' ? N.damagePriceOf(db, j.unit, a) : 0;
+  const sur = N.surchargesOf(db).filter(s => s.active !== false);
+  modal('Kiểm tra tài sản & hoàn cọc · ' + j.unit + ' · ' + b.id, `<div class="kv"><span>Khách</span><b>${esc(b.guest)}</b><span>Tiền cọc tài sản còn giữ</span><b>${money(held)}</b></div>
+    ${table([{ h: 'Đồ dùng' }, { h: 'Đang dùng', n: 1 }, { h: 'Tình trạng' }, { h: 'SL', n: 1 }, { h: 'Đơn giá', n: 1 }], rows.map(r => [esc(r.a.name) + (pre[r.asset] ? `<br><span class="mute" style="font-size:11px">${pre[r.asset]} thiếu/hỏng trước khi nhận phòng — không tính cho khách</span>` : ''), r.inUse,
+      `<select name="k_${esc(r.asset)}"><option value="">Đầy đủ</option><option>Mất</option><option>Hỏng</option><option value="Sửa chữa">Cần sửa chữa</option></select>`, `<input type="number" min="0" name="q_${esc(r.asset)}" value="0" style="width:64px">`, `<input type="number" min="0" step="1000" name="p_${esc(r.asset)}" placeholder="theo bảng giá" style="width:110px" ${mgr ? '' : 'title="Đổi giá cần quản lý duyệt"'}>`]), { stack: false, empty: 'Căn chưa có danh sách tài sản.' })}
+    <h3 style="font-size:14px;margin:10px 0 4px">Phụ thu được phép khấu trừ</h3>${table([{ h: 'Khoản' }, { h: 'Đơn giá', n: 1 }, { h: 'SL', n: 1 }], sur.map(s => [esc(s.name) + ' <span class="mute" style="font-size:11px">' + esc(s.unit) + '</span>', `<input type="number" min="0" step="1000" name="sp_${esc(s.id)}" value="${s.price}" style="width:100px">`, `<input type="number" min="0" name="sq_${esc(s.id)}" value="0" style="width:60px">`]), { stack: false })}
+    <div class="fg">${photoInput()}${field('reason', 'Nguyên nhân, ghi chú', 'textarea', '')}${field('guestOk', 'Khách đồng ý với phiếu đền bù', 'checkbox', true)}${mgr ? field('settle', 'Khấu trừ cọc và hoàn phần còn lại ngay', 'checkbox', true) + accFields() : ''}</div><div class="quote" id="coQuote"></div>`, f => {
+    const r0 = calcCo(f); if (r0.err) return r0.err;
+    let claim = null;
+    if (r0.lines.length || r0.surs.length) {
+      const all = db.claims || []; claim = { id: nextId('DB-', all, 5), booking: b.id, unit: j.unit, date: T, guest: b.guest, phone: b.phone || '', lines: r0.lines, surcharges: r0.surs, photos: photoBuf.slice(), checker: who() || ROLES[st.role], reason: f.reason.trim(), guestConfirm: f.guestOk === 'on' || f.guestOk === true, status: r0.needApprove ? 'Chờ duyệt' : 'Đã duyệt', history: [{ at: new Date().toISOString(), user: who(), action: 'Lập phiếu' + (r0.needApprove ? ', gửi duyệt' : '') }] };
+      if (claim.status === 'Đã duyệt' && !claim.guestConfirm) { claim.status = 'Tranh chấp'; claim.history[0].action += ', khách chưa đồng ý'; }
+      db.claims = all.concat([claim]);
+      for (const l of r0.lines) db.assetMoves = (db.assetMoves || []).concat([{ id: nextId('CT-', db.assetMoves || [], 6), date: T, unit: j.unit, asset: l.asset, type: l.kind === 'Mất' ? 'Mất' : 'Hỏng', qty: l.qty, cost: 0, booking: b.id, claim: claim.id, note: 'Khách ' + b.id + ' ' + l.kind.toLowerCase(), user: who() }]);
+    }
+    const total = claim && N.claimOk(claim) ? N.claimTotal(claim) : 0;
+    if (mgr && (f.settle === 'on' || f.settle === true)) settleDeposit(b, claim, f);
+    b.checkouts = (b.checkouts || []).concat([{ at: new Date().toISOString(), by: who() || ROLES[st.role], unit: j.unit, claim: claim ? claim.id : '', note: f.reason.trim() }]);
+    if (!N.DONE.includes(j.status)) j.status = 'Hoàn thành';
+    log('Check-out kiểm tra tài sản', b.id + ' · ' + j.unit + (claim ? ' · phiếu ' + claim.id + ' ' + vnd(N.claimTotal(claim)) + ' (' + claim.status + ')' : ' · đầy đủ'));
+    commit(claim ? 'Đã lập phiếu ' + claim.id + (claim.status !== 'Đã duyệt' ? ' — ' + claim.status.toLowerCase() : '') : 'Tài sản đầy đủ' + (mgr ? '' : '. Kế toán hoàn cọc ' + vnd(held)));
+  }, 'Xác nhận');
+  function calcCo(f) {
+    const lines = [], surs = []; let needApprove = false;
+    for (const r of rows) { const kind = f['k_' + r.asset], q = num(f['q_' + r.asset]); if (!kind || !q) continue; if (q > r.inUse) return { err: 'Số lượng ' + r.a.name + ' vượt số đang dùng (' + r.inUse + ').' };
+      const s = std(r.asset, kind), pIn = String(f['p_' + r.asset] || '').trim(), price = pIn === '' ? s : num(pIn); if (kind === 'Sửa chữa' && pIn === '') return { err: 'Nhập chi phí sửa chữa thực tế cho ' + r.a.name + '.' };
+      const ua = (db.unitAssets || []).find(x => x.unit === j.unit && x.asset === r.asset), isPre = false;
+      if (kind !== 'Sửa chữa' && price !== s) needApprove = true; if (pre[r.asset]) needApprove = true;
+      lines.push({ asset: r.asset, name: r.a.name, kind, qty: q, std: kind === 'Sửa chữa' ? price : s, price, amount: q * price, owner: ua ? ua.owner || 'Công ty' : 'Công ty', to: ownerOfLine(j.unit, ua), pre: !!pre[r.asset] || isPre }); }
+    for (const s of sur) { const q = num(f['sq_' + s.id]), p = num(f['sp_' + s.id]); if (q && p) { surs.push({ item: s.id, name: s.name, qty: q, price: p, std: s.price, amount: q * p }); if (p !== +s.price && +s.price) needApprove = true; } }
+    if (needApprove && mgr && st.role === 'gd') needApprove = false;
+    const tot = lines.reduce((t, l) => t + l.amount, 0) + surs.reduce((t, l) => t + l.amount, 0), ded = needApprove ? 0 : Math.min(held, tot);
+    return { lines, surs, tot, ded, refund: needApprove ? 0 : held - ded, extra: needApprove ? 0 : tot - ded, needApprove };
+  }
+  const upd = () => { const r = calcCo(Object.fromEntries(new FormData($('sheet')))); $('coQuote').innerHTML = r.err ? `<span class="neg">${esc(r.err)}</span>` : `Tổng đền bù tài sản ${vnd(r.lines.reduce((t, l) => t + l.amount, 0))} · phụ thu ${vnd(r.surs.reduce((t, l) => t + l.amount, 0))} · <b>khách phải chịu ${vnd(r.tot)}</b><br>${r.needApprove ? '<span class="b warn">Đổi giá so với bảng giá hoặc tài sản hỏng sẵn: gửi quản lý duyệt, chưa khấu trừ cọc</span>' : `Khấu trừ cọc <b>${vnd(r.ded)}</b> · <b>tiền cọc phải hoàn lại khách ${vnd(r.refund)}</b> · khách phải thanh toán thêm <b class="${r.extra ? 'neg' : ''}">${vnd(r.extra)}</b>`}`; };
+  $('sheet').oninput = upd; upd();
+}
+function settleDeposit(b, claim, f) { // khấu trừ cọc theo phiếu đã duyệt, hoàn phần còn lại
+  let held = N.assetHeld(b);
+  const claims = (claim ? [claim] : []).concat((db.claims || []).filter(c => c.booking === b.id && c !== claim)).filter(c => N.claimOk(c));
+  for (const c of claims) { const due = N.claimDue(db, c), d = Math.min(held, due); if (d > 0) { b.assetDeductions = (b.assetDeductions || []).concat([{ claim: c.id, amount: d, date: T, by: who() }]); held -= d; } }
+  const pending = (db.claims || []).some(c => c.booking === b.id && ['Chờ duyệt', 'Tranh chấp'].includes(c.status));
+  if (held > 0 && !pending) b.payments.push(newPay('asset', -held, f, 'Hoàn cọc tài sản'));
+  return { held, pending };
+}
+
+// ---------- Màn hình Tài sản & đồ dùng ----------
+V['tai-san'] = () => {
+  const tabs = [['dm', 'Danh mục & giá đền bù'], ['ph', 'Bảng giá phụ thu'], ['can', 'Tài sản từng căn'], ['mh', 'Mất, hỏng, mua bổ sung & sửa chữa']];
+  const tab = st.filter.ts || 'dm';
+  return `<div class="tabs">${tabs.map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" data-act="ts-tab" data-id="${k}">${l}</button>`).join('')}</div>` + ({ dm: tsCatalog, ph: tsSurcharge, can: tsUnit, mh: tsIssues })[tab]();
+};
+function tsCatalog() {
+  const gd = st.role === 'gd', g = st.filter.tsg || '', list = N.assetsOf(db).filter(a => !g || a.group === g), stored = (db.assets || []).length > 0;
+  return `${!stored ? '<p class="note">Đang dùng bảng giá minh họa trong tài liệu. Giám đốc bấm vào một dòng để đặt giá chính thức, hoặc nhập từ file CSV (Excel → Lưu thành CSV).</p>' : ''}
+  <div class="bar"><label class="f"><span>Nhóm</span><select id="tsg">${opt('', 'Tất cả', g)}${N.ASSET_GROUPS.map(x => opt(x, x, g)).join('')}</select></label><span class="sp"></span>${gd ? '<button class="btn ghost" data-act="as-new">+ Tài sản</button><label class="btn ghost" style="display:inline-flex;align-items:center">Nhập CSV<input type="file" id="assetCsv" accept=".csv,text/csv" hidden></label>' : ''}<button class="btn ghost" data-act="as-xlsx">Xuất Excel</button><button class="btn ghost" data-act="price-print" data-id="">In bảng giá</button></div>
+  ${table([{ h: 'Mã' }, { h: 'Tên' }, { h: 'Nhóm' }, { h: 'ĐVT' }, ...(seeCost() ? [{ h: 'Giá nhập', n: 1 }] : []), { h: 'Đền khi mất', n: 1 }, { h: 'Đền khi hỏng (tham khảo)', n: 1 }, { h: 'Sửa chữa' }, { h: 'Áp dụng từ' }, { h: 'Trạng thái' }],
+    list.map(a => Object.assign([esc(a.id), esc(a.name), esc(a.group), esc(a.unit || ''), ...(seeCost() ? [money(a.cost || 0)] : []), `<b>${money(a.lostPrice || 0)}</b>`, money(a.damagePrice || 0), esc(a.repairMode || ''), fmtD(a.from || ''), a.active === false ? '<span class="b mute">Ngừng</span>' : a.group === 'Vật tư tiêu hao' ? '<span class="b mute">Tiêu hao, không đền</span>' : '<span class="b ok">Đang dùng</span>'], gd ? { _click: 'as-edit', _id: a.id } : {})))}
+  <p class="mute" style="font-size:12px">Nhân viên check-out chỉ chọn tài sản và số lượng; đổi mức đền bù cần quản lý duyệt. Phiếu đã xác nhận giữ nguyên giá tại thời điểm lập, không đổi khi sửa bảng giá. Vật tư tiêu hao cung cấp miễn phí không tính đền bù.</p>`;
+}
+function assetForm(id) {
+  const list = N.assetsOf(db), a = id ? { ...list.find(x => x.id === id) } : { id: nextId('TS-', list, 3), name: '', group: N.ASSET_GROUPS[0], unit: 'Chiếc', cost: 0, lostPrice: 0, damagePrice: 0, repairMode: 'Theo chi phí sửa chữa thực tế', from: T, active: true, note: '' };
+  modal(id ? 'Sửa ' + id : 'Thêm tài sản, đồ dùng', `<div class="fg">${field('name', 'Tên tài sản', 'text', a.name, { req: 1 })}${field('group', 'Nhóm', 'select', '', { options: N.ASSET_GROUPS.map(x => opt(x, x, a.group)).join('') })}${field('unit', 'Đơn vị tính', 'text', a.unit)}${field('cost', 'Giá mua / giá nhập', 'number', a.cost, { min: 0, step: 1000 })}${field('lostPrice', 'Giá đền khi mất', 'number', a.lostPrice, { min: 0, step: 1000 })}${field('damagePrice', 'Giá đền tham khảo khi hỏng', 'number', a.damagePrice, { min: 0, step: 1000 })}${field('repairMode', 'Cách tính sửa chữa', 'select', '', { options: ['Theo chi phí sửa chữa thực tế', 'Theo giá đền khi hỏng', 'Thỏa thuận với khách'].map(x => opt(x, x, a.repairMode)).join('') })}${field('from', 'Áp dụng mức giá từ ngày', 'date', a.from)}${field('active', 'Đang sử dụng', 'checkbox', a.active !== false)}${field('note', 'Ghi chú', 'textarea', a.note || '')}</div>
+    ${(a.history || []).length ? '<p class="mute" style="font-size:12px">Lịch sử giá: ' + a.history.slice(-6).map(h => fmtD(h.at.slice(0, 10)) + ' ' + esc(h.user) + ': ' + money(h.from) + ' → ' + money(h.to)).join(' · ') + '</p>' : ''}`, f => {
+    if (!f.name.trim()) return 'Nhập tên.'; const arr = (db.assets && db.assets.length) ? db.assets : JSON.parse(JSON.stringify(N.ASSET_DEFAULT));
+    const k = arr.findIndex(x => x.id === a.id), old = k >= 0 ? arr[k] : null, n = { ...(old || {}), id: a.id, name: f.name.trim(), group: f.group, unit: f.unit.trim() || 'Chiếc', cost: num(f.cost), lostPrice: num(f.lostPrice), damagePrice: num(f.damagePrice), repairMode: f.repairMode, from: f.from || T, active: !!f.active, note: f.note };
+    if (old && (+old.lostPrice !== n.lostPrice || +old.damagePrice !== n.damagePrice)) n.history = (old.history || []).concat([{ at: new Date().toISOString(), user: who(), from: +old.lostPrice, to: n.lostPrice, dmgFrom: +old.damagePrice, dmgTo: n.damagePrice }]);
+    if (k >= 0) arr[k] = n; else arr.push(n); db.assets = arr; log('Sửa giá đền bù', n.id + ' · ' + n.name + ' · mất ' + vnd(n.lostPrice)); commit('Đã lưu ' + n.id);
+  });
+}
+function tsSurcharge() {
+  const gd = st.role === 'gd', list = N.surchargesOf(db);
+  return `<div class="bar"><p class="sp mute" style="margin:0;font-size:13px">Phụ thu dịch vụ tách riêng với bồi thường tài sản. Chỉ khấu trừ vào cọc các khoản khách có nghĩa vụ trả theo chính sách, thỏa thuận.</p>${gd ? '<button class="btn ghost" data-act="sc-new">+ Khoản phụ thu</button>' : ''}</div>
+  ${table([{ h: 'Mã' }, { h: 'Dịch vụ' }, { h: 'Đơn giá', n: 1 }, { h: 'ĐVT' }, { h: 'Điều kiện áp dụng' }, { h: 'Hiệu lực' }, { h: '' }], list.map(s => Object.assign([esc(s.id), esc(s.name), money(s.price), esc(s.unit), esc(s.cond || ''), fmtD(s.from || '') + ' → ' + (s.to ? fmtD(s.to) : 'nay'), s.active === false ? '<span class="b mute">Ngừng</span>' : '<span class="b ok">Đang dùng</span>'], gd ? { _click: 'sc-edit', _id: s.id } : {})))}`;
+}
+function surchargeForm(id) {
+  const list = N.surchargesOf(db), s = id ? { ...list.find(x => x.id === id) } : { id: nextId('PT-', list, 2), name: '', price: 0, unit: 'Lần', cond: '', from: T, to: '', active: true };
+  modal(id ? 'Sửa ' + id : 'Khoản phụ thu mới', `<div class="fg">${field('name', 'Tên dịch vụ', 'text', s.name, { req: 1 })}${field('price', 'Đơn giá', 'number', s.price, { min: 0, step: 1000 })}${field('unit', 'Đơn vị tính', 'text', s.unit)}${field('cond', 'Điều kiện áp dụng', 'text', s.cond)}${field('from', 'Hiệu lực từ', 'date', s.from)}${field('to', 'Đến (trống = nay)', 'date', s.to)}${field('active', 'Đang áp dụng', 'checkbox', s.active !== false)}</div>`, f => {
+    if (!f.name.trim()) return 'Nhập tên.'; const arr = (db.surchargeItems && db.surchargeItems.length) ? db.surchargeItems : JSON.parse(JSON.stringify(N.SURCHARGE_DEFAULT));
+    const n = { id: s.id, name: f.name.trim(), price: num(f.price), unit: f.unit, cond: f.cond, from: f.from, to: f.to, active: !!f.active }; const k = arr.findIndex(x => x.id === s.id); if (k >= 0) arr[k] = n; else arr.push(n);
+    db.surchargeItems = arr; log('Sửa bảng giá phụ thu', n.id + ' · ' + n.name); commit('Đã lưu ' + n.id);
+  });
+}
+function tsUnit() {
+  const uid = st.filter.tsu && U(st.filter.tsu).id ? st.filter.tsu : db.units[0]?.id; if (!uid) return '<div class="empty">Chưa có căn.</div>';
+  const u = U(uid), rows = N.unitAssetState(db, uid), can = ['gd', 'vh', 'kt'].includes(st.role), moves = (db.assetMoves || []).filter(m => m.unit === uid).slice().reverse();
+  const val = rows.reduce((t, r) => t + r.current * (+r.a.cost || 0), 0);
+  return `<div class="bar"><label class="f"><span>Căn</span><select id="tsu">${db.units.map(x => opt(x.id, x.id + ' · ' + x.type + ' · ' + x.mode, uid)).join('')}</select></label><span class="sp"></span>
+    ${can ? `<button class="btn ghost" data-act="ua-tpl" data-id="${esc(uid)}">Sao chép mẫu ${esc(u.type)}</button><button class="btn ghost" data-act="ua-add" data-id="${esc(uid)}">+ Tài sản vào căn</button><button class="btn" data-act="am-new" data-id="${esc(uid)}">+ Chứng từ tài sản</button><button class="btn ghost" data-act="ua-save-tpl" data-id="${esc(uid)}">Lưu làm mẫu ${esc(u.type)}</button>` : ''}<button class="btn ghost" data-act="price-print" data-id="${esc(uid)}">In bảng giá căn</button></div>
+  <div class="kpis">${kpi('Số mã tài sản', rows.length, esc(u.mode), true)}${kpi('Đang hỏng', rows.reduce((t, r) => t + r.damaged, 0), 'chờ sửa / thanh lý')}${kpi('Đã mất (lũy kế)', rows.reduce((t, r) => t + r.lost, 0), '')}${seeCost() ? kpi('Giá trị hiện có', tr(val), 'theo giá nhập') : ''}</div>
+  ${table([{ h: 'Tài sản' }, { h: 'Nhóm' }, { h: 'Chủ sở hữu' }, { h: 'Bàn giao ban đầu', n: 1 }, { h: 'Hiện có', n: 1 }, { h: 'Đang dùng', n: 1 }, { h: 'Hỏng', n: 1 }, { h: 'Mất', n: 1 }, { h: 'Đã thay thế', n: 1 }, { h: 'Giá đền', n: 1 }, { h: 'Ngày cấp' }],
+    rows.map(r => [esc(r.a.name), esc(r.a.group || ''), esc(r.owner || 'Công ty'), r.initial, r.current, `<b>${r.inUse}</b>`, r.damaged ? `<span class="neg">${r.damaged}</span>` : 0, r.lost || 0, r.replaced || 0, money(N.lostPriceOf(db, uid, r.asset)) + (r.lostPrice != null && r.lostPrice !== '' ? ' <span class="mute" style="font-size:11px">giá riêng</span>' : ''), fmtD(r.handoverDate || '')]), { empty: 'Chưa có tài sản. Bấm "Sao chép mẫu" để lập nhanh theo loại căn.' })}
+  ${sec('Lịch sử chứng từ tài sản ' + uid, 'Mọi thay đổi số lượng đều có chứng từ; không sửa trực tiếp số lượng hiện có.', table([{ h: 'Số' }, { h: 'Ngày' }, { h: 'Loại' }, { h: 'Tài sản' }, { h: 'SL', n: 1 }, { h: 'Chi phí', n: 1 }, { h: 'Bên chịu' }, { h: 'Liên kết' }, { h: 'Ghi chú' }, { h: 'Người lập' }], moves.slice(0, 100).map(m => [esc(m.id), fmtD(m.date), esc(m.type), esc(N.assetById(db, m.asset).name), m.qty, m.cost ? money(m.cost) : '', esc(m.bearer || ''), esc([m.booking, m.claim].filter(Boolean).join(' · ')), esc(m.note || ''), esc(m.user || '')]), { empty: 'Chưa có chứng từ.' }))}`;
+}
+function unitAssetForm(uid) {
+  const have = new Set((db.unitAssets || []).filter(x => x.unit === uid).map(x => x.asset)), gd = st.role === 'gd', u = U(uid);
+  modal('Thêm tài sản vào ' + uid, `<div class="fg">${field('asset', 'Tài sản', 'select', '', { options: N.assetsOf(db).filter(a => !have.has(a.id) && a.active !== false).map(a => opt(a.id, a.name + ' · ' + a.group)).join('') })}${field('qty', 'Số lượng bàn giao ban đầu', 'number', 1, { min: 0 })}${field('owner', 'Chủ sở hữu', 'select', '', { options: ['Công ty', 'Chủ nhà'].map(x => opt(x, x, u.mode === 'Công ty thuê' ? 'Công ty' : 'Chủ nhà')).join('') })}${field('date', 'Ngày cấp', 'date', T)}${gd ? field('lostPrice', 'Giá đền riêng của căn khi mất (trống = theo danh mục)', 'number', '', { min: 0, step: 1000 }) + field('damagePrice', 'Giá đền riêng khi hỏng (trống = theo danh mục)', 'number', '', { min: 0, step: 1000 }) : ''}</div>`, f => {
+    if (!f.asset) return 'Không còn tài sản nào để thêm.'; const ua = { id: 'UA-' + uid + '-' + f.asset, unit: uid, asset: f.asset, initialQty: num(f.qty), owner: f.owner, handoverDate: f.date };
+    if (gd && String(f.lostPrice || '').trim() !== '') ua.lostPrice = num(f.lostPrice); if (gd && String(f.damagePrice || '').trim() !== '') ua.damagePrice = num(f.damagePrice);
+    db.unitAssets = (db.unitAssets || []).concat([ua]); log('Thêm tài sản vào căn', uid + ' · ' + N.assetById(db, f.asset).name + ' × ' + ua.initialQty); commit('Đã thêm vào ' + uid);
+  });
+}
+function assetMoveForm(uid) {
+  const rows = N.unitAssetState(db, uid), u = U(uid), oc = db.ownerContracts.find(c => c.unit === uid);
+  if (!rows.length) return toast('Căn chưa có tài sản.');
+  modal('Chứng từ tài sản ' + uid, `<div class="fg">${field('type', 'Loại chứng từ', 'select', '', { options: Object.keys(N.MOVE_TYPES).filter(x => x !== 'Bàn giao ban đầu').map(x => opt(x, x)).join('') })}${field('asset', 'Tài sản', 'select', '', { options: rows.map(r => opt(r.asset, r.a.name + ' · đang dùng ' + r.inUse + ', hỏng ' + r.damaged)).join('') })}${field('qty', 'Số lượng', 'number', 1, { min: 1 })}${field('date', 'Ngày', 'date', T)}
+    ${field('cost', 'Chi phí thực tế (mua, sửa)', 'number', 0, { min: 0, step: 1000 })}${field('bearer', 'Bên chịu chi phí', 'select', '', { options: ['Công ty', 'Chủ nhà'].map(x => opt(x, x, u.mode !== 'Công ty thuê' && oc && oc.repairBy === 'Chủ nhà' ? 'Chủ nhà' : 'Công ty')).join('') })}${field('claim', 'Phiếu bồi thường liên quan (nếu có)', 'select', '', { options: opt('', '— Không —') + (db.claims || []).filter(c => c.unit === uid).map(c => opt(c.id, c.id + ' · ' + c.booking)).join('') })}${field('paid', 'Đã chi tiền ngay (tạo phiếu chi)', 'checkbox', true)}${accFields()}${field('note', 'Ghi chú', 'text', '')}</div>
+    <p class="mute" style="font-size:12px">Chủ nhà chịu: công ty ứng tiền, khoản này trừ vào đối soát chủ nhà. Phiếu chi chỉ là dòng tiền; chi phí tính vào lãi lỗ căn theo chứng từ này, không tính hai lần.</p>`, f => {
+    const r = rows.find(x => x.asset === f.asset), q = num(f.qty), t = N.MOVE_TYPES[f.type] || {};
+    if (q <= 0) return 'Số lượng phải lớn hơn 0.'; if ((t.use || 0) < 0 && q > r.inUse) return 'Vượt số đang dùng (' + r.inUse + ').'; if ((t.dmg || 0) < 0 && q > r.damaged) return 'Vượt số đang hỏng (' + r.damaged + ').';
+    const mv = { id: nextId('CT-', db.assetMoves || [], 6), date: f.date || T, unit: uid, asset: f.asset, type: f.type, qty: q, cost: num(f.cost), bearer: num(f.cost) ? f.bearer : '', claim: f.claim || '', note: f.note.trim(), user: who() };
+    db.assetMoves = (db.assetMoves || []).concat([mv]);
+    if (mv.cost && (f.paid === 'on' || f.paid === true)) db.ledger.push({ id: nextId('PC-', db.ledger.filter(x => String(x.id).startsWith('PC-'))), date: mv.date, type: 'chi', amount: mv.cost, party: 'Mua sắm / sửa chữa ' + uid, cat: 'Tài sản, sửa chữa', note: f.type + ' ' + r.a.name + ' × ' + q + (mv.bearer === 'Chủ nhà' ? ' (chủ nhà chịu, trừ đối soát)' : ''), ref: 'am:' + mv.id, method: f.account === 'Quỹ tiền mặt' ? 'Tiền mặt' : 'Chuyển khoản', account: f.account, doc: f.doc.trim() });
+    log('Chứng từ tài sản', mv.id + ' · ' + uid + ' · ' + f.type + ' ' + r.a.name + ' × ' + q + (mv.cost ? ' · ' + vnd(mv.cost) : '')); commit('Đã lưu ' + mv.id);
+  });
+}
+function tsIssues() {
+  const all = db.units.flatMap(u => N.unitAssetState(db, u.id).filter(r => r.damaged || r.lost).map(r => ({ u, r })));
+  const claims = (db.claims || []).map(c => { const mv = (db.assetMoves || []).filter(m => m.claim === c.id && +m.cost > 0), comp = N.claimOk(c) ? (c.lines || []).reduce((t, l) => t + l.amount, 0) : 0, cost = mv.reduce((t, m) => t + +m.cost, 0), loss = (c.lines || []).reduce((t, l) => t + l.qty * (+N.assetById(db, l.asset).cost || 0), 0); return { c, comp, cost, loss, bear: [...new Set(mv.map(m => m.bearer))].join(', '), to: [...new Set((c.lines || []).map(l => l.to))].join(', ') }; });
+  return `${sec('Tài sản đang hỏng / đã mất', '', table([{ h: 'Căn' }, { h: 'Tài sản' }, { h: 'Chủ sở hữu' }, { h: 'Đang hỏng', n: 1 }, { h: 'Mất lũy kế', n: 1 }, { h: 'Đang dùng', n: 1 }, { h: 'Bàn giao ban đầu', n: 1 }, { h: 'Cần bổ sung', n: 1 }], all.map(({ u, r }) => Object.assign([esc(u.id), esc(r.a.name), esc(r.owner || ''), r.damaged, r.lost, r.inUse, r.initial, Math.max(0, r.initial - r.inUse)], { _click: 'ts-unit', _id: u.id })), { empty: 'Không có tài sản hỏng hoặc mất.' }))}
+  ${seeCost() ? sec('Tiền đền bù so với chi phí sửa chữa, mua thay', 'Không mặc định toàn bộ tiền đền bù là lợi nhuận: so sánh với chi phí thực tế và giá trị tài sản bị tổn thất.', table([{ h: 'Phiếu' }, { h: 'Căn' }, { h: 'Trạng thái' }, { h: 'Đền bù từ khách', n: 1 }, { h: 'Chi phí sửa / mua thay', n: 1 }, { h: 'Giá trị tổn thất (giá nhập)', n: 1 }, { h: 'Chênh lệch thu − chi', n: 1 }, { h: 'Bên hưởng đền bù' }, { h: 'Bên chịu chi phí' }], claims.map(x => [esc(x.c.id), esc(x.c.unit), `<span class="b ${DB_ST[x.c.status]}">${esc(x.c.status)}</span>`, money(x.comp), money(x.cost), money(x.loss), `<b class="${x.comp - x.cost < 0 ? 'neg' : ''}">${money(x.comp - x.cost)}</b>${!x.cost && x.comp ? '<br><span class="mute" style="font-size:11px">chưa mua thay / sửa</span>' : ''}`, esc(x.to), esc(x.bear || '—')]), { empty: 'Chưa có phiếu bồi thường.' })) : ''}`;
+}
+
+// ---------- Màn hình Tiền cọc, hủy & bồi thường ----------
+V['tien-coc'] = () => {
+  const tabs = [['coc', 'Tiền cọc đang giữ'], ['huy', 'Hủy & hoàn tiền'], ['bt', 'Phiếu bồi thường'], ['cs', 'Chính sách hủy & mức cọc'], ['bc', 'Báo cáo']];
+  const tab = st.filter.tc2 || 'coc';
+  return `<div class="tabs">${tabs.map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" data-act="tc-tab" data-id="${k}">${l}</button>`).join('')}</div>` + ({ coc: tcDeposits, huy: tcCancels, bt: tcClaims, cs: tcPolicies, bc: tcReport })[tab]();
+};
+const firstUse = b => b.items.map(N.itemStart).sort()[0] || '';
+function tcDeposits() {
+  const fut = db.bookings.filter(b => N.isActive(b) && firstUse(b) > T && N.bkPaid(b) > 0), reserved = db.bookings.filter(b => !N.isActive(b) && N.cancelsOf(b).some(c => c.handling === 'Bảo lưu tiền cọc') && N.roomBalance(b) > 0);
+  const asset = db.bookings.filter(b => N.assetHeld(b) > 0), roomAll = db.bookings.reduce((t, b) => t + (b.payments || []).filter(p => N.ptype(p) === 'room' && p.amount > 0 && !p.transfer).reduce((x, p) => x + p.amount, 0), 0);
+  const out = b => (b.checkouts || []).length > 0;
+  return `<div class="kpis">${kpi('Tiền phòng, cọc giữ phòng đã thu', tr(roomAll), 'lũy kế', true)}${kpi('Cọc giữ phòng đang quản lý', tr(fut.reduce((t, b) => t + N.bkPaid(b), 0) + reserved.reduce((t, b) => t + N.roomBalance(b), 0)), fut.length + ' booking chưa sử dụng · ' + reserved.length + ' bảo lưu')}${kpi('Cọc tài sản đang giữ', tr(asset.reduce((t, b) => t + N.assetHeld(b), 0)), asset.length + ' booking')}${kpi('Cọc tài sản chờ hoàn (đã check-out)', tr(asset.filter(out).reduce((t, b) => t + N.assetHeld(b), 0)), asset.filter(out).length + ' booking')}</div>
+  <p class="mute" style="font-size:13px">Tiền cọc là nghĩa vụ với khách, không phải doanh thu. Doanh thu phòng ghi nhận theo đêm sử dụng; tiền cọc bị mất ghi nhận khi hủy; khấu trừ cọc để đền bù không tạo thêm tiền thu lần hai.</p>
+  ${sec('Cọc đảm bảo tài sản đang giữ', '', table([{ h: 'Booking' }, { h: 'Khách' }, { h: 'Căn' }, { h: 'Trả phòng' }, { h: 'Đã thu', n: 1 }, { h: 'Đã khấu trừ', n: 1 }, { h: 'Đã hoàn', n: 1 }, { h: 'Đang giữ', n: 1 }, { h: 'Tình trạng' }, { h: '' }],
+    asset.map(b => { const r = b.items.find(i => i.kind === 'room'), pend = (db.claims || []).some(c => c.booking === b.id && ['Chờ duyệt', 'Tranh chấp'].includes(c.status)); return [`<a href="#" data-act="bk-open" data-id="${esc(b.id)}">${esc(b.id)}</a>`, esc(b.guest), esc(r ? r.unit : ''), r ? fmtD(r.to) : '', money(N.assetCollected(b)), money(N.assetDeducted(b)), money(N.assetRefunded(b)), `<b>${money(N.assetHeld(b))}</b>`, out(b) ? (pend ? '<span class="b warn">Chờ duyệt phiếu bồi thường</span>' : '<span class="b bad">Đã check-out, chờ hoàn</span>') : '<span class="b mute">Đang lưu trú / chưa đến</span>', PAYR() && out(b) && !pend ? `<button class="btn sm" data-act="dep-settle" data-id="${esc(b.id)}">Khấu trừ & hoàn cọc</button>` : '']; }), { empty: 'Không giữ cọc tài sản nào.' }))}
+  ${sec('Cọc giữ phòng của booking chưa sử dụng', '', table([{ h: 'Booking' }, { h: 'Khách' }, { h: 'Ngày sử dụng' }, { h: 'Tổng', n: 1 }, { h: 'Cọc yêu cầu', n: 1 }, { h: 'Đã thu', n: 1 }, { h: 'Còn phải thu', n: 1 }], fut.sort((a, b) => firstUse(a).localeCompare(firstUse(b))).slice(0, 150).map(b => Object.assign([esc(b.id), esc(b.guest), fmtD(firstUse(b)), money(N.bkTotal(b)), money(N.roomDepReq(db, b)), money(N.bkPaid(b)), money(Math.max(0, -N.roomBalance(b)))], { _click: 'bk-open', _id: b.id })), { empty: 'Không có.' }))}`;
+}
+function tcCancels() {
+  const list = db.bookings.filter(b => N.cancelsOf(b).length).flatMap(b => N.cancelsOf(b).map(c => ({ b, c }))).sort((x, y) => y.c.at.localeCompare(x.c.at));
+  const refundable = db.bookings.filter(b => N.cancelsOf(b).length && N.roomBalance(b) > 0 && !N.cancelsOf(b).some(c => c.handling === 'Bảo lưu tiền cọc') && (!N.isActive(b) || N.roomBalance(b) > 0 && N.cancelsOf(b).length));
+  const refunded = db.bookings.reduce((t, b) => t + (N.cancelsOf(b).length ? -(b.payments || []).filter(p => N.ptype(p) === 'room' && p.amount < 0 && !p.transfer).reduce((x, p) => x + p.amount, 0) : 0), 0);
+  return `<div class="kpis">${kpi('Booking hủy', list.length, list.filter(x => !x.c.full).length + ' hủy một phần', true)}${kpi('Tiền cọc khách bị mất', tr(list.reduce((t, x) => t + x.c.forfeited + x.c.extraDue, 0)), 'gồm phí hủy phải thu')}${kpi('Cần hoàn khách', tr(refundable.reduce((t, b) => t + N.roomBalance(b), 0)), refundable.length + ' khách chưa được hoàn')}${kpi('Đã hoàn khách', tr(refunded), '')}${kpi('Lãi / lỗ từ hủy', tr(list.reduce((t, x) => t + x.c.forfeited + x.c.extraDue - x.c.supplierCost - x.c.compensation, 0)), 'sau chi phí NCC, bồi thường')}</div>
+  ${refundable.length ? sec('Khách chưa được hoàn tiền', '', table([{ h: 'Booking' }, { h: 'Khách' }, { h: 'Điện thoại' }, { h: 'Phải hoàn', n: 1 }, { h: '' }], refundable.map(b => [`<a href="#" data-act="bk-open" data-id="${esc(b.id)}">${esc(b.id)}</a>`, esc(b.guest), esc(b.phone || ''), `<b class="neg">${money(N.roomBalance(b))}</b>`, PAYR() ? `<button class="btn sm" data-act="refund-room" data-id="${esc(b.id)}">Hoàn tiền</button>` : ''])), '') : ''}
+  ${sec('Danh sách hủy', 'Booking hủy và lịch sử thanh toán không bị xoá.', table([{ h: 'Ngày' }, { h: 'Booking' }, { h: 'Khách' }, { h: 'Nguyên nhân' }, { h: 'Phạm vi' }, { h: 'Giá trị hủy', n: 1 }, { h: 'Đã trả', n: 1 }, { h: 'Khách mất', n: 1 }, { h: 'Phí phải thu', n: 1 }, { h: 'NCC + bồi thường', n: 1 }, { h: 'Xử lý' }, { h: 'Người hủy' }],
+    list.map(({ b, c }) => Object.assign([fmtD(c.at), esc(b.id), esc(b.guest), esc(c.reason), c.full ? 'Toàn bộ' : 'Một phần', money(c.V), money(c.paid), money(c.forfeited), money(c.extraDue), money(c.supplierCost + c.compensation), esc(c.handling) + (c.target ? ' ' + esc(c.target) : '') + (c.override ? ' <span class="b warn">thỏa thuận</span>' : ''), esc(c.by || '')], { _click: 'bk-open', _id: b.id })), { empty: 'Chưa có booking hủy.' }))}`;
+}
+function tcClaims() {
+  const list = (db.claims || []).slice().reverse(), gd = st.role === 'gd';
+  return `<div class="kpis">${kpi('Tổng đền bù đã duyệt', tr(list.filter(N.claimOk).reduce((t, c) => t + N.claimTotal(c), 0)), list.length + ' phiếu', true)}${kpi('Chờ duyệt', list.filter(c => c.status === 'Chờ duyệt').length, '')}${kpi('Đang tranh chấp', tr(list.filter(c => c.status === 'Tranh chấp').reduce((t, c) => t + N.claimTotal(c), 0)), 'không ghi nhận thu nhập')}${kpi('Khách còn nợ đền bù', tr(list.reduce((t, c) => t + Math.max(0, N.claimDue(db, c)), 0)), '')}</div>
+  ${table([{ h: 'Phiếu' }, { h: 'Ngày' }, { h: 'Booking' }, { h: 'Căn' }, { h: 'Khách' }, { h: 'Tổng', n: 1 }, { h: 'Đã khấu trừ', n: 1 }, { h: 'Đã thu thêm', n: 1 }, { h: 'Chưa thu', n: 1 }, { h: 'Trạng thái' }, { h: 'Người kiểm tra' }],
+    list.map(c => Object.assign([esc(c.id), fmtD(c.date), esc(c.booking), esc(c.unit), esc(c.guest || ''), money(N.claimTotal(c)), money(N.claimDeducted(db, c)), money(N.claimCollected(db, c)), `<b class="${N.claimDue(db, c) > 0 ? 'neg' : ''}">${money(Math.max(0, N.claimDue(db, c)))}</b>`, `<span class="b ${DB_ST[c.status]}">${esc(c.status)}</span>`, esc(c.checker || '')], { _click: 'db-open', _id: c.id })), { empty: 'Chưa có phiếu bồi thường.' })}`;
+}
+function claimHtml(c, print) {
+  const b = db.bookings.find(x => x.id === c.booking) || {};
+  return `${print ? `<h1>Phiếu bồi thường ${esc(c.id)}</h1><p>Booking ${esc(c.booking)} · căn ${esc(c.unit)} · ngày ${fmtD(c.date)} · khách ${esc(c.guest || '')} ${esc(c.phone || '')}</p>` : ''}
+    <table class="${print ? '' : 'mini-t'}"><tr><th>Tài sản / khoản</th><th>Hình thức</th><th class="n">SL</th><th class="n">Đơn giá</th><th class="n">Thành tiền</th>${print ? '' : '<th>Bên hưởng</th>'}</tr>${(c.lines || []).map(l => `<tr><td>${esc(l.name)}${l.pre ? ' (đã ghi nhận hỏng/thiếu trước khi nhận phòng)' : ''}</td><td>${esc(l.kind)}</td><td class="n">${l.qty}</td><td class="n">${money(l.price)}${+l.price !== +l.std ? ' <span class="mute">(bảng giá ' + money(l.std) + ')</span>' : ''}</td><td class="n">${money(l.amount)}</td>${print ? '' : `<td>${esc(l.to)}</td>`}</tr>`).join('')}${(c.surcharges || []).map(l => `<tr><td>${esc(l.name)}</td><td>Phụ thu</td><td class="n">${l.qty}</td><td class="n">${money(l.price)}</td><td class="n">${money(l.amount)}</td>${print ? '' : '<td>Công ty</td>'}</tr>`).join('')}<tr><th colspan="4">Tổng khách phải chịu</th><th class="n">${money(N.claimTotal(c))}</th>${print ? '' : '<th></th>'}</tr></table>
+    <p>Đã khấu trừ cọc ${vnd(N.claimDeducted(db, c))} · đã thu thêm ${vnd(N.claimCollected(db, c))} · chưa thu ${vnd(Math.max(0, N.claimDue(db, c)))}${b.id ? ' · cọc còn giữ ' + vnd(N.assetHeld(b)) : ''}</p>
+    <p class="mute">Trạng thái: ${esc(c.status)} · kiểm tra: ${esc(c.checker || '')} · khách ${c.guestConfirm ? 'đã đồng ý' : 'chưa xác nhận'}${c.approvedBy ? ' · duyệt: ' + esc(c.approvedBy) : ''}${c.reason ? ' · ' + esc(c.reason) : ''}</p>${thumbs(c.photos)}`;
+}
+function claimOpen(id) {
+  const c = (db.claims || []).find(x => x.id === id), gd = st.role === 'gd', mgr = PAYR(), b = db.bookings.find(x => x.id === c.booking);
+  modal('Phiếu bồi thường ' + c.id, claimHtml(c) + ((c.history || []).length ? '<p class="mute" style="font-size:12px">Lịch sử: ' + c.history.map(h => new Date(h.at).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' }) + ' ' + esc(h.user || '') + ': ' + esc(h.action)).join(' · ') + '</p>' : '') +
+    `<div class="bar" style="flex-wrap:wrap"><button class="btn ghost" data-act="db-print" data-id="${esc(c.id)}">In / gửi phiếu</button>${gd && c.status !== 'Đã duyệt' ? `<button class="btn" data-act="db-st" data-id="${esc(c.id)}|Đã duyệt">Duyệt</button>` : ''}${gd && c.status !== 'Tranh chấp' ? `<button class="btn ghost" data-act="db-st" data-id="${esc(c.id)}|Tranh chấp">Đánh dấu tranh chấp</button>` : ''}${gd && c.status !== 'Miễn' ? `<button class="btn ghost" data-act="db-st" data-id="${esc(c.id)}|Miễn">Miễn đền bù</button>` : ''}${mgr && N.claimOk(c) && b && N.claimDue(db, c) > 0 && N.assetHeld(b) > 0 ? `<button class="btn" data-act="dep-settle" data-id="${esc(b.id)}">Khấu trừ cọc</button>` : ''}${N.claimDue(db, c) > 0 ? `<button class="btn ghost" data-act="db-collect" data-id="${esc(c.id)}">Thu thêm từ khách</button>` : ''}</div>`, null);
+}
+function tcPolicies() {
+  const gd = st.role === 'gd', D = N.depSettings(db), ps = N.cancelPoliciesOf(db), stored = (db.cancelPolicies || []).length > 0;
+  return `${!stored ? '<p class="note">Đang dùng chính sách hủy minh họa. Giám đốc bấm vào dòng để đặt chính sách chính thức. Booking giữ chính sách đã lưu khi tạo, không tự đổi theo chính sách mới.</p>' : ''}
+  ${sec('Chính sách hủy booking', 'Khi nhiều chính sách cùng khớp, chọn chính sách cụ thể nhất (căn → loại căn → sản phẩm → nhóm khách) theo ngày sử dụng.', table([{ h: 'Mã' }, { h: 'Tên' }, { h: 'Sản phẩm' }, { h: 'Nhóm khách' }, { h: 'Loại căn / căn' }, { h: 'Mốc hủy' }, { h: 'Không đến', n: 1 }, { h: 'Phí hủy' }, { h: 'Áp dụng' }],
+    ps.map(p => Object.assign([esc(p.id), esc(p.name), esc({ room: 'Phòng', ticket: 'Vé du thuyền', combo: 'Combo', '*': 'Mọi sản phẩm' }[p.product] || p.product), esc(p.group === '*' || !p.group ? 'Mọi nhóm' : GROUP[p.group]), esc((p.unit && p.unit !== '*' ? p.unit : p.unitType && p.unitType !== '*' ? p.unitType : 'Mọi căn')), (p.rules || []).slice().sort((a, b) => b.days - a.days).map(r => 'từ ' + r.days + ' ngày: mất ' + r.lose + '%').join('<br>'), p.noShow + '%', p.feeType === 'fixed' ? money(p.fee) : p.feeType === 'pct' ? p.fee + '% giá trị' : '—', fmtD(p.from || '') + ' → ' + (p.to ? fmtD(p.to) : 'nay') + (p.active === false ? ' <span class="b mute">Tắt</span>' : '')], gd ? { _click: 'cp-edit', _id: p.id } : {}))))}
+  ${gd ? '<div class="bar"><span class="sp"></span><button class="btn ghost" data-act="cp-new">+ Chính sách hủy</button></div>' : ''}
+  ${sec('Mức tiền cọc mặc định', 'Áp dụng khi tạo booking; có thể nhập mức riêng cho từng booking.', table([{ h: 'Khoản' }, { h: 'Mức' }], [['Cọc giữ phòng', D.roomPct + '% giá trị booking'], ...Object.entries(D.asset).map(([k, v]) => ['Cọc đảm bảo tài sản ' + k, money(v) + ' đ / căn'])]), gd ? '<button class="btn ghost" data-act="dep-set">Sửa mức cọc</button>' : '')}`;
+}
+function cancelPolicyForm(id) {
+  const list = N.cancelPoliciesOf(db), p = id ? JSON.parse(JSON.stringify(list.find(x => x.id === id))) : { id: nextId('HUY-', list, 2), name: '', product: 'room', group: '*', unitType: '*', unit: '*', from: T, to: '', rules: [{ days: 15, lose: 0 }, { days: 7, lose: 50 }, { days: 0, lose: 100 }], noShow: 100, feeType: 'none', fee: 0, active: true };
+  modal(id ? 'Sửa ' + id : 'Chính sách hủy mới', `<div class="fg">${field('name', 'Tên chính sách', 'text', p.name, { req: 1, full: 1 })}${field('product', 'Sản phẩm', 'select', '', { options: [['room', 'Phòng'], ['ticket', 'Vé du thuyền'], ['combo', 'Combo phòng + tàu'], ['*', 'Mọi sản phẩm']].map(([k, v]) => opt(k, v, p.product)).join('') })}${field('group', 'Nhóm khách', 'select', '', { options: opt('*', 'Mọi nhóm', p.group) + Object.entries(GROUP).map(([k, v]) => opt(k, v, p.group)).join('') })}${field('unitType', 'Loại căn', 'select', '', { options: ['*', 'Studio', '1PN', '2PN', '3PN', 'Villa'].map(x => opt(x, x === '*' ? 'Mọi loại' : x, p.unitType || '*')).join('') })}${field('unit', 'Căn cụ thể', 'select', '', { options: opt('*', 'Mọi căn', p.unit || '*') + db.units.map(u => opt(u.id, u.id, p.unit)).join('') })}
+    ${field('rules', 'Mốc hủy: mỗi dòng "số ngày trước nhận phòng : % tiền cọc bị mất"', 'textarea', p.rules.slice().sort((a, b) => b.days - a.days).map(r => r.days + ' : ' + r.lose).join('\n'))}${field('noShow', '% mất cọc khi không đến nhận phòng', 'number', p.noShow, { min: 0 })}${field('feeType', 'Phí hủy thêm', 'select', '', { options: [['none', 'Không'], ['fixed', 'Số tiền cố định'], ['pct', '% giá trị booking']].map(([k, v]) => opt(k, v, p.feeType)).join('') })}${field('fee', 'Mức phí hủy', 'number', p.fee, { min: 0, step: 'any' })}${field('from', 'Thời điểm kinh doanh: từ ngày', 'date', p.from)}${field('to', 'đến ngày (trống = nay)', 'date', p.to)}${field('active', 'Đang áp dụng', 'checkbox', p.active !== false)}</div>`, f => {
+    const rules = f.rules.split('\n').map(x => x.trim()).filter(Boolean).map(x => x.split(':').map(y => num(y))); if (!f.name.trim()) return 'Nhập tên.'; if (!rules.length || rules.some(r => r.length !== 2 || r[1] < 0 || r[1] > 100)) return 'Mốc hủy không hợp lệ.';
+    const arr = (db.cancelPolicies && db.cancelPolicies.length) ? db.cancelPolicies : JSON.parse(JSON.stringify(N.CANCEL_DEFAULT));
+    const n = { id: p.id, name: f.name.trim(), product: f.product, group: f.group, unitType: f.unitType, unit: f.unit, from: f.from, to: f.to, rules: rules.map(([days, lose]) => ({ days, lose })), noShow: Math.min(100, num(f.noShow)), feeType: f.feeType, fee: +f.fee || 0, active: !!f.active };
+    const k = arr.findIndex(x => x.id === n.id); if (k >= 0) arr[k] = n; else arr.push(n); db.cancelPolicies = arr; log('Sửa chính sách hủy', n.id + ' · ' + n.name); commit('Đã lưu ' + n.id);
+  });
+}
+function depSetForm() {
+  const D = N.depSettings(db);
+  modal('Mức tiền cọc mặc định', `<div class="fg">${field('roomPct', 'Cọc giữ phòng (% giá trị booking)', 'number', D.roomPct, { min: 0 })}${Object.entries(D.asset).map(([k, v]) => field('a_' + k, 'Cọc tài sản ' + k, 'number', v, { min: 0, step: 100000 })).join('')}</div>`, f => {
+    db.depositSettings = { roomPct: num(f.roomPct), asset: Object.fromEntries(Object.keys(D.asset).map(k => [k, num(f['a_' + k])])) }; log('Sửa mức cọc', JSON.stringify(db.depositSettings)); commit('Đã lưu mức cọc');
+  });
+}
+function tcReport() {
+  const p = st.filter.dp || 'm', y = st.filter.dy || st.month.slice(0, 4), q = +(st.filter.dq || Math.ceil(+st.month.slice(5) / 3)), uf = st.filter.du || '', of = st.filter.do || '';
+  const ms = monthsOf(p, y, q), inP = d => ms.includes(ym(d || '')), okU = id => (!uf || id === uf) && (!of || U(id).owner === of);
+  const cx = db.bookings.flatMap(b => N.cancelsOf(b).filter(c => inP(c.at) && (c.items || []).some(i => i.kind !== 'room' || okU(i.unit))).map(c => ({ b, c })));
+  const cl = (db.claims || []).filter(c => inP(c.date) && okU(c.unit)), mv = (db.assetMoves || []).filter(m => inP(m.date) && okU(m.unit));
+  const sumL = (f) => cl.filter(N.claimOk).reduce((t, c) => t + (c.lines || []).filter(f).reduce((x, l) => x + l.amount, 0), 0);
+  const refunds = db.bookings.reduce((t, b) => t + -(b.payments || []).filter(x => N.ptype(x) === 'room' && x.amount < 0 && !x.transfer && inP(x.date) && N.cancelsOf(b).length).reduce((s, x) => s + x.amount, 0), 0);
+  const assetRef = db.bookings.reduce((t, b) => t + -(b.payments || []).filter(x => N.ptype(x) === 'asset' && x.amount < 0 && inP(x.date)).reduce((s, x) => s + x.amount, 0), 0);
+  const R = [['Tổng tiền cọc giữ phòng đã thu trong kỳ', db.bookings.reduce((t, b) => t + (b.payments || []).filter(x => N.ptype(x) === 'room' && x.amount > 0 && !x.transfer && inP(x.date)).reduce((s, x) => s + x.amount, 0), 0)],
+    ['Cọc tài sản đã thu trong kỳ', db.bookings.reduce((t, b) => t + (b.payments || []).filter(x => N.ptype(x) === 'asset' && x.amount > 0 && inP(x.date)).reduce((s, x) => s + x.amount, 0), 0)], ['Cọc tài sản đã hoàn trong kỳ', assetRef],
+    ['Booking bị hủy (số lượng)', cx.length], ['Tổng tiền cọc khách bị mất', cx.reduce((t, x) => t + x.c.forfeited + x.c.extraDue, 0)], ['Tổng tiền cần hoàn khách (phát sinh trong kỳ)', cx.reduce((t, x) => t + x.c.refundDue, 0)], ['Tổng tiền đã hoàn khách hủy', refunds],
+    ['Chi phí NCC + bồi thường khách do hủy', cx.reduce((t, x) => t + x.c.supplierCost + x.c.compensation, 0)], ['Lãi / lỗ từ booking hủy', cx.reduce((t, x) => t + x.c.forfeited + x.c.extraDue - x.c.supplierCost - x.c.compensation, 0)],
+    ['Tổng tiền đền bù tài sản (đã duyệt)', sumL(() => true)], ['Đền bù thuộc công ty', sumL(l => l.to !== 'Chủ nhà')], ['Đền bù thuộc chủ nhà', sumL(l => l.to === 'Chủ nhà')], ['Phụ thu khấu trừ / thu thêm', cl.filter(N.claimOk).reduce((t, c) => t + (c.surcharges || []).reduce((x, l) => x + l.amount, 0), 0)],
+    ['Đền bù đang tranh chấp (chưa ghi nhận)', cl.filter(c => c.status === 'Tranh chấp').reduce((t, c) => t + N.claimTotal(c), 0)], ['Tổng chi phí sửa chữa', mv.filter(m => m.type === 'Sửa xong').reduce((t, m) => t + +m.cost, 0)], ['Tổng chi phí mua bổ sung, thay thế', mv.filter(m => ['Mua bổ sung', 'Thay thế', 'Cấp thêm'].includes(m.type)).reduce((t, m) => t + +m.cost, 0)],
+    ['Công nợ bồi thường chưa thu hồi (toàn bộ)', (db.claims || []).filter(c => okU(c.unit)).reduce((t, c) => t + Math.max(0, N.claimDue(db, c)), 0)],
+    ['Tài sản mất trong kỳ (số lượng)', mv.filter(m => m.type === 'Mất').reduce((t, m) => t + m.qty, 0)], ['Tài sản hỏng trong kỳ (số lượng)', mv.filter(m => m.type === 'Hỏng').reduce((t, m) => t + m.qty, 0)]];
+  st._tcr = { title: p === 'm' ? fmtM(ms[0]) : p === 'q' ? 'Quý ' + q + '/' + y : 'Năm ' + y, rows: R };
+  const years = []; for (let i = +T.slice(0, 4) - 2; i <= +T.slice(0, 4); i++) years.push(String(i));
+  return `<div class="bar"><label class="f"><span>Kỳ</span><select id="dp">${opt('m', 'Tháng ' + fmtM(st.month), p)}${opt('q', 'Quý', p)}${opt('y', 'Năm', p)}</select></label>${p !== 'm' ? `<label class="f"><span>Năm</span><select id="dy">${years.map(x => opt(x, x, y)).join('')}</select></label>` : ''}${p === 'q' ? `<label class="f"><span>Quý</span><select id="dq">${[1, 2, 3, 4].map(x => opt(String(x), 'Quý ' + x, String(q))).join('')}</select></label>` : ''}
+    <label class="f"><span>Căn</span><select id="du">${opt('', 'Tất cả', uf)}${db.units.map(u => opt(u.id, u.id, uf)).join('')}</select></label><label class="f"><span>Chủ nhà</span><select id="do">${opt('', 'Tất cả', of)}${db.owners.map(o => opt(o.id, o.name, of)).join('')}</select></label><span class="sp"></span><button class="btn ghost" data-act="tcr-xlsx">Xuất Excel</button></div>
+  ${table([{ h: 'Chỉ tiêu' }, { h: st._tcr.title, n: 1 }], R.map(([a, v]) => [esc(a), /số lượng/.test(a) ? v : money(v)]), { stack: false })}
+  ${sec('Khách còn nợ tiền đền bù', '', table([{ h: 'Phiếu' }, { h: 'Booking' }, { h: 'Khách' }, { h: 'Căn' }, { h: 'Chưa thu', n: 1 }], (db.claims || []).filter(c => N.claimDue(db, c) > 0 && okU(c.unit)).map(c => Object.assign([esc(c.id), esc(c.booking), esc(c.guest || ''), esc(c.unit), money(N.claimDue(db, c))], { _click: 'db-open', _id: c.id })), { empty: 'Không có.' }))}`;
+}
 
 // ================= HOA HỒNG BÁN HÀNG =================
 const LEADS = N.LEAD;
@@ -477,7 +828,7 @@ function commPaid(e) { // hoa hồng đã duyệt được trả qua bảng lư�
   const r = payRows(e.month).find(x => x.staff === e.staff); return !!r && r.left <= 0;
 }
 const commExpected = b => N.isActive(b) ? N.commCalc(db, b).reduce((t, l) => t + l.amount, 0) : 0;
-const itemLabel = (b, k) => { const i = b && b.items[k]; return !i ? '—' : i.kind === 'room' ? esc(i.unit) + ' · ' + (i.nights || []).length + ' đêm' : esc((db.ticketProducts.find(p => p.id === i.product) || {}).name || i.product) + ' × ' + i.qty; };
+const itemLabel = (b, k) => { const i = b && (itemByKey(b, k) || (b.cancels || []).flatMap(c => c.items || []).find(x => String(x.uid) === String(k))); return !i ? '—' : i.kind === 'room' ? esc(i.unit) + ' · ' + (i.nights || []).length + ' đêm' : esc((db.ticketProducts.find(p => p.id === i.product) || {}).name || i.product) + ' × ' + i.qty; };
 let recBusy = false;
 function autoReconcile() {
   if (!PAYR() || recBusy || !$('modal').hidden || !db) return;
@@ -947,6 +1298,10 @@ V['chu-nha'] = () => {
   <div class="kpis">${kpi('Doanh thu lưu trú ' + fmtM(m), vnd(r.revenue), r.oc ? 'Phí quản lý ' + Math.round(r.oc.rate * 100) + '% ' + r.oc.basis.toLowerCase() : '', true)}${kpi('Khách đã trả', vnd(collected), 'khách còn nợ ' + vnd(r.revenue - collected))}${kpi('Chi phí vận hành chủ nhà chịu', vnd(r.ownerCosts), '')}${kpi('Phí quản lý', vnd(r.fee), '')}${kpi('Chủ nhà được hưởng', vnd(r.ownerShare), '', true)}${kpi('Đã trả chủ nhà', vnd(paidOwner), 'quyền lợi còn lại ' + vnd(r.ownerShare - paidOwner))}${kpi('Công suất', r.occ + '/' + dim + ' đêm', Math.round(r.occ / dim * 100) + '%')}</div>
   ${sec('Lịch bán ' + uid, 'Mỗi ô là giá bán thực tế của đêm đó. Ngày thu tiền và ngày thực hiện dịch vụ được tách riêng.', `<div class="scroll"><table class="cal"><tr>${days.map(d => `<th class="${d === T ? 'today' : ''}">${+d.slice(8)}</th>`).join('')}</tr><tr>${days.map(d => { const n = nights.find(x => x.d === d); return `<td><button type="button" class="${n ? cellState(n.b) : ''}" ${n && st.role !== 'cn' ? `data-act="bk-open" data-id="${n.b.id}"` : 'disabled'} title="${fmtD(d)} ${n ? vnd(n.p) : 'trống'}">${n ? Math.round(n.p / 1e5) / 10 : ''}</button></td>`; }).join('')}</tr></table></div>`)}
   ${sec('Dịch vụ và vật tư đã tính cho căn', 'Theo bảng giá chủ nhà trong hợp đồng.', table([{ h: 'Ngày' }, { h: 'Dịch vụ / vật tư' }, { h: 'SL', n: 1 }, { h: 'Phí', n: 1 }], lines.map(l => [fmtD(l[0]), esc(l[1]), l[2], money(l[3])]), { foot: ['Tổng', '', '', money(lines.reduce((s, l) => s + l[3], 0))] }))}
+  ${(() => { const rows = N.unitAssetState(db, uid), cl = (db.claims || []).filter(c => c.unit === uid), mv = (db.assetMoves || []).filter(x => x.unit === uid && ['Cấp thêm', 'Mua bổ sung', 'Thay thế', 'Sửa xong', 'Mất', 'Hỏng', 'Thanh lý'].includes(x.type)).slice().reverse().slice(0, 30);
+    return sec('Tài sản căn ' + uid, 'Phân biệt tài sản của chủ nhà và của công ty. Kỳ ' + fmtM(m) + ': tiền cọc khách hủy thuộc chủ nhà ' + vnd(r.cancelOwner || 0) + ' · đền bù thuộc chủ nhà ' + vnd(r.claimOwner || 0) + ' · sửa chữa, mua thay chủ nhà chịu ' + vnd(r.repairOwner || 0) + '.', table([{ h: 'Tài sản' }, { h: 'Chủ sở hữu' }, { h: 'Bàn giao', n: 1 }, { h: 'Đang dùng', n: 1 }, { h: 'Hỏng', n: 1 }, { h: 'Mất', n: 1 }, { h: 'Cấp thêm', n: 1 }], rows.map(x => [esc(x.a.name), esc(x.owner || ''), x.initial, x.inUse, x.damaged, x.lost, x.added]), { empty: 'Chưa có danh sách tài sản.' }))
+      + (mv.length ? sec('Tài sản cấp thêm, mất, hỏng', '', table([{ h: 'Ngày' }, { h: 'Loại' }, { h: 'Tài sản' }, { h: 'SL', n: 1 }, { h: 'Chi phí', n: 1 }, { h: 'Bên chịu' }], mv.map(x => [fmtD(x.date), esc(x.type), esc(N.assetById(db, x.asset).name), x.qty, x.cost ? money(x.cost) : '', esc(x.bearer || '')]))) : '')
+      + (cl.length ? sec('Phiếu bồi thường của khách', '', table([{ h: 'Phiếu' }, { h: 'Ngày' }, { h: 'Khách phải đền', n: 1 }, { h: 'Thuộc chủ nhà', n: 1 }, { h: 'Đã thu (khấu trừ + thu thêm)', n: 1 }, { h: 'Trạng thái' }], cl.map(c => [esc(c.id), fmtD(c.date), money(N.claimTotal(c)), money((c.lines || []).filter(l => l.to === 'Chủ nhà').reduce((t, l) => t + l.amount, 0)), money(N.claimDeducted(db, c) + N.claimCollected(db, c)), `<span class="b ${DB_ST[c.status]}">${esc(c.status)}</span>` + thumbs(c.photos)]))) : ''); })()}
   ${sec('Lịch sử đối soát', '', table([{ h: 'Kỳ' }, { h: 'Căn' }, { h: 'Được hưởng', n: 1 }, { h: 'Trạng thái' }], db.statements.filter(s => s.owner === oid).map(s => [fmtM(s.m), esc(s.unit), money(s.share), badge(s.status)]), { empty: 'Chưa có kỳ đối soát.' }))}`;
 };
 
@@ -956,14 +1311,14 @@ V['doi-soat'] = () => {
   const rows = db.ownerContracts.map(oc => { const r = pl(oc.unit, m), s = db.statements.find(x => x.unit === oc.unit && x.m === m), paid = db.ledger.filter(l => l.ref === 'owner:' + oc.unit + ':' + m).reduce((t, l) => t + l.amount, 0);
     const share = s ? s.share : Math.round(r.ownerShare);
     return Object.assign([esc(oc.unit), esc(owner(oc.owner).name), money(r.revenue), money(r.fee), money(r.ownerCosts), `<b>${money(share)}</b>`, money(paid), money(share - paid), s ? badge(s.status) : '<span class="b mute">Chưa lập</span>'], { _click: 'ds-open', _id: oc.unit }); });
-  return `<p class="mute" style="margin:0 0 12px">Quy trình: ${SFLOW.join(' → ')}. Bảng đối soát lập tự động từ dữ liệu thực tế; phí đã thanh toán riêng không khấu trừ lại. Kỳ đã khóa không sửa được, số dư chuyển kỳ sau.</p>
+  return `${st.role === 'gd' ? '<div class="bar"><span class="sp"></span><button class="btn ghost" data-act="oc-terms">Điều khoản tiền cọc, đền bù trong hợp đồng vận hành</button></div>' : ''}<p class="mute" style="margin:0 0 12px">Quy trình: ${SFLOW.join(' → ')}. Bảng đối soát lập tự động từ dữ liệu thực tế; phí đã thanh toán riêng không khấu trừ lại. Kỳ đã khóa không sửa được, số dư chuyển kỳ sau.</p>
   ${table([{ h: 'Căn' }, { h: 'Chủ nhà' }, { h: 'Doanh thu lưu trú', n: 1 }, { h: 'Phí quản lý', n: 1 }, { h: 'Chi phí chủ nhà chịu', n: 1 }, { h: 'Được hưởng', n: 1 }, { h: 'Đã trả', n: 1 }, { h: 'Còn lại', n: 1 }, { h: 'Trạng thái' }], rows)}`;
 };
 function statementOpen(unitId) {
   const m = st.month, r = pl(unitId, m), oc = r.oc; let s = db.statements.find(x => x.unit === unitId && x.m === m);
   const paid = db.ledger.filter(l => l.ref === 'owner:' + unitId + ':' + m).reduce((t, l) => t + l.amount, 0);
   const sum = k => ownerLines(unitId, m).filter(l => k(l[1])).reduce((t, l) => t + l[3], 0);
-  const L = [['Doanh thu lưu trú', r.revenue], ['Phí quản lý ' + Math.round(oc.rate * 100) + '% ' + oc.basis.toLowerCase(), -r.fee], ['Dọn phòng', -sum(x => x === 'Dọn phòng')], ['Check-in/out', -sum(x => x.startsWith('Check'))], ['Giặt là', -sum(x => x.startsWith('Giặt'))], ['Vật tư', -sum(x => db.items.some(i => i.name === x))], ['Điện nước (chi hộ)', -sum(x => x.startsWith('Điện'))]];
+  const L = [['Doanh thu lưu trú', r.revenue], ['Phí quản lý ' + Math.round(oc.rate * 100) + '% ' + oc.basis.toLowerCase(), -r.fee], ['Dọn phòng', -sum(x => x === 'Dọn phòng')], ['Check-in/out', -sum(x => x.startsWith('Check'))], ['Giặt là', -sum(x => x.startsWith('Giặt'))], ['Vật tư', -sum(x => db.items.some(i => i.name === x))], ['Điện nước (chi hộ)', -sum(x => x.startsWith('Điện'))], ['Tiền cọc khách hủy bị mất (phần chủ nhà ' + (+oc.cancelOwnerPct || 0) + '%)', r.cancelOwner], ['Tiền đền bù tài sản thuộc chủ nhà', r.claimOwner], ['Sửa chữa, mua thay tài sản chủ nhà chịu', -r.repairOwner]].filter(([a, v], k) => k < 7 || v);
   const share = s ? s.share : Math.round(r.ownerShare), i = s ? SFLOW.indexOf(s.status) : -1;
   modal('Đối soát ' + unitId + ' — ' + fmtM(m), `<div class="steps">${SFLOW.map((x, k) => `<span class="${k <= i ? 'on' : ''}">${x}</span>`).join('')}</div>
     ${table([{ h: 'Hạng mục' }, { h: 'Số tiền', n: 1 }], L.map(([a, b]) => [esc(a), money(b)]), { foot: ['Chủ nhà được hưởng', money(share)], stack: false })}
@@ -1004,9 +1359,9 @@ V['thu-chi'] = () => {
   const all = db.ledger.concat(receipts()).filter(l => ym(l.date) === m && (!f || l.type === f)).sort((a, b) => b.date.localeCompare(a.date));
   const thu = all.filter(l => l.type === 'thu').reduce((s, l) => s + l.amount, 0), chi = all.filter(l => l.type === 'chi').reduce((s, l) => s + l.amount, 0);
   return `<div class="bar"><label class="f"><span>Loại phiếu</span><select id="tcType">${opt('', 'Tất cả', f)}${opt('thu', 'Phiếu thu', f)}${opt('chi', 'Phiếu chi', f)}</select></label><span class="sp"></span><button class="btn" data-act="ledger-new">+ Phiếu thu / chi</button></div>
-  <div class="kpis">${kpi('Tổng thu ' + fmtM(m), tr(thu), '', true)}${kpi('Tổng chi', tr(chi), '')}${kpi('Chênh lệch dòng tiền', `<span class="${thu - chi < 0 ? 'neg' : ''}">${tr(thu - chi)}</span>`, 'dòng tiền ≠ lợi nhuận')}</div>
-  ${sec('Sổ thu chi', 'Phiếu thu từ khách sinh tự động khi thu tiền booking. Không sửa phiếu đã ghi; điều chỉnh bằng phiếu mới.', table([{ h: 'Số phiếu' }, { h: 'Ngày' }, { h: 'Loại' }, { h: 'Đối tượng' }, { h: 'Hạng mục' }, { h: 'Nội dung' }, { h: 'Hình thức' }, { h: 'Số tiền', n: 1 }],
-    all.slice(0, 200).map(l => [esc(l.id), fmtD(l.date), l.type === 'thu' ? '<span class="b ok">Thu</span>' : '<span class="b bad">Chi</span>', esc(l.party), esc(l.cat), esc(l.note), esc(l.method || ''), `<span class="${l.type === 'chi' ? 'neg' : 'pos'}">${l.type === 'chi' ? '−' : '+'}${money(l.amount)}</span>`]), { empty: 'Không có phiếu trong kỳ.' }))}`;
+  <div class="kpis">${kpi('Tổng thu ' + fmtM(m), tr(thu), '', true)}${kpi('Tổng chi', tr(chi), '')}${kpi('Chênh lệch dòng tiền', `<span class="${thu - chi < 0 ? 'neg' : ''}">${tr(thu - chi)}</span>`, 'dòng tiền ≠ lợi nhuận')}${(() => { const bal = { 'Quỹ tiền mặt': 0, 'Ngân hàng': 0 }; for (const l of db.ledger.concat(receipts())) { const a = accOf(l); bal[a] = (bal[a] || 0) + (l.type === 'thu' ? 1 : -1) * l.amount; } return kpi('Số dư quỹ tiền mặt', tr(bal['Quỹ tiền mặt']), 'lũy kế từ chứng từ') + kpi('Số dư ngân hàng', tr(bal['Ngân hàng']), 'chưa gồm số dư đầu kỳ'); })()}</div>
+  ${sec('Sổ thu chi', 'Phiếu thu, chi tiền khách (tiền phòng, cọc tài sản, hoàn cọc, đền bù) sinh tự động từ chứng từ booking; chuyển cọc giữa booking không tạo phiếu. Không sửa phiếu đã ghi; điều chỉnh bằng phiếu mới.', table([{ h: 'Số phiếu' }, { h: 'Ngày' }, { h: 'Loại' }, { h: 'Đối tượng' }, { h: 'Hạng mục' }, { h: 'Nội dung' }, { h: 'Tài khoản / quỹ' }, { h: 'Số tiền', n: 1 }],
+    all.slice(0, 200).map(l => [esc(l.id), fmtD(l.date), l.type === 'thu' ? '<span class="b ok">Thu</span>' : '<span class="b bad">Chi</span>', esc(l.party), esc(l.cat), esc(l.note), esc(accOf(l)) + (l.doc ? '<br><span class="mute" style="font-size:11px">' + esc(l.doc) + '</span>' : ''), `<span class="${l.type === 'chi' ? 'neg' : 'pos'}">${l.type === 'chi' ? '−' : '+'}${money(l.amount)}</span>`]), { empty: 'Không có phiếu trong kỳ.' }))}`;
 };
 function ledgerForm() {
   modal('Phiếu thu / chi', `<div class="fg">${field('type', 'Loại', 'select', '', { options: opt('chi', 'Phiếu chi') + opt('thu', 'Phiếu thu') })}${field('date', 'Ngày', 'date', T)}${field('amount', 'Số tiền', 'number', '', { min: 0, step: 1000, req: 1 })}${field('party', 'Đối tượng', 'text', '', { req: 1 })}${field('cat', 'Hạng mục', 'select', '', { options: ['Tiền thuê', 'Lương', 'Tạm ứng lương', 'Bảo hiểm', 'Thuê ngoài', 'Giặt là', 'Vật tư', 'Điện nước', 'Bảo trì', 'Vé du thuyền', 'Trả chủ nhà', 'Phí tòa nhà', 'Internet', 'Chi phí chung', 'Thu khác', 'Vốn góp'].map(x => opt(x, x)).join('') })}${field('method', 'Hình thức', 'select', '', { options: ['Chuyển khoản', 'Tiền mặt'].map(x => opt(x, x)).join('') })}${field('ref', 'Liên kết (căn, hợp đồng, lô vé…)', 'text', '')}${field('note', 'Nội dung', 'textarea', '')}</div>`, f => {
@@ -1031,15 +1386,15 @@ V['bao-cao'] = () => {
   const sum = (arr, k) => arr.reduce((x, r) => x + (r[k] || 0), 0);
   const jm = db.jobs.filter(j => ym(j.date) === m && N.DONE.includes(j.status));
   return `<div class="bar"><p class="sp mute" style="margin:0">Doanh thu, lợi nhuận, dòng tiền, công nợ và thu hồi vốn được tính độc lập. Tiền thuê tính cả ngày phòng trống.</p><button class="btn ghost" data-act="csv">Xuất CSV</button></div>
-  ${sec('Căn công ty thuê — ' + fmtM(m), '', table([{ h: 'Căn' }, { h: 'Doanh thu', n: 1 }, { h: 'Tiền thuê', n: 1 }, { h: 'Lương phân bổ', n: 1 }, { h: 'Thuê ngoài', n: 1 }, { h: 'Giặt là', n: 1 }, { h: 'Điện nước', n: 1 }, { h: 'Vật tư', n: 1 }, { h: 'Phí kênh bán', n: 1 }, { h: 'HH nhân viên', n: 1 }, { h: 'Tổng chi phí', n: 1 }, { h: 'Lợi nhuận', n: 1 }],
-    P.map(r => [esc(r.u.id), money(r.revenue), money(r.rent), money(r.labor), money(r.outsource), money(r.lauCost), money(r.util), money(r.supCost), money(r.commission), money(r.staffComm), money(r.cost), `<b class="${r.profit < 0 ? 'neg' : 'pos'}">${money(r.profit)}</b>`]),
-    { foot: ['Tổng', ...['revenue', 'rent', 'labor', 'outsource', 'lauCost', 'util', 'supCost', 'commission', 'staffComm', 'cost', 'profit'].map(k => money(sum(P, k)))] }))}
-  ${sec('Căn nhận vận hành — phần đóng góp của công ty', 'Điện nước chi hộ không tính là doanh thu. Đóng góp trước chi phí quản lý, bán hàng chung và thuế.', table([{ h: 'Căn' }, { h: 'Doanh thu lưu trú (của chủ)', n: 1 }, { h: 'Phí quản lý', n: 1 }, { h: 'Thu dịch vụ', n: 1 }, { h: 'Giá vốn dịch vụ', n: 1 }, { h: 'Thu vật tư, giặt', n: 1 }, { h: 'Giá vốn vật tư, giặt', n: 1 }, { h: 'HH nhân viên', n: 1 }, { h: 'Đóng góp', n: 1 }],
-    O.map(r => [esc(r.u.id), money(r.revenue), money(r.fee), money(r.ownerSvc), money(r.outsource + r.labor), money(r.supOwner + r.lauOwner), money(r.supCost + r.lauCost), money(r.staffComm), `<b class="${r.contribution < 0 ? 'neg' : 'pos'}">${money(r.contribution)}</b>`]),
-    { foot: ['Tổng', money(sum(O, 'revenue')), money(sum(O, 'fee')), money(sum(O, 'ownerSvc')), money(O.reduce((x, r) => x + r.outsource + r.labor, 0)), money(O.reduce((x, r) => x + r.supOwner + r.lauOwner, 0)), money(O.reduce((x, r) => x + r.supCost + r.lauCost, 0)), money(sum(O, 'staffComm')), money(sum(O, 'contribution'))] }))}
+  ${sec('Căn công ty thuê — ' + fmtM(m), '', table([{ h: 'Căn' }, { h: 'Doanh thu', n: 1 }, { h: 'Tiền thuê', n: 1 }, { h: 'Lương phân bổ', n: 1 }, { h: 'Thuê ngoài', n: 1 }, { h: 'Giặt là', n: 1 }, { h: 'Điện nước', n: 1 }, { h: 'Vật tư', n: 1 }, { h: 'Phí kênh bán', n: 1 }, { h: 'HH nhân viên', n: 1 }, { h: 'Hủy, sửa chữa, NCC', n: 1 }, { h: 'Tổng chi phí', n: 1 }, { h: 'Thu hủy, đền bù, phụ thu', n: 1 }, { h: 'Lợi nhuận', n: 1 }],
+    P.map(r => [esc(r.u.id), money(r.revenue), money(r.rent), money(r.labor), money(r.outsource), money(r.lauCost), money(r.util), money(r.supCost), money(r.commission), money(r.staffComm), money(r.cancelCost + r.repairCo), money(r.cost), money(r.otherCo), `<b class="${r.profit < 0 ? 'neg' : 'pos'}">${money(r.profit)}</b>`]),
+    { foot: ['Tổng', ...['revenue', 'rent', 'labor', 'outsource', 'lauCost', 'util', 'supCost', 'commission', 'staffComm'].map(k => money(sum(P, k))), money(P.reduce((x, r) => x + r.cancelCost + r.repairCo, 0)), ...['cost', 'otherCo', 'profit'].map(k => money(sum(P, k)))] }))}
+  ${sec('Căn nhận vận hành — phần đóng góp của công ty', 'Điện nước chi hộ không tính là doanh thu. Đóng góp trước chi phí quản lý, bán hàng chung và thuế.', table([{ h: 'Căn' }, { h: 'Doanh thu lưu trú (của chủ)', n: 1 }, { h: 'Phí quản lý', n: 1 }, { h: 'Thu dịch vụ', n: 1 }, { h: 'Giá vốn dịch vụ', n: 1 }, { h: 'Thu vật tư, giặt', n: 1 }, { h: 'Giá vốn vật tư, giặt', n: 1 }, { h: 'HH nhân viên', n: 1 }, { h: 'Hủy, đền bù, phụ thu (Cty, ròng)', n: 1 }, { h: 'Đóng góp', n: 1 }],
+    O.map(r => [esc(r.u.id), money(r.revenue), money(r.fee), money(r.ownerSvc), money(r.outsource + r.labor), money(r.supOwner + r.lauOwner), money(r.supCost + r.lauCost), money(r.staffComm), money(r.otherCo - r.cancelCost - r.repairCo), `<b class="${r.contribution < 0 ? 'neg' : 'pos'}">${money(r.contribution)}</b>`]),
+    { foot: ['Tổng', money(sum(O, 'revenue')), money(sum(O, 'fee')), money(sum(O, 'ownerSvc')), money(O.reduce((x, r) => x + r.outsource + r.labor, 0)), money(O.reduce((x, r) => x + r.supOwner + r.lauOwner, 0)), money(O.reduce((x, r) => x + r.supCost + r.lauCost, 0)), money(sum(O, 'staffComm')), money(O.reduce((x, r) => x + r.otherCo - r.cancelCost - r.repairCo, 0)), money(sum(O, 'contribution'))] }))}
   ${sec('Theo bộ phận', '', table([{ h: 'Bộ phận' }, { h: 'Chỉ tiêu' }, { h: 'Giá trị', n: 1 }], [
     ['Phòng (công ty)', 'Doanh thu / lợi nhuận / công suất', tr(sum(P, 'revenue')) + ' / ' + tr(sum(P, 'profit')) + ' / ' + Math.round(sum(P, 'occ') / (P.length * N.daysInMonth(m) || 1) * 100) + '%'],
-    ['Vé du thuyền', 'Đã dùng / doanh thu / lãi gộp sau hoa hồng', t.qty + ' vé / ' + tr(t.rev) + ' / ' + tr(t.rev - t.cost - t.comm)],
+    ['Vé du thuyền', 'Đã dùng / doanh thu / lãi gộp sau hoa hồng, hủy', t.qty + ' vé / ' + tr(t.rev) + ' / ' + tr(t.rev - t.cost - t.comm + t.cancel)],
     ['Ủy thác', 'Số căn / phí quản lý / đóng góp', ow.length + ' / ' + tr(sum(O, 'fee')) + ' / ' + tr(sum(O, 'contribution'))],
     ['Dọn phòng, check-in/out', 'Lượt / lương phân bổ / chi thuê ngoài', jm.length + ' / ' + tr(a.reduce((x, y) => x + y.allocated, 0)) + ' / ' + tr(jm.reduce((x, j) => x + N.teamCost(db, j), 0))],
     ['Giặt là', 'Chi phí / thu chủ nhà', tr(sum(P, 'lauCost') + sum(O, 'lauCost')) + ' / ' + tr(sum(O, 'lauOwner'))],
@@ -1142,6 +1497,24 @@ document.addEventListener('click', e => {
     'dp-shift': () => { st.filter.dpDate = addDays(st.filter.dpDate || T, +id); render(); }, 'job-new': jobForm,
     'job-next': () => { const j = db.jobs.find(x => x.id === id); const nx = FLOW[FLOW.indexOf(j.status) + 1]; if (!nx) return; j.status = nx; if (nx === 'Nghiệm thu') j.checkedBy = ROLES[st.role]; log('Cập nhật việc', j.id + ' → ' + nx); commit(j.unit + ' · ' + j.type + ': ' + nx); },
     'staff-new': () => staffForm(), 'staff-edit': () => staffForm(id),
+    'ts-tab': () => { st.filter.ts = id; render(); }, 'tc-tab': () => { st.filter.tc2 = id; render(); }, 'ts-unit': () => { st.filter.ts = 'can'; st.filter.tsu = id; render(); },
+    'bk-cancel': () => cancelForm(id), 'bk-move': () => moveForm(id), 'bk-pay': () => payForm2(id, 'room', ''), 'bk-refund': () => { const b = db.bookings.find(x => x.id === id); payForm2(id, N.assetHeld(b) > 0 && N.roomBalance(b) <= 0 ? 'asset' : 'room', -Math.max(N.roomBalance(b), N.assetHeld(b), 0)); },
+    'refund-room': () => { const b = db.bookings.find(x => x.id === id); payForm2(id, 'room', -Math.max(0, N.roomBalance(b))); },
+    'bk-transfer': () => { const b = db.bookings.find(x => x.id === id), bal = N.roomBalance(b); modal('Chuyển cọc ' + b.id, `<p>Tiền khách đang giữ: <b>${vnd(bal)}</b>. Chuyển sang booking khác không tạo phiếu thu, chi mới.</p><div class="fg">${field('target', 'Mã booking nhận', 'text', '', { req: 1 })}${field('amt', 'Số tiền chuyển', 'number', bal, { min: 1, step: 1000 })}</div>`, f => { const t = db.bookings.find(x => x.id === f.target.trim().toUpperCase()), v = num(f.amt); if (!t || t.id === b.id) return 'Mã booking không hợp lệ.'; if (v <= 0 || v > bal) return 'Số tiền không hợp lệ.'; b.payments.push({ date: T, type: 'room', amount: -v, transfer: t.id, by: who(), note: 'Chuyển cọc sang ' + t.id }); t.payments = t.payments || []; t.payments.push({ date: T, type: 'room', amount: v, transfer: b.id, by: who(), note: 'Nhận cọc chuyển từ ' + b.id }); log('Chuyển cọc', b.id + ' → ' + t.id + ' · ' + vnd(v)); commit('Đã chuyển ' + vnd(v) + ' sang ' + t.id); }, 'Chuyển'); },
+    'ci-open': () => checkinForm(id), 'co-open': () => checkoutForm(id),
+    'price-print': () => printPriceList(id), 'price-copy': () => { const t = priceText(id); try { navigator.clipboard.writeText(t).then(() => toast('Đã sao chép bảng giá, dán vào Zalo để gửi khách.')); } catch (_) { toast(t); } },
+    'as-new': () => assetForm(), 'as-edit': () => assetForm(id), 'sc-new': () => surchargeForm(), 'sc-edit': () => surchargeForm(id), 'cp-new': () => cancelPolicyForm(), 'cp-edit': () => cancelPolicyForm(id), 'dep-set': depSetForm,
+    'as-xlsx': () => xlsx('bang-gia-den-bu.xlsx', [{ name: 'Giá đền bù', rows: [['Mã', 'Tên', 'Nhóm', 'Đơn vị', 'Giá nhập', 'Giá đền khi mất', 'Giá đền khi hỏng', 'Cách tính sửa chữa', 'Áp dụng từ', 'Trạng thái'], ...N.assetsOf(db).map(a => [a.id, a.name, a.group, a.unit || '', seeCost() ? +a.cost || 0 : '', +a.lostPrice || 0, +a.damagePrice || 0, a.repairMode || '', a.from || '', a.active === false ? 'Ngừng' : 'Đang dùng'])] }]),
+    'ua-add': () => unitAssetForm(id), 'am-new': () => assetMoveForm(id),
+    'ua-tpl': () => { const u = U(id), tpl = N.templatesOf(db)[u.type] || {}, have = new Set((db.unitAssets || []).filter(x => x.unit === id).map(x => x.asset)), add = Object.entries(tpl).filter(([a]) => !have.has(a)); if (!add.length) return toast('Căn đã có đủ tài sản theo mẫu ' + u.type + '.'); db.unitAssets = (db.unitAssets || []).concat(add.map(([asset, qty]) => ({ id: 'UA-' + id + '-' + asset, unit: id, asset, initialQty: qty, owner: u.mode === 'Công ty thuê' ? 'Công ty' : 'Chủ nhà', handoverDate: T }))); log('Sao chép tài sản mẫu', id + ' · ' + add.length + ' mã theo mẫu ' + u.type); commit('Đã thêm ' + add.length + ' mã tài sản theo mẫu ' + u.type); },
+    'ua-save-tpl': () => { const u = U(id), rows = N.unitAssetState(db, id); if (!rows.length) return toast('Căn chưa có tài sản.'); db.assetTemplates = { ...(db.assetTemplates || {}), [u.type]: Object.fromEntries(rows.map(r => [r.asset, r.initial])) }; log('Lưu mẫu tài sản', u.type + ' theo căn ' + id); commit('Đã lưu mẫu ' + u.type); },
+    'dep-settle': () => { const b = db.bookings.find(x => x.id === id), held = N.assetHeld(b), cl = (db.claims || []).filter(c => c.booking === b.id && N.claimOk(c)), due = cl.reduce((t, c) => t + Math.max(0, N.claimDue(db, c)), 0), ded = Math.min(held, due), pend = (db.claims || []).some(c => c.booking === b.id && ['Chờ duyệt', 'Tranh chấp'].includes(c.status));
+      modal('Khấu trừ & hoàn cọc ' + b.id, `<div class="kv"><span>Cọc tài sản đang giữ</span><b>${vnd(held)}</b><span>Đền bù, phụ thu đã duyệt chưa thu</span><b>${vnd(due)}</b><span>Khấu trừ vào cọc</span><b>${vnd(ded)}</b><span>Hoàn lại khách</span><b>${vnd(pend ? 0 : held - ded)}</b><span>Khách phải trả thêm</span><b class="${due - ded > 0 ? 'neg' : ''}">${vnd(due - ded)}</b></div>${pend ? '<p class="note">Còn phiếu bồi thường chờ duyệt / tranh chấp: chỉ khấu trừ phiếu đã duyệt, chưa hoàn phần còn lại.</p>' : ''}<div class="fg">${accFields()}</div>`, f => { settleDeposit(b, null, f); log('Khấu trừ, hoàn cọc', b.id + ' · khấu trừ ' + vnd(ded) + (pend ? '' : ' · hoàn ' + vnd(held - ded))); commit('Đã xử lý cọc ' + b.id); }, 'Xác nhận'); },
+    'db-open': () => claimOpen(id), 'db-print': () => { const c = db.claims.find(x => x.id === id); printDoc('Phiếu bồi thường ' + c.id, claimHtml(c, true)); },
+    'db-st': () => { const [cid, stt] = id.split('|'), c = db.claims.find(x => x.id === cid); modal(stt + ' phiếu ' + cid + '?', field('why', 'Ghi chú / lý do' + (stt === 'Miễn' ? ' miễn đền bù' : ''), 'text', ''), f => { if (stt !== 'Đã duyệt' && !f.why.trim()) return 'Nhập lý do.'; c.status = stt; c.approvedBy = who(); c.history = (c.history || []).concat([{ at: new Date().toISOString(), user: who(), action: stt + (f.why.trim() ? ': ' + f.why.trim() : '') }]); log('Xử lý phiếu bồi thường', cid + ' → ' + stt); commit('Phiếu ' + cid + ': ' + stt); }, stt); },
+    'db-collect': () => { const c = db.claims.find(x => x.id === id); payForm2(c.booking, 'claim', N.claimDue(db, c), { claim: c.id }); },
+    'tcr-xlsx': () => { const r = st._tcr; xlsx('bao-cao-coc-boi-thuong.xlsx', [{ name: 'Báo cáo', rows: [['Chỉ tiêu', r.title], ...r.rows] }, { name: 'Phiếu bồi thường', rows: [['Phiếu', 'Ngày', 'Booking', 'Căn', 'Khách', 'Tổng', 'Đã khấu trừ', 'Đã thu thêm', 'Chưa thu', 'Trạng thái'], ...(db.claims || []).map(c => [c.id, c.date, c.booking, c.unit, c.guest || '', N.claimTotal(c), N.claimDeducted(db, c), N.claimCollected(db, c), Math.max(0, N.claimDue(db, c)), c.status])] }]); },
+    'oc-terms': () => modal('Điều khoản tiền cọc, đền bù theo hợp đồng vận hành', table([{ h: 'Căn' }, { h: 'Chủ nhà hưởng % tiền cọc khách hủy bị mất' }, { h: 'Bên hưởng đền bù tài sản của chủ nhà' }, { h: 'Bên chịu sửa chữa, mua thay tài sản chủ nhà' }], db.ownerContracts.map(oc => [esc(oc.unit), `<input type="number" min="0" max="100" name="cp_${esc(oc.unit)}" value="${+oc.cancelOwnerPct || 0}" style="width:80px">`, `<select name="ct_${esc(oc.unit)}">${['Chủ nhà', 'Công ty'].map(x => opt(x, x, oc.claimTo || 'Chủ nhà')).join('')}</select>`, `<select name="rb_${esc(oc.unit)}">${['Chủ nhà', 'Công ty'].map(x => opt(x, x, oc.repairBy || 'Chủ nhà')).join('')}</select>`]), { stack: false }) + '<p class="mute" style="font-size:12px">Tiền thuộc chủ nhà đưa vào bảng đối soát, không tính vào doanh thu công ty. Công ty ứng tiền sửa chữa phần chủ nhà chịu sẽ trừ vào đối soát.</p>', f => { for (const oc of db.ownerContracts) { const n = { cancelOwnerPct: Math.min(100, num(f['cp_' + oc.unit])), claimTo: f['ct_' + oc.unit], repairBy: f['rb_' + oc.unit] }; if (Object.keys(n).some(k => (oc[k] ?? '') !== n[k])) { Object.assign(oc, n); log('Sửa điều khoản hợp đồng vận hành', oc.unit + ' · ' + JSON.stringify(n)); } } commit('Đã lưu điều khoản'); }),
     'ns-tab': () => { st.filter.ns = id; render(); }, 'hh-tab': () => { st.filter.hh = id; render(); }, 'pr-comm': () => payCommModal(id),
     'cs-new': () => policyForm(), 'cs-edit': () => policyForm(id), 'cs-set': commSetForm,
     'hh-ok': () => { const e = db.commissions.find(x => x.id === id); if (!e || e.status !== 'Chờ duyệt') return; const to = N.nextOpen(db, e.month); if (to !== e.month) e.month = to; e.status = 'Đã duyệt'; e.approvedBy = who(); e.approvedAt = new Date().toISOString(); log('Duyệt hoa hồng', e.id + ' · ' + e.booking + ' · ' + vnd(e.amount)); commit('Đã duyệt ' + e.id + ' vào kỳ lương ' + fmtM(e.month)); },
@@ -1175,8 +1548,13 @@ document.addEventListener('click', e => {
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.dataset.asg) { const j = db.jobs.find(x => x.id === t.dataset.asg); Object.assign(j, parseAsg(t.value)); log('Giao việc', j.id + ' → ' + asgLabel(j)); commit('Đã giao ' + j.unit + ' · ' + j.type + ' cho ' + asgLabel(j)); return; }
-  const map = { bks: () => { st.filter.bk = { ...(st.filter.bk || {}), s: t.value }; }, dpDate: () => { st.filter.dpDate = t.value; }, pm: () => { st.filter.pm = t.value; }, cnOwner: () => { st.filter.cnOwner = t.value; st.filter.cnUnit = ''; }, cnUnit: () => { st.filter.cnUnit = t.value; }, ctvSel: () => { st.filter.ctv = t.value; }, tcType: () => { st.filter.tc = t.value; }, rp: () => { st.filter.rp = t.value; }, rg: () => { st.filter.rg = t.value; }, ry: () => { st.filter.ry = t.value; }, rq: () => { st.filter.rq = t.value; }, hp: () => { st.filter.hp = t.value; }, hy: () => { st.filter.hy = t.value; }, hq: () => { st.filter.hq = t.value; } };
+  const map = { bks: () => { st.filter.bk = { ...(st.filter.bk || {}), s: t.value }; }, dpDate: () => { st.filter.dpDate = t.value; }, pm: () => { st.filter.pm = t.value; }, cnOwner: () => { st.filter.cnOwner = t.value; st.filter.cnUnit = ''; }, cnUnit: () => { st.filter.cnUnit = t.value; }, ctvSel: () => { st.filter.ctv = t.value; }, tcType: () => { st.filter.tc = t.value; }, rp: () => { st.filter.rp = t.value; }, rg: () => { st.filter.rg = t.value; }, ry: () => { st.filter.ry = t.value; }, rq: () => { st.filter.rq = t.value; }, hp: () => { st.filter.hp = t.value; }, hy: () => { st.filter.hy = t.value; }, hq: () => { st.filter.hq = t.value; }, tsg: () => { st.filter.tsg = t.value; }, tsu: () => { st.filter.tsu = t.value; }, dp: () => { st.filter.dp = t.value; }, dy: () => { st.filter.dy = t.value; }, dq: () => { st.filter.dq = t.value; }, du: () => { st.filter.du = t.value; }, do: () => { st.filter.do = t.value; } };
   if (map[t.id]) { map[t.id](); render(); }
+  if (t.id === 'assetCsv' && t.files[0]) { const fr = new FileReader(); fr.onload = () => { const lines = String(fr.result).replace(/^\uFEFF/, '').split(/\r?\n/).filter(x => x.trim()); const sep = (lines[0] || '').includes(';') ? ';' : ','; const arr = (db.assets && db.assets.length) ? db.assets : JSON.parse(JSON.stringify(N.ASSET_DEFAULT)); let n = 0;
+    for (const ln of lines) { const c = ln.split(sep).map(x => x.replace(/^"|"$/g, '').trim()); if (!c[1] || /^(mã|ma|id)$/i.test(c[0])) continue; const id = c[0] || nextId('TS-', arr, 3), k = arr.findIndex(a => a.id === id || a.name.toLowerCase() === c[1].toLowerCase()), lp = num(c[5]), dp = c[6] !== undefined && c[6] !== '' ? num(c[6]) : Math.round(lp / 2 / 1000) * 1000;
+      const old = k >= 0 ? arr[k] : null, rec = { ...(old || { repairMode: 'Theo chi phí sửa chữa thực tế', active: true }), id: old ? old.id : id, name: c[1], group: N.ASSET_GROUPS.includes(c[2]) ? c[2] : (old ? old.group : 'Thiết bị và đồ dùng khác'), unit: c[3] || 'Chiếc', cost: num(c[4]), lostPrice: lp, damagePrice: dp, from: T };
+      if (old && (+old.lostPrice !== lp || +old.damagePrice !== dp)) rec.history = (old.history || []).concat([{ at: new Date().toISOString(), user: who(), from: +old.lostPrice, to: lp }]); if (k >= 0) arr[k] = rec; else arr.push(rec); n++; }
+    db.assets = arr; log('Nhập bảng giá đền bù', t.files[0].name + ' · ' + n + ' dòng'); commit('Đã nhập ' + n + ' dòng'); }; fr.readAsText(t.files[0]); }
   if (t.id === 'importFile' && t.files[0]) { const fr = new FileReader(); fr.onload = () => { try { const d = JSON.parse(fr.result); if (!d.units || !d.bookings) throw 0; db = d; log('Khôi phục dữ liệu', t.files[0].name); commit('Đã khôi phục dữ liệu'); } catch (_) { toast('File không hợp lệ.'); } }; fr.readAsText(t.files[0]); }
 });
 let qT; document.addEventListener('input', e => { if (e.target.id === 'bkq') { clearTimeout(qT); const v = e.target.value; qT = setTimeout(() => { st.filter.bk = { ...(st.filter.bk || {}), q: v }; render(); const i = $('bkq'); i.focus(); i.setSelectionRange(v.length, v.length); }, 300); } });
