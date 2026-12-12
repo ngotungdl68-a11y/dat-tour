@@ -25,7 +25,7 @@ const plain = x => JSON.parse(JSON.stringify(x));
 const ROLES = { gd: 'Giám đốc', kt: 'Kế toán', vh: 'Quản lý vận hành', sale: 'Sale / Admin booking', cn: 'Chủ nhà', ctv: 'CTV / đại lý', tv: 'Thành viên góp vốn' };
 const INTERNAL = ['gd', 'kt', 'vh', 'sale'];
 const COLLS = ['priceGroups', 'units', 'owners', 'contracts', 'ownerContracts', 'staff', 'teams', 'items', 'laundryPrices', 'ticketProducts', 'ticketContracts', 'ticketLots', 'customers', 'bookings', 'jobs', 'issues', 'laundry', 'stockIn', 'utilities', 'ledger', 'statements', 'payrolls', 'insuranceRates', 'commissionPolicies', 'commissions', 'assets', 'unitAssets', 'assetMoves', 'surchargeItems', 'cancelPolicies', 'claims', 'tools', 'riskAlerts', 'dividends', 'stocktakes', 'members', 'capitalAgreements', 'capitalTx', 'ownershipEvents', 'profitRights', 'bankDeposits', 'interestTx', 'memberReports', 'importBatches', 'docDrafts', 'services', 'combos'];
-const CONFIG = ['kits', 'ownerPrices', 'capacity', 'seededAt', 'payrollSettings', 'commissionSettings', 'depositSettings', 'assetTemplates', 'kitBasis', 'riskSettings', 'cashSettings', 'checkAcks', 'accounts', 'history', 'distPolicy', 'salesSettings'];
+const CONFIG = ['kits', 'ownerPrices', 'capacity', 'seededAt', 'payrollSettings', 'commissionSettings', 'depositSettings', 'assetTemplates', 'kitBasis', 'riskSettings', 'cashSettings', 'checkAcks', 'accounts', 'history', 'distPolicy', 'salesSettings', 'migration'];
 const PAY_ROLES = ['gd', 'kt'];
 const CAP_COLLS = ['members', 'capitalAgreements', 'capitalTx', 'ownershipEvents', 'profitRights', 'bankDeposits', 'interestTx', 'memberReports', 'importBatches'];
 const CAP_LEDGER = ['Vốn góp', 'Chia lợi nhuận', 'Vay thành viên', 'Trả nợ gốc vay thành viên', 'Tạm ứng thành viên', 'Hoàn vốn', 'Lãi tiền gửi', 'Lãi nhập gốc'];
@@ -215,6 +215,7 @@ async function applyPatch(u, p) {
       if (old.status !== 'Chờ duyệt') throw new HttpErr(409, 'Phiếu kiểm kê ' + k.id + ' đã xử lý, không sửa được.');
       if (!PAY_ROLES.includes(u.role)) throw new HttpErr(403, 'Chỉ giám đốc, kế toán duyệt kiểm kê.'); }
     if (p.config && p.config.checkAcks && !PAY_ROLES.includes(u.role)) throw new HttpErr(403, 'Chỉ giám đốc, kế toán xác nhận xử lý sai lệch.');
+    if (p.config && p.config.migration && !PAY_ROLES.includes(u.role)) throw new HttpErr(403, 'Chỉ giám đốc, kế toán chuyển đổi booking cũ.');
     // Danh mục dịch vụ, combo, chính sách thanh toán, lịch giá: giám đốc
     if (u.role !== 'gd' && (colls.services || colls.combos || (p.config && p.config.salesSettings))) throw new HttpErr(403, 'Chỉ giám đốc sửa danh mục dịch vụ, combo, chính sách bán.');
     if ((colls.services?.del || []).length || (colls.combos?.del || []).length) throw new HttpErr(403, 'Không xoá dịch vụ, combo; chuyển sang ngừng bán.');
@@ -359,8 +360,10 @@ async function applyPatch(u, p) {
     // Chống bán trùng phòng
     const merged = db.bookings.filter(b => !(P.colls.bookings?.del || []).some(d => d.id === b.id));
     for (const up of P.colls.bookings?.upsert || []) { const k = merged.findIndex(b => b.id === up.item.id); if (k >= 0) merged[k] = up.item; else merged.push(up.item); }
-    for (const up of P.colls.bookings?.upsert || []) { const o = overlapIn(merged, up.item); if (o) throw new HttpErr(409, `Căn ${o.unit} đã có booking ${o.other} trùng ngày.`); }
-    for (const up of P.colls.bookings?.upsert || []) { const old = db.bookings.find(b => b.id === up.item.id); if (old && stable(old.items) === stable(up.item.items) && N.occupies(old) === N.occupies(up.item)) continue; const e = N.capacityIssue({ ...db, bookings: merged }, up.item); if (e) throw new HttpErr(409, e); } // khóa quỹ vé, sức chứa dịch vụ tại máy chủ
+    const qtyKey = b => stable({ on: N.occupies(b), it: (b.items || []).map(i => [i.kind, i.unit, i.from, i.to, i.product, i.date, i.qty, i.rooms, i.lot, i.type, ['Hủy', 'Hoàn tiền'].includes(i.status)]) });
+    const unchanged = b => { const old = db.bookings.find(x => x.id === b.id); return old && qtyKey(old) === qtyKey(b); }; // chỉ đổi trạng thái dòng / thanh toán: không kiểm tra lại quỹ cũ
+    for (const up of P.colls.bookings?.upsert || []) { if (unchanged(up.item)) continue; const o = overlapIn(merged, up.item); if (o) throw new HttpErr(409, `Căn ${o.unit} đã có booking ${o.other} trùng ngày.`); }
+    for (const up of P.colls.bookings?.upsert || []) { if (unchanged(up.item)) continue; const e = N.capacityIssue({ ...db, bookings: merged }, up.item); if (e) throw new HttpErr(409, e); } // khóa quỹ vé, sức chứa dịch vụ tại máy chủ
     // Ghi
     const by = u.username, before = {};
     for (const [coll, ch] of Object.entries(P.colls)) {
