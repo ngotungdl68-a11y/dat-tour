@@ -63,7 +63,7 @@
   const allocInMonth = (c, m) => allocate(c).filter(x => ym(x.d) === m).reduce((s, x) => s + x.v, 0);
 
   // ---------- Booking ----------
-  const bkTotal = b => b.items.reduce((s, i) => s + i.amount, 0) + (b.surcharge || 0);
+  const bkTotal = b => b.items.reduce((s, i) => s + i.amount, 0) + (b.surcharge || 0) + surTotal(b);
   // Thanh toán của booking chia 3 loại, quản lý độc lập: room = tiền phòng / cọc giữ phòng, asset = cọc đảm bảo tài sản, claim = thu đền bù, phụ thu
   const ptype = p => p.type || 'room';
   const paidOf = (b, t) => (b.payments || []).filter(p => ptype(p) === t).reduce((s, p) => s + p.amount, 0);
@@ -132,7 +132,7 @@
   // Tính hủy: idx = vị trí các sản phẩm hủy (mặc định tất cả). Khách có lỗi mới áp chính sách mất cọc / phí hủy.
   function cancelCalc(db, b, o = {}) {
     const all = b.items.map((_, k) => k), idx = (o.items && o.items.length ? o.items : all).filter(k => b.items[k]), full = idx.length === b.items.length;
-    const V = idx.reduce((t, k) => t + (b.items[k].amount || 0), 0) + (full ? (b.surcharge || 0) : 0), Rt = bkTotal(b) - V;
+    const V = idx.reduce((t, k) => t + (b.items[k].amount || 0), 0) + (full ? (b.surcharge || 0) + surTotal(b) : surLines(b).filter(l => idx.some(k => String(b.items[k].uid != null ? b.items[k].uid : k) === String(l.ref))).reduce((t, l) => t + (+l.amount || 0), 0)), Rt = bkTotal(b) - V;
     const P = bkPaid(b) - cancelSum(b, 'forfeited') - cancelSum(b, 'extraDue') + cancelSum(b, 'compensation'); // tiền phòng khách còn giữ trong booking
     const A = Rt + V > 0 ? Math.max(0, P) * V / (Rt + V) : Math.max(0, P);
     const pol = b.cancelPolicy || cancelPolicyFor(db, b), at = o.at || today(), start = idx.map(k => itemStart(b.items[k])).sort()[0] || at, days = diff(at, start);
@@ -157,8 +157,39 @@
   TEMPLATE_DEFAULT['2PN'] = { ...TEMPLATE_DEFAULT['1PN'], 'TS-001': 4, 'TS-002': 4, 'TS-003': 4, 'TS-004': 2, 'TS-012': 2, 'TS-010': 2, 'TS-008': 10 };
   TEMPLATE_DEFAULT['3PN'] = { ...TEMPLATE_DEFAULT['2PN'], 'TS-001': 6, 'TS-002': 6, 'TS-003': 6, 'TS-004': 3, 'TS-012': 3, 'TS-010': 3, 'TS-006': 6, 'TS-007': 6, 'TS-005': 6 };
   TEMPLATE_DEFAULT.Villa = { ...TEMPLATE_DEFAULT['3PN'], 'TS-001': 10, 'TS-002': 10, 'TS-003': 10, 'TS-004': 5, 'TS-012': 5, 'TS-006': 10, 'TS-007': 10, 'TS-005': 10, 'TS-008': 20 };
-  const SURCHARGE_DEFAULT = [['PT-01', 'Check-in sớm', 200000, 'Lần', 'Trước 12:00, tùy phòng trống'], ['PT-02', 'Check-out muộn', 200000, 'Lần', 'Sau 12:00, tối đa 16:00'], ['PT-03', 'Khách ở thêm người', 150000, 'Người/đêm', 'Quá số khách tiêu chuẩn'], ['PT-04', 'Vệ sinh phát sinh ngoài tiêu chuẩn', 300000, 'Lần', 'Bẩn bất thường'], ['PT-05', 'Dọn phòng bổ sung', 150000, 'Lần', 'Theo yêu cầu'], ['PT-06', 'Giặt là bổ sung', 50000, 'Kg', 'Theo yêu cầu'], ['PT-07', 'Vật tư có tính phí', 0, 'Món', 'Theo giá niêm yết'], ['PT-08', 'Dịch vụ khác', 0, 'Lần', '']]
-    .map(([id, name, price, unit, cond]) => ({ id, name, price, unit, cond, from: '2026-01-01', to: '', active: true }));
+  // Danh mục phụ thu & dịch vụ phát sinh (giá minh họa; công ty tự sửa, không lập trình cứng)
+  const SUR_GROUPS = ['Lưu trú', 'Du thuyền'];
+  const SUR_UNITS = { 'Lần': ['qty'], 'giờ': ['hours'], 'người': ['persons'], 'người/giờ': ['persons', 'hours'], 'người/ngày': ['persons', 'nights'], 'người/đêm': ['persons', 'nights'], 'Người/đêm': ['persons', 'nights'], 'trẻ em': ['children'], 'trẻ em/đêm': ['children', 'nights'], 'căn': ['qty'], 'căn/đêm': ['qty', 'nights'], 'phòng': ['qty'], 'giường': ['qty'], 'giường/đêm': ['qty', 'nights'], 'bộ': ['qty'], 'chiếc': ['qty'], 'suất': ['qty'], 'vé': ['qty'], 'lượt': ['qty'], 'chuyến': ['qty'], 'kg': ['qty'], 'Kg': ['qty'], 'Món': ['qty'], 'gói dịch vụ': ['qty'], 'Đơn vị tùy chỉnh': ['qty'] };
+  const SUR_FIELDS = { qty: 'Số lượng', persons: 'Số người', children: 'Số trẻ em', hours: 'Số giờ', nights: 'Số đêm / ngày' };
+  const SUR_BENEFIT = ['Công ty', 'Chủ nhà', 'Chia theo hợp đồng', 'Thu hộ nhà cung cấp'];
+  const SUR_BEARER = ['Công ty', 'Chủ nhà', 'Nhà cung cấp', 'Không phát sinh chi phí riêng'];
+  const SURCHARGE_DEFAULT = [['PT-01', 'Check-in sớm', 200000, 'Lần', 'Trước 12:00, tùy phòng trống'], ['PT-02', 'Check-out muộn', 200000, 'Lần', 'Sau 12:00, tối đa 16:00'], ['PT-03', 'Khách ở thêm người', 150000, 'Người/đêm', 'Quá số khách tiêu chuẩn'], ['PT-04', 'Vệ sinh phát sinh ngoài tiêu chuẩn', 300000, 'Lần', 'Bẩn bất thường'], ['PT-05', 'Dọn phòng bổ sung', 150000, 'Lần', 'Theo yêu cầu'], ['PT-06', 'Giặt là bổ sung', 50000, 'Kg', 'Theo yêu cầu'], ['PT-07', 'Vật tư có tính phí', 0, 'Món', 'Theo giá niêm yết'], ['PT-08', 'Dịch vụ khác', 0, 'Lần', ''],
+    ['PT-09', 'Phụ thu quá giờ', 100000, 'giờ', 'Theo giờ thực tế sau giờ tiêu chuẩn'], ['PT-10', 'Phụ thu trẻ em', 100000, 'trẻ em/đêm', 'Theo chính sách trẻ em của căn'], ['PT-11', 'Kê thêm giường', 300000, 'giường/đêm', ''], ['PT-12', 'Thêm đệm', 150000, 'chiếc', ''], ['PT-13', 'Thêm chăn, ga, gối', 100000, 'bộ', ''], ['PT-14', 'Suất ăn sáng bổ sung', 150000, 'suất', ''], ['PT-15', 'Sử dụng bếp BBQ', 300000, 'Lần', ''], ['PT-16', 'Phụ thu thú cưng', 200000, 'Lần', ''], ['PT-17', 'Phụ thu ngày lễ', 300000, 'căn/đêm', 'Ngày lễ, Tết'],
+    ['PT-21', 'Vé vào cổng', 50000, 'vé', '', 'Du thuyền'], ['PT-22', 'Vé tham quan vịnh chưa gồm trong giá', 290000, 'vé', '', 'Du thuyền'], ['PT-23', 'Phụ thu trẻ em đi kèm vé chính', 150000, 'trẻ em', 'Theo độ tuổi, chiều cao của nhà cung cấp', 'Du thuyền'], ['PT-24', 'Phụ thu cuối tuần, ngày lễ', 100000, 'người', '', 'Du thuyền'], ['PT-25', 'Chèo Kayak', 100000, 'người', '', 'Du thuyền'], ['PT-26', 'Thuyền nan', 100000, 'người', '', 'Du thuyền'], ['PT-27', 'Xe đưa đón', 300000, 'chuyến', '', 'Du thuyền'], ['PT-28', 'Nâng hạng dịch vụ', 500000, 'người', '', 'Du thuyền'], ['PT-29', 'Suất ăn, đồ uống bổ sung', 150000, 'suất', '', 'Du thuyền']]
+    .map(([id, name, price, unit, cond, group]) => ({ id, name, price, unit, cond, group: group || 'Lưu trú', from: '2026-01-01', to: '', active: true }));
+  const surNorm = s => ({ group: 'Lưu trú', scope: '', cost: 0, season: 'Tất cả', commission: false, beneficiary: 'Công ty', bearer: 'Không phát sinh chi phí riêng', supplier: '', ...s, prices: { le: +s.price || 0, ctv: +s.price || 0, dl: +s.price || 0, owner: 0, ...(s.prices || {}) } });
+  const surFactor = l => (SUR_UNITS[l.unit] || ['qty']).reduce((t, k) => t * (l[k] != null && l[k] !== '' ? +l[k] : 1), 1);
+  const surCalc = l => Math.max(0, Math.round(surFactor(l) * (+l.price || 0)) - (+l.discount || 0));
+  const surCostOf = l => Math.round(surFactor(l) * (+l.cost || 0));
+  const surOk = l => (l.status || 'Hiệu lực') === 'Hiệu lực';
+  const surLines = b => (b.surcharges || []).filter(surOk);
+  const surTotal = b => surLines(b).reduce((t, l) => t + (+l.amount || 0), 0);
+  // Phụ thu thuộc căn: theo sản phẩm được gắn (uid của dòng phòng), không gắn thì căn đầu tiên của booking; kỳ = tháng phát sinh
+  function surFor(db, m, pick) {
+    const out = [];
+    for (const b of db.bookings) { if (!isActive(b)) continue; for (const l of surLines(b)) { if (ym(l.date || b.createdAt || today()) !== m) continue; const it = b.items.find(i => l.ref != null && l.ref !== '' && String(i.uid) === String(l.ref)) || (l.ref === 'ticket' ? b.items.find(i => i.kind === 'ticket') : null) || b.items.find(i => i.kind === 'room') || b.items[0]; if (pick(it, b, l)) out.push({ b, l, it }); } }
+    return out;
+  }
+  function surUnit(db, unitId, m) { // phân loại theo bên hưởng / bên chịu chi phí
+    const r = { co: 0, owner: 0, share: 0, cost: 0, costOwner: 0, passThru: 0 };
+    for (const { l } of surFor(db, m, it => it && it.kind === 'room' && it.unit === unitId)) {
+      const a = +l.amount || 0, c = surCostOf(l);
+      if (l.beneficiary === 'Chủ nhà') r.owner += a; else if (l.beneficiary === 'Chia theo hợp đồng') r.share += a; else if (l.beneficiary === 'Thu hộ nhà cung cấp') r.passThru += a; else r.co += a;
+      if (l.beneficiary !== 'Thu hộ nhà cung cấp') { if (l.bearer === 'Chủ nhà') r.costOwner += c; else if (l.bearer === 'Công ty' || l.bearer === 'Nhà cung cấp') r.cost += c; }
+    }
+    return r;
+  }
+  const surTickets = (db, m) => surFor(db, m, it => it && it.kind === 'ticket').reduce((t, { l }) => { if (l.beneficiary !== 'Thu hộ nhà cung cấp') { t.rev += +l.amount || 0; t.cost += surCostOf(l); } return t; }, { rev: 0, cost: 0 });
   const assetsOf = db => (db.assets && db.assets.length ? db.assets : ASSET_DEFAULT);
   const surchargesOf = db => (db.surchargeItems && db.surchargeItems.length ? db.surchargeItems : SURCHARGE_DEFAULT);
   const templatesOf = db => ({ ...TEMPLATE_DEFAULT, ...(db.assetTemplates || {}) });
@@ -374,8 +405,8 @@
 
   // ---------- Kho ----------
   // Chi phí hoạt động ghi qua sổ thu chi (không có phân hệ riêng): có liên kết mã căn → chi phí căn; không → chi phí chung công ty
-  const OPEX_CATS = ['Chi phí chung', 'Internet', 'Phí tòa nhà', 'Marketing', 'Bảo trì', 'Chi phí khác'];
-  const opexOf = (db, m, f) => db.ledger.filter(l => l.type === 'chi' && OPEX_CATS.includes(l.cat) && ym(l.date) === m && (!f || f(l))).reduce((t, l) => t + l.amount, 0);
+  const OPEX_CATS = ['Chi phí chung', 'Internet', 'Phí tòa nhà', 'Marketing', 'Bảo trì', 'Chi phí khác', 'Lãi vay', 'Phí ngân hàng'];
+  const opexOf = (db, m, f) => db.ledger.filter(l => l.type === 'chi' && OPEX_CATS.includes(l.cat) && (l.period || ym(l.date)) === m && l.status !== 'Hủy' && (!f || f(l))).reduce((t, l) => t + l.amount, 0); // kỳ phát sinh chi phí tách khỏi ngày chi tiền
   // ---------- Kho vật tư, công cụ dụng cụ, phân bổ ----------
   const IGROUPS = { A: 'Vật tư tiêu hao cho khách lưu trú', B: 'Vật tư tiêu hao nội bộ', C: 'Công cụ dụng cụ dùng nhiều lần', D: 'Trang thiết bị, tài sản dài hạn', E: 'Hàng cung ứng thu phí chủ nhà' };
   const DEPTS_ALL = ['Dọn phòng', 'Check-in/out', 'Kinh doanh', 'Marketing', 'Văn phòng', 'Kế toán', 'Quản lý', 'Kho', 'Bộ phận khác'];
@@ -384,13 +415,14 @@
   const itemOf = (db, id) => itemNorm(db.items.find(i => i.id === id)) || { id, name: id, unit: '', cost: 0, ownerPrice: 0, groups: [], ratio: 1 };
   const receiptLines = r => r.lines ? r.lines : [{ item: r.item, qty: r.qty, price: r.price, amount: r.qty * r.price, legacy: true }];
   const receiptOk = r => r.status !== 'Chờ duyệt' && r.status !== 'Hủy';
-  const receiptTotal = r => receiptLines(r).reduce((t, l) => t + (+l.amount || 0), 0) + (+r.freight || 0);
-  const lineUnitCost = (r, l) => { if (l.legacy) return +l.price || 0; const sum = receiptLines(r).reduce((t, x) => t + (+x.amount || 0), 0) || 1; return ((+l.amount || 0) + (+r.freight || 0) * (+l.amount || 0) / sum) / (+l.qty || 1); };
+  const receiptTotal = r => receiptLines(r).reduce((t, l) => t + (+l.amount || 0), 0) + (+r.freight || 0) + (+r.vat || 0) + (+r.vatNon || 0);
+  const lineUnitCost = (r, l) => { if (l.legacy) return +l.price || 0; const sum = receiptLines(r).reduce((t, x) => t + (+x.amount || 0), 0) || 1; return ((+l.amount || 0) + ((+r.freight || 0) + (+r.vatNon || 0)) * (+l.amount || 0) / sum) / (+l.qty || 1); };
   const outCost = (db, it, l) => l[2] != null ? +l[2] : +(db.items.find(i => i.id === it) || {}).cost || 0;
   function stockAt(db, upTo) { // tồn kho số lượng, giá trị theo bình quân gia quyền (giá vốn xuất lưu tại thời điểm xuất)
     const st = {}; for (const it of db.items) st[it.id] = { qty: 0, value: 0, last: +it.cost || 0 };
     for (const r of db.stockIn) if (receiptOk(r) && (!upTo || r.date <= upTo)) for (const l of receiptLines(r)) { const o = st[l.item] || (st[l.item] = { qty: 0, value: 0, last: 0 }); const uc = lineUnitCost(r, l); o.qty += +l.qty || 0; o.value += uc * (+l.qty || 0); o.last = uc; }
     for (const r of db.issues) if (!upTo || r.date <= upTo) for (const l of r.lines) { const o = st[l[0]] || (st[l[0]] = { qty: 0, value: 0, last: 0 }); o.qty -= +l[1] || 0; o.value -= (+l[1] || 0) * outCost(db, l[0], l); }
+    for (const k0 of db.stocktakes || []) if (k0.status === 'Đã duyệt' && (!upTo || k0.date <= upTo)) for (const l of k0.lines || []) if (l.item && +l.diff) { const o = st[l.item] || (st[l.item] = { qty: 0, value: 0, last: 0 }); o.qty += +l.diff; o.value += (+l.diff) * (+l.cost || 0); }
     for (const k in st) { const o = st[k]; o.avg = o.qty > 0 ? o.value / o.qty : o.last; o.value = Math.round(o.value); }
     return st;
   }
@@ -418,35 +450,116 @@
       } else if (r.alloc === 'Bộ phận' && r.dept) out.dept[r.dept] = (out.dept[r.dept] || 0) + v;
       else out.company += v;
     }
+    out.adj = Math.round(stockAdjOf(db, m)); out.company += out.adj; out.total += out.adj;
     return out;
   }
-  // Công cụ dụng cụ: ghi chi phí một lần hoặc phân bổ đều theo số tháng; mất, hỏng, thanh lý thì giá trị còn lại tính hết vào tháng đó
-  function toolCost(t, m) {
-    const v = +t.value || 0, start = ym(t.useDate || t.buyDate || today()); if (m < start || !v) return 0;
-    const end = t.endDate && ['Hỏng', 'Mất', 'Thanh lý'].includes(t.status) ? ym(t.endDate) : null; if (end && m > end) return 0;
-    if (t.method === 'Một lần') return m === start ? v : 0;
-    const n = Math.max(1, +t.allocMonths || 1), per = Math.round(v / n); let k = 0; for (let x = start; x < m; x = ym(addMonths(x + '-01', 1))) k++;
-    const before = Math.min(v, k >= n ? v : per * k); if (end && m === end) return v - before;
-    if (k >= n) return 0; return k === n - 1 ? v - per * (n - 1) : per;
+  // ---------- Công cụ dụng cụ & tài sản: lịch phân bổ / khấu hao ----------
+  // Đường thẳng trên giá trị còn lại: mỗi tháng = giá trị chưa phân bổ / số tháng còn lại. Hỗ trợ:
+  //  - kế thừa số đã phân bổ khi nhập lịch sử (openingAlloc, openingMonths), không phân bổ lại từ đầu;
+  //  - tháng đầu tròn tháng / theo số ngày sử dụng / bắt đầu từ tháng sau;
+  //  - tách một phần số lượng (điều chuyển hoặc mất một phần): phần tách mang theo số đã phân bổ tương ứng;
+  //  - kết thúc (mất, hỏng không sửa được, thanh lý, bàn giao chủ nhà): giá trị còn lại tính hết vào tháng đó (tổn thất).
+  // Tài sản chủ nhà có sẵn, mua hộ chủ nhà, bán cho chủ nhà: không phân bổ vào chi phí công ty.
+  const TOOL_OWNER = ['Công ty', 'Chủ nhà có sẵn', 'Mua hộ chủ nhà', 'Bán cho chủ nhà'];
+  const TOOL_END = ['Hỏng', 'Mất', 'Thanh lý', 'Bàn giao chủ nhà', 'Đã bán chủ nhà'];
+  const FIRST_MONTH = ['Tròn tháng', 'Theo số ngày sử dụng', 'Bắt đầu từ tháng sau'];
+  const toolNoAlloc = t => ['Chủ nhà có sẵn', 'Mua hộ chủ nhà', 'Bán cho chủ nhà'].includes(t.ownerType);
+  const nextYm = x => ym(addMonths(x + '-01', 1));
+  const _ts = new Map();
+  function toolSched(t) { // { 'yyyy-mm': { cost, loss } } đến tháng kết thúc hoặc hết lịch
+    const key = JSON.stringify([t.value, t.useDate, t.buyDate, t.method, t.allocMonths, t.firstMonth, t.openingAlloc, t.openingMonths, t.status, t.endDate, t.splits, t.ownerType]);
+    const c = _ts.get(t.id); if (c && c.key === key) return c.v;
+    const out = {}; let V = +t.value || 0;
+    if (V > 0 && !toolNoAlloc(t)) {
+      const ud = t.useDate || t.buyDate || today(); let x = ym(ud);
+      const fm = t.firstMonth || 'Tròn tháng'; if (fm === 'Bắt đầu từ tháng sau') x = nextYm(x);
+      let R = Math.max(0, V - (+t.openingAlloc || 0)), left = t.method === 'Một lần' ? 1 : Math.max(0, (+t.allocMonths || 1) - (+t.openingMonths || 0)), first = true;
+      const end = TOOL_END.includes(t.status) && t.endDate ? ym(t.endDate) : null, splits = (t.splits || []).slice().sort((a, b) => a.date.localeCompare(b.date));
+      for (let k = 0; k < 600 && (R > 0.5 || splits.length); k++, x = nextYm(x)) {
+        while (splits.length && ym(splits[0].date) <= x) { const sp = splits.shift(), v = Math.min(V, +sp.value || 0), carried = V ? (V - R) * v / V : 0; R -= v - carried; V -= v; if (R < 0) R = 0; }
+        let cost = 0, loss = 0;
+        if (end && x === end) { const normal = left > 0 ? Math.min(R, left <= 1 ? R : R / left) : 0; cost = R; loss = R - normal; R = 0; }
+        else if (end && x > end) break;
+        else if (left > 0 && R > 0) { let f = 1; if (first && fm === 'Theo số ngày sử dụng' && t.method !== 'Một lần') { const d = +ud.slice(8, 10), dim = daysInMonth(x); f = (dim - d + 1) / dim; }
+          cost = left <= f || left <= 1 && f === 1 ? R : R / left * f; left -= f; R -= cost; }
+        first = false; if (cost || loss) out[x] = { cost, loss, rem: R };
+        if (!end && R <= 0.5 && !splits.length) break;
+      }
+      // làm tròn theo lũy kế để tổng khớp nguyên giá
+      let cum = 0, cr = 0; for (const m of Object.keys(out).sort()) { cum += out[m].cost; const r = Math.round(cum); out[m].cost = r - cr; cr = r; out[m].loss = Math.round(out[m].loss); }
+    }
+    _ts.set(t.id, { key, v: out }); return out;
   }
-  function toolAllocated(t, m) { let s = 0; const start = ym(t.useDate || t.buyDate || today()); for (let x = start; x <= m; x = ym(addMonths(x + '-01', 1))) s += toolCost(t, x); return s; }
-  const toolsCost = (db, m, f) => (db.tools || []).filter(t => !f || f(t)).reduce((s, t) => s + toolCost(t, m), 0);
+  const toolCost = (t, m) => (toolSched(t)[m] || {}).cost || 0;
+  const toolLoss = (t, m) => (toolSched(t)[m] || {}).loss || 0;
+  const toolAllocated = (t, m) => { const S = toolSched(t); let s = +t.openingAlloc || 0; for (const k in S) if (k <= m) s += S[k].cost; for (const sp of t.splits || []) if (ym(sp.date) <= m) s -= +sp.carried || 0; return Math.max(0, Math.min(s, +t.value || 0)); }; // phần đã phân bổ của phần tách đi chuyển sang mã con
+  const toolValueAt = (t, m) => (+t.value || 0) - (t.splits || []).filter(sp => ym(sp.date) <= m).reduce((a, sp) => a + (+sp.value || 0), 0);
+  const toolRemain = (t, m) => { if (toolNoAlloc(t)) return 0; const S = toolSched(t), ks = Object.keys(S).filter(k => k <= m).sort(); if (!ks.length) return Math.max(0, toolValueAt(t, m) - (+t.openingAlloc || 0)); const v = S[ks[ks.length - 1]].rem; return TOOL_END.includes(t.status) && t.endDate && ym(t.endDate) <= m ? 0 : Math.max(0, Math.round(v)); };
+  // Nơi sử dụng tại cuối tháng m (theo lịch sử điều chuyển); chi phí phân bổ tính cho đối tượng đang giữ
+  function toolHolder(t, m) {
+    const mv = (t.moves || []).filter(x => x.to && x.date <= monthEnd(m)).sort((a, b) => a.date.localeCompare(b.date)), last = mv[mv.length - 1];
+    if (last) return last.to; if (t.origin) return t.origin; return { unit: t.unit || '', dept: t.dept || '' };
+  }
+  const toolAt = (t, m) => { const h = toolHolder(t, m); return { ...t, unit: h.unit || '', dept: h.dept || '' }; };
+  const toolsCost = (db, m, f) => (db.tools || []).reduce((s, t) => { const v = toolCost(t, m); return v && (!f || f(toolAt(t, m))) ? s + v : s; }, 0);
+  const toolsLoss = (db, m, f) => (db.tools || []).reduce((s, t) => { const v = toolLoss(t, m); return v && (!f || f(toolAt(t, m))) ? s + v : s; }, 0);
+  // Thu nhập từ tài sản trong tháng tại căn: lãi bán cho chủ nhà, tiền thanh lý bán lại; khoản chủ nhà bồi thường
+  function toolGain(db, m, f) { let s = 0; for (const t of db.tools || []) for (const e of t.moves || []) if (ym(e.date) === m && (+e.price || 0) && (!f || f(toolAt(t, m)))) s += (+e.price || 0) - (e.type === 'Bán cho chủ nhà' ? (+e.cost || 0) : 0); return s; }
+  // Kiểm kê kho: chênh lệch đã duyệt điều chỉnh tồn (giá vốn tại thời điểm duyệt); thiếu là chi phí hao hụt, thừa giảm chi phí
+  const stockAdjOf = (db, m) => (db.stocktakes || []).filter(k => k.status === 'Đã duyệt' && ym(k.date) === m).reduce((t, k) => t + (k.lines || []).filter(l => l.item).reduce((a, l) => a - (+l.diff || 0) * (+l.cost || 0), 0), 0);
   const laundryValue = (db, r, owner) => r.lines.reduce((s, [it, q]) => { const x = db.laundryPrices.find(i => i.id === it); return s + q * (owner ? x.owner : x.cost); }, 0);
   const utilAmount = r => Math.round((r.eEnd - r.eStart) * r.ePrice + (r.wEnd - r.wStart) * r.wPrice + (r.net || 0));
+
+  // ---------- Vốn góp, quyền sở hữu, quyền hưởng thêm lợi nhuận, tiền gửi ----------
+  const CAP_TX = ['Góp vốn bằng tiền', 'Góp vốn bằng tài sản', 'Vay thành viên', 'Trả nợ gốc vay thành viên', 'Tạm ứng cho thành viên', 'Hoàn vốn theo hồ sơ', 'Cấn trừ lợi nhuận để góp vốn'];
+  const CAP_IN = ['Góp vốn bằng tiền', 'Góp vốn bằng tài sản', 'Cấn trừ lợi nhuận để góp vốn'];
+  const OWN_EV = ['Góp mới', 'Tăng vốn', 'Giảm vốn', 'Chuyển nhượng', 'Tặng cho', 'Mua lại', 'Thừa kế', 'Điều chỉnh khác'];
+  const capContrib = (db, mid, upTo) => (db.capitalTx || []).filter(x => (!mid || x.member === mid) && x.status !== 'Hủy' && (!upTo || x.date <= upTo)).reduce((t, x) => t + (CAP_IN.includes(x.type) ? +x.amount || 0 : x.type === 'Hoàn vốn theo hồ sơ' ? -(+x.amount || 0) : 0), 0);
+  const memberLoan = (db, mid, upTo) => (db.capitalTx || []).filter(x => x.member === mid && x.status !== 'Hủy' && (!upTo || x.date <= upTo)).reduce((t, x) => t + (x.type === 'Vay thành viên' ? +x.amount : x.type === 'Trả nợ gốc vay thành viên' ? -x.amount : 0), 0);
+  // Sổ sở hữu theo ngày hiệu lực: mỗi biến động đã xác lập mang bảng tỷ lệ sau thay đổi (shares)
+  function ownershipAt(db, date) {
+    const ev = (db.ownershipEvents || []).filter(e => e.status === 'Đã xác lập' && e.effDate <= date).sort((a, b) => (a.effDate + a.id).localeCompare(b.effDate + b.id));
+    return ev.length ? { ...ev[ev.length - 1].shares } : {};
+  }
+  // Quyền lợi kinh tế: lợi nhuận cơ bản theo tỷ lệ, điều chỉnh theo các thỏa thuận hưởng thêm (không đổi sở hữu)
+  const RIGHT_BASIS = ['Điểm phần trăm trên tổng lợi nhuận được duyệt chia', 'Phần trăm trên quyền lợi cơ bản của bên nhường', 'Số tiền cố định'];
+  function rightsActive(db, date, recoveryPct) {
+    return (db.profitRights || []).filter(r => r.status === 'Hiệu lực' && r.nature === 'Cho hưởng thêm lợi nhuận' && r.effDate <= date && (!r.endDate || r.endDate >= date) && (!r.afterRecovery || (recoveryPct != null && recoveryPct >= (+r.recoveryPct || 100)))).sort((a, b) => (+a.order || 0) - (+b.order || 0) || a.id.localeCompare(b.id));
+  }
+  function econSplit(total, shares, rights) { // trả { rows: {mid: {own, base, given, received, econ}}, warn: [] }
+    const rows = {}, warn = [], applied = []; let sumPct = 0;
+    for (const [m, p] of Object.entries(shares)) { sumPct += +p; rows[m] = { own: +p, base: Math.round(total * p / 100), given: 0, received: 0 }; }
+    if (Math.abs(sumPct - 100) > 0.001 && Object.keys(shares).length) warn.push('Tổng tỷ lệ sở hữu ' + sumPct + '% khác 100%.');
+    for (const r0 of rights) { const r = { ...r0 }; // không sửa bản ghi gốc
+      const g = rows[r.giver] || (rows[r.giver] = { own: 0, base: 0, given: 0, received: 0 }), rc = rows[r.receiver] || (rows[r.receiver] = { own: 0, base: 0, given: 0, received: 0 });
+      let amt = r.basis === RIGHT_BASIS[0] ? total * (+r.value || 0) / 100 : r.basis === RIGHT_BASIS[1] ? g.base * (+r.value || 0) / 100 : +r.value || 0;
+      if (+r.cap > 0) amt = Math.min(amt, +r.cap); amt = Math.round(amt);
+      const avail = g.base - g.given + g.received; if (amt > avail) { warn.push('Thỏa thuận ' + r.id + ': phần của bên nhường không đủ (' + avail + ' < ' + amt + '); chỉ tính ' + Math.max(0, avail) + '.'); amt = Math.max(0, avail); }
+      g.given += amt; rc.received += amt; r._amt = amt; applied.push(r);
+    }
+    for (const k in rows) rows[k].econ = rows[k].base - rows[k].given + rows[k].received;
+    const sum = Object.values(rows).reduce((t, x) => t + x.econ, 0); if (Object.keys(rows).length && Math.abs(sum - total) > Object.keys(rows).length) warn.push('Tổng quyền lợi sau điều chỉnh lệch nguồn chia.');
+    return { rows, warn, applied };
+  }
+  // Lãi tiền gửi: doanh thu tài chính ghi nhận theo kỳ (bút toán dồn tích hoặc phần chưa dồn tích khi nhận lãi)
+  const finRevenue = (db, m) => (db.interestTx || []).filter(x => x.status !== 'Hủy' && ym(x.date) === m).reduce((t, x) => t + (+x.revenue || 0), 0);
+  const interestReceivable = (db, depId, upTo) => (db.interestTx || []).filter(x => x.status !== 'Hủy' && (!depId || x.deposit === depId) && (!upTo || x.date <= upTo)).reduce((t, x) => t + (x.kind === 'Ghi nhận lãi dồn tích' ? +x.amount : -((+x.amount || 0) - (+x.revenue || 0))), 0);
+  const depositBalance = (db, d, upTo) => d.status === 'Đã tất toán' && d.closeDate && (!upTo || d.closeDate <= upTo) ? 0 : (+d.principal || 0) + (db.interestTx || []).filter(x => x.deposit === d.id && x.kind === 'Lãi nhập gốc' && x.status !== 'Hủy' && (!upTo || x.date <= upTo)).reduce((t, x) => t + (+x.amount || 0), 0);
+  const expectedInterest = d => Math.round((+d.principal || 0) * (+d.rate || 0) / 100 * (+d.term || 0) / 12);
 
   // ---------- Báo cáo căn ----------
   function unitPL(db, unitId, m, alloc) {
     const u = db.units.find(x => x.id === unitId);
     const nights = roomNights(db, { unit: unitId, m });
     const surchargeRev = db.bookings.filter(b => isActive(b) && +b.surcharge > 0).reduce((t, b) => { const r0 = b.items.find(i => i.kind === 'room'); return t + (r0 && r0.unit === unitId && ym(r0.from) === m ? +b.surcharge : 0); }, 0);
-    const revenue = nights.reduce((s, n) => s + n.p, 0) + surchargeRev;
+    const SU = surUnit(db, unitId, m), revenue = nights.reduce((s, n) => s + n.p, 0) + surchargeRev + SU.share + (u.mode === 'Công ty thuê' ? SU.co : 0);
     const opexDirect = opexOf(db, m, l => l.ref === unitId);
     const jobs = db.jobs.filter(j => j.unit === unitId && ym(j.date) === m && DONE.includes(j.status));
     const outsource = jobs.reduce((s, j) => s + teamCost(db, j), 0);
     const ownerSvc = jobs.reduce((s, j) => s + ownerFee(db, j), 0);
     const labor = laborForUnit(alloc || payrollAlloc(db, m, 'heso'), unitId);
     const iss = db.issues.filter(r => r.unit === unitId && ym(r.date) === m && GUEST_KINDS.includes(r.kind));
-    const intCost = (suppliesAlloc(db, m).byUnit[unitId] || 0), toolCo = toolsCost(db, m, t => t.unit === unitId && t.bearer !== 'Chủ nhà'), toolOwner = toolsCost(db, m, t => t.unit === unitId && t.bearer === 'Chủ nhà');
+    const intCost = (suppliesAlloc(db, m).byUnit[unitId] || 0), toolCo = toolsCost(db, m, t => t.unit === unitId && t.bearer !== 'Chủ nhà'), toolOwner = toolsCost(db, m, t => t.unit === unitId && t.bearer === 'Chủ nhà'), toolGainU = toolGain(db, m, t => t.unit === unitId), toolLossU = toolsLoss(db, m, t => t.unit === unitId);
     const supCost = iss.reduce((s, r) => s + issueValue(db, r, false), 0), supOwner = iss.reduce((s, r) => s + issueValue(db, r, true), 0);
     const lau = db.laundry.filter(r => r.unit === unitId && ym(r.date) === m);
     const lauCost = lau.reduce((s, r) => s + laundryValue(db, r, false), 0), lauOwner = lau.reduce((s, r) => s + laundryValue(db, r, true), 0);
@@ -458,18 +571,19 @@
     const staffComm = commApproved(db, m, e => e.kind === 'room' && e.unit === unitId); // hoa hồng nhân viên gắn booking của căn, kỳ lương m
     const oc = db.ownerContracts.find(c => c.unit === unitId);
     const X = extrasForUnit(db, unitId, m);
-    const r = { u, revenue, surchargeRev, outsource, ownerSvc, labor, supCost, supOwner, lauCost, lauOwner, util, rent, commission, staffComm, occ, dim, jobs, oc, ...X, intCost, toolCo, toolOwner, opexDirect };
-    r.otherCo = X.cancelIncome - X.cancelOwner + X.claimCo + X.surcharge; // thu từ hủy, bồi thường, phụ thu thuộc công ty
+    const r = { u, revenue, surchargeRev, outsource, ownerSvc, labor, supCost, supOwner, lauCost, lauOwner, util, rent, commission, staffComm, occ, dim, jobs, oc, ...X, intCost, toolCo, toolOwner, toolGainU, toolLossU, opexDirect, SU };
+    r.surchargeRev = surchargeRev + SU.share + (u.mode === 'Công ty thuê' ? SU.co : 0); r.surLines = SU.co + SU.owner + SU.share;
+    r.otherCo = X.cancelIncome - X.cancelOwner + X.claimCo + X.surcharge + toolGainU; // thu từ hủy, bồi thường, phụ thu thuộc công ty
     if (u.mode === 'Công ty thuê') {
       r.cost = rent + labor + outsource + lauCost + util + supCost + commission + staffComm;
-      r.cost += X.cancelCost + X.repairCo + intCost + toolCo + toolOwner + opexDirect; // tài sản trong căn công ty thuê: sửa chữa, mua thay do công ty chịu trừ khi ghi rõ chủ nhà chịu
+      r.cost += X.cancelCost + X.repairCo + intCost + toolCo + toolOwner + opexDirect + SU.cost + SU.costOwner; // tài sản trong căn công ty thuê: sửa chữa, mua thay do công ty chịu trừ khi ghi rõ chủ nhà chịu
       r.profit = revenue - r.cost + r.otherCo;
     } else {
       r.fee = oc ? (oc.basis === 'Lợi nhuận' ? Math.max(0, revenue - ownerSvc - supOwner - lauOwner - util) : revenue) * oc.rate : 0;
-      r.ownerCosts = ownerSvc + supOwner + lauOwner + util;
-      r.ownerExtra = X.cancelOwner + X.claimOwner - X.repairOwner - toolOwner; // tiền cọc mất, đền bù thuộc chủ nhà − sửa chữa chủ nhà chịu
+      r.ownerCosts = ownerSvc + supOwner + lauOwner + util + SU.costOwner;
+      r.ownerExtra = X.cancelOwner + X.claimOwner - X.repairOwner - toolOwner + SU.owner; // tiền cọc mất, đền bù thuộc chủ nhà − sửa chữa chủ nhà chịu
       r.ownerShare = revenue - r.fee - r.ownerCosts + r.ownerExtra;
-      r.contribution = r.fee + (ownerSvc - outsource - labor) + (supOwner - supCost) + (lauOwner - lauCost) - staffComm + r.otherCo - X.cancelCost - X.repairCo - intCost - toolCo - opexDirect; // hoa hồng là chi phí công ty, không trừ vào phần chủ nhà
+      r.contribution = r.fee + (ownerSvc - outsource - labor) + (supOwner - supCost) + (lauOwner - lauCost) - staffComm + r.otherCo - X.cancelCost - X.repairCo - intCost - toolCo - opexDirect + SU.co - SU.cost; // hoa hồng là chi phí công ty, không trừ vào phần chủ nhà
       r.profit = r.contribution;
     }
     return r;
@@ -661,8 +775,8 @@
   W.NESTAR = { API, D, S, addDays, diff, today, ym, daysInMonth, monthStart, monthEnd, addMonths, dow, fmtD, fmtM, money, vnd, tr, esc,
     TYPE_MULT, COEF, isPeak, isWeekend, nightPrice, floorPrice, quoteStay, ticketPrice,
     allocate, contractValue, allocByMonth, allocUpTo, allocInMonth,
-    bkTotal, bkPaid, paidOf, ptype, PTYPE, DEP_DEFAULT, depSettings, assetDepReq, roomDepReq, assetDeducted, assetCollected, assetRefunded, assetHeld, cancelsOf, cancelSum, legacyCancel, roomOwed, roomBalance, CANCEL_REASONS, CUSTOMER_FAULT, CANCEL_DEFAULT, cancelPoliciesOf, cancelPolicyFor, cancelCalc, itemStart,
+    bkTotal, bkPaid, CAP_TX, CAP_IN, OWN_EV, capContrib, memberLoan, ownershipAt, RIGHT_BASIS, rightsActive, econSplit, finRevenue, interestReceivable, depositBalance, expectedInterest, SUR_GROUPS, SUR_UNITS, SUR_FIELDS, SUR_BENEFIT, SUR_BEARER, surNorm, surFactor, surCalc, surCostOf, surOk, surLines, surTotal, surFor, surUnit, surTickets, paidOf, ptype, PTYPE, DEP_DEFAULT, depSettings, assetDepReq, roomDepReq, assetDeducted, assetCollected, assetRefunded, assetHeld, cancelsOf, cancelSum, legacyCancel, roomOwed, roomBalance, CANCEL_REASONS, CUSTOMER_FAULT, CANCEL_DEFAULT, cancelPoliciesOf, cancelPolicyFor, cancelCalc, itemStart,
     ASSET_GROUPS, MOVE_TYPES, ASSET_DEFAULT, TEMPLATE_DEFAULT, SURCHARGE_DEFAULT, assetsOf, surchargesOf, templatesOf, assetById, lostPriceOf, damagePriceOf, unitAssetState, claimTotal, claimOk, claimDeducted, claimCollected, claimDue, extrasForUnit, cancelTickets, cancelOwnerPct, isActive, ACTIVE, overlap, roomNights, ticketStock, pickLot,
-    svcKey, teamCost, ownerFee, DONE, OPEX_CATS, opexOf, IGROUPS, DEPTS_ALL, COST_METHODS, itemNorm, itemOf, receiptLines, receiptOk, receiptTotal, lineUnitCost, stockAt, avgCost, GUEST_KINDS, KIT_BASIS, kitQty, suppliesAlloc, toolCost, toolAllocated, toolsCost, payrollAlloc, PAY_DEFAULT, RATES_DEFAULT, paySettings, ratesOf, rateFor, pitTax, insActive, staffActive, payrollOf, payLine, payrollLines, staffCost, staffFixed, staffLine, insDue, LEAD, CMETHOD, CPRODUCT, COMM_DEFAULT, COMM_SET_DEFAULT, commSettings, policiesOf, leadOf, itemKind, policyFor, itemProfit, commCalc, commEligible, commReconcile, commOf, commApproved, nextOpen, payDue, laborForUnit, stock, issueValue, laundryValue, utilAmount, unitPL,
+    svcKey, teamCost, ownerFee, DONE, OPEX_CATS, opexOf, IGROUPS, DEPTS_ALL, COST_METHODS, itemNorm, itemOf, receiptLines, receiptOk, receiptTotal, lineUnitCost, stockAt, avgCost, GUEST_KINDS, KIT_BASIS, kitQty, suppliesAlloc, toolCost, toolAllocated, toolsCost, toolSched, toolLoss, toolsLoss, toolRemain, toolValueAt, toolHolder, toolAt, toolGain, toolNoAlloc, TOOL_OWNER, TOOL_END, FIRST_MONTH, stockAdjOf, payrollAlloc, PAY_DEFAULT, RATES_DEFAULT, paySettings, ratesOf, rateFor, pitTax, insActive, staffActive, payrollOf, payLine, payrollLines, staffCost, staffFixed, staffLine, insDue, LEAD, CMETHOD, CPRODUCT, COMM_DEFAULT, COMM_SET_DEFAULT, commSettings, policiesOf, leadOf, itemKind, policyFor, itemProfit, commCalc, commEligible, commReconcile, commOf, commApproved, nextOpen, payDue, laborForUnit, stock, issueValue, laundryValue, utilAmount, unitPL,
     seed, load, save, reset, webQueue, pushWeb, clearWeb };
 })(window);
