@@ -28,9 +28,11 @@
   const PEAK = [['12-24', '12-31'], ['01-01', '01-01'], ['04-28', '05-04'], ['06-01', '08-31'], ['09-01', '09-02']];
   const isPeak = s => PEAK.some(([a, b]) => s.slice(5) >= a && s.slice(5) <= b);
   const isWeekend = s => { const w = dow(s); return w === 5 || w === 6; }; // đêm thứ 6, thứ 7
+  const inRanges = (d, R) => (R || []).some(r => d.slice(5) >= r[0] && d.slice(5) <= (r[1] || r[0]));
+  const dayKind = (db, d) => { const C = ((db.salesSettings || {}).calendar) || {}; return inRanges(d, C.holidays) ? 'holiday' : isPeak(d) ? 'high' : inRanges(d, C.mid) ? 'mid' : 'low'; };
   function nightPrice(db, unit, date, group) {
-    const g = db.priceGroups.find(x => x.id === group) || db.priceGroups[0];
-    const base = (isPeak(date) ? g.high : g.low)[isWeekend(date) ? 1 : 0];
+    const g = db.priceGroups.find(x => x.id === group) || db.priceGroups[0], k = dayKind(db, date), we = isWeekend(date) ? 1 : 0;
+    const base = k === 'holiday' ? (+g.holiday || g.high[1]) : k === 'mid' ? (g.mid ? g.mid[we] : Math.round((g.low[we] + g.high[we]) / 2)) : (k === 'high' ? g.high : g.low)[we]; // ngày lễ ưu tiên hơn cuối tuần
     return Math.round(base * (TYPE_MULT[unit.type] || 1) / 10000) * 10000;
   }
   function floorPrice(db, unit, date) { return Math.round(nightPrice(db, unit, date, 'dt') * 0.9 / 10000) * 10000; }
@@ -70,8 +72,11 @@
   const bkPaid = b => paidOf(b, 'room');
   const ACTIVE = ['Giữ chỗ', 'Chờ thanh toán', 'Xác nhận', 'Đang sử dụng', 'Hoàn thành'];
   const isActive = b => ACTIVE.includes(b.status);
+  // Giữ chỗ hết hạn tự giải phóng quỹ (không chiếm phòng, vé, sức chứa)
+  const holdExpired = (b, now) => b.status === 'Giữ chỗ' && b.holdUntil && b.holdUntil < (now || new Date().toISOString());
+  const occupies = b => isActive(b) && !holdExpired(b);
   function overlap(db, unitId, from, to, exceptId) {
-    return db.bookings.find(b => b.id !== exceptId && isActive(b) && b.items.some(i => i.kind === 'room' && i.unit === unitId && i.from < to && from < i.to));
+    return db.bookings.find(b => b.id !== exceptId && occupies(b) && b.items.some(i => i.kind === 'room' && i.unit === unitId && i.from < to && from < i.to));
   }
   // Doanh thu phòng theo đêm trong tháng m (đêm thuộc tháng của ngày ở)
   function roomNights(db, filter) {
@@ -82,11 +87,76 @@
   }
   // Tồn vé: nhận - đã bán (gán theo lô hạn gần trước)
   function ticketStock(db) {
-    const sold = {}; for (const b of db.bookings) if (isActive(b)) for (const i of b.items) if (i.kind === 'ticket') sold[i.lot] = (sold[i.lot] || 0) + i.qty;
+    const sold = {}; for (const b of db.bookings) if (occupies(b)) for (const i of b.items) if (i.kind === 'ticket') sold[i.lot] = (sold[i.lot] || 0) + i.qty;
     return db.ticketLots.map(l => ({ ...l, sold: sold[l.id] || 0, avail: l.received - (sold[l.id] || 0) }));
   }
   function pickLot(db, product, qty, date) {
     return ticketStock(db).filter(l => l.product === product && l.avail >= qty && l.expiry >= (date || today())).sort((a, b) => a.expiry.localeCompare(b.expiry))[0];
+  }
+
+  // ---------- Danh mục dịch vụ (khách sạn, vé vui chơi, Onsen, đưa đón, ăn uống…) & combo ----------
+  const SVC_GROUPS = ['Khách sạn', 'Vé vui chơi, Onsen', 'Đưa đón', 'Ăn uống', 'Dịch vụ khác'];
+  const SERVICE_DEFAULT = [
+    { id: 'SV-ONSEN', name: 'Onsen Yoko (mẫu)', group: 'Vé vui chơi, Onsen', supplier: 'Yoko Onsen (mẫu)', unit: 'vé', cond: 'Dùng trong ngày đã đặt', kids: 'Trẻ dưới 1m miễn phí', cancel: 'Không hoàn sau khi phát vé', tax: 8, capacity: 0, needPartner: false, slots: '', types: [{ t: 'Người lớn', list: 550000, le: 500000, ctv: 470000, dt: 450000, cost: 400000 }, { t: 'Trẻ em', list: 350000, le: 300000, ctv: 280000, dt: 270000, cost: 230000 }], active: true },
+    { id: 'SV-SUNW', name: 'Sun World Hạ Long — vé cổng (mẫu)', group: 'Vé vui chơi, Onsen', supplier: 'Sun World (mẫu)', unit: 'vé', cond: '', kids: 'Theo chiều cao', cancel: 'Không hoàn', tax: 8, capacity: 0, needPartner: false, slots: '', types: [{ t: 'Người lớn', list: 350000, le: 330000, ctv: 310000, dt: 300000, cost: 280000 }, { t: 'Trẻ em', list: 250000, le: 230000, ctv: 220000, dt: 210000, cost: 190000 }], active: true },
+    { id: 'SV-HOTEL', name: 'Khách sạn đối tác 4* (mẫu)', group: 'Khách sạn', supplier: 'KS đối tác (mẫu)', unit: 'phòng/đêm', cond: 'Lấy phòng theo yêu cầu, chờ khách sạn xác nhận', kids: '', cancel: 'Theo khách sạn', tax: 8, capacity: 0, needPartner: true, slots: '', types: [{ t: 'Deluxe', list: 1500000, le: 1350000, ctv: 1250000, dt: 1200000, cost: 1100000 }, { t: 'Suite', list: 2500000, le: 2300000, ctv: 2150000, dt: 2050000, cost: 1900000 }], active: true },
+    { id: 'SV-XE', name: 'Đưa đón sân bay Vân Đồn (mẫu)', group: 'Đưa đón', supplier: 'Nhà xe (mẫu)', unit: 'chuyến', cond: '', kids: '', cancel: 'Hủy trước 24h', tax: 8, capacity: 0, needPartner: true, slots: '', types: [{ t: 'Xe 7 chỗ', list: 900000, le: 850000, ctv: 800000, dt: 780000, cost: 650000 }], active: true },
+    { id: 'SV-BBQ', name: 'Set BBQ tại căn (mẫu)', group: 'Ăn uống', supplier: 'Bếp đối tác (mẫu)', unit: 'suất', cond: 'Đặt trước 1 ngày', kids: '', cancel: '', tax: 8, capacity: 0, needPartner: false, slots: '', types: [{ t: 'Suất', list: 300000, le: 280000, ctv: 260000, dt: 250000, cost: 180000 }], active: true }];
+  const servicesOf = db => (db.services && db.services.length ? db.services : SERVICE_DEFAULT);
+  const svcById = (db, id) => servicesOf(db).find(s => s.id === id) || null;
+  const svcPrice = (s, type, group) => { const t = (s.types || []).find(x => x.t === type) || (s.types || [])[0] || {}; return { list: +t.list || +t[group] || 0, sale: +t[group] || +t.le || 0, cost: +t.cost || 0 }; };
+  const COMBO_DEFAULT = [{ id: 'CB-01', name: 'Combo Studio 2 đêm + du thuyền + Onsen (mẫu)', components: [{ kind: 'room', type: 'Studio', nights: 2 }, { kind: 'ticket', product: 'DOL', qty: 2, day: 1 }, { kind: 'service', product: 'SV-ONSEN', type: 'Người lớn', qty: 2, day: 2 }], price: 4800000, active: true }];
+  const combosOf = db => (db.combos && db.combos.length ? db.combos : COMBO_DEFAULT);
+  // Sức chứa dịch vụ theo ngày / khung giờ; 0 = không giới hạn (lấy theo yêu cầu, chờ nhà cung cấp xác nhận)
+  const svcUsed = (db, product, date, time, exceptId) => db.bookings.filter(b => b.id !== exceptId && occupies(b)).reduce((t, b) => t + b.items.filter(i => i.kind === 'service' && i.product === product && (i.date || i.from) === date && (!time || !i.time || i.time === time)).reduce((x, i) => x + (+i.qty || 0) * (+i.rooms || 1), 0), 0);
+  function capacityIssue(db, b) { // kiểm tra tại máy chủ khi lưu: vượt quỹ vé, sức chứa dịch vụ
+    if (!occupies(b)) return null;
+    for (const i of b.items) { if (i.kind === 'service') { const s = svcById(db, i.product); if (s && +s.capacity > 0) { const used = svcUsed(db, i.product, i.date || i.from, i.time, b.id) + (+i.qty || 0) * (+i.rooms || 1); if (used > +s.capacity) return 'Dịch vụ ' + s.name + ' ngày ' + (i.date || i.from) + ' hết quỹ (sức chứa ' + s.capacity + ').'; } }
+      if (i.kind === 'ticket' && i.lot) { const l = db.ticketLots.find(x => x.id === i.lot); if (l) { const sold = db.bookings.filter(x => x.id !== b.id && occupies(x)).reduce((t, x) => t + x.items.filter(j => j.kind === 'ticket' && j.lot === i.lot).reduce((a, j) => a + j.qty, 0), 0); if (sold + i.qty > l.received) return 'Lô voucher ' + i.lot + ' không đủ vé (còn ' + Math.max(0, l.received - sold) + ').'; } } }
+    return null;
+  }
+  // ---------- Chính sách thanh toán theo từng dòng dịch vụ ----------
+  const PAY_MODES = ['Thu đủ 100%', 'Đặt trước số tiền', 'Tỷ lệ %', 'Công nợ được duyệt'];
+  const PAY_DUE = ['Trước khi xác nhận', 'Trước check-in', 'Khi check-in', 'Khi check-out', 'Ngày giờ thỏa thuận'];
+  const PAYPOL_DEFAULT = [{ id: 'TT-PHONG', name: 'Căn hộ: đặt trước số tiền thỏa thuận', kind: 'room', group: '*', product: '*', supplier: '*', cust: '*', mode: 'Đặt trước số tiền', amount: 500000, pct: 0, due: 'Khi check-in' },
+    { id: 'TT-VE', name: 'Vé du thuyền: thu đủ trước khi xác nhận', kind: 'ticket', group: '*', product: '*', supplier: '*', cust: '*', mode: 'Thu đủ 100%', amount: 0, pct: 100, due: 'Trước khi xác nhận' },
+    { id: 'TT-DV', name: 'Khách sạn, vé vui chơi, dịch vụ: thu đủ trước khi xác nhận', kind: 'service', group: '*', product: '*', supplier: '*', cust: '*', mode: 'Thu đủ 100%', amount: 0, pct: 100, due: 'Trước khi xác nhận' }];
+  const payPoliciesOf = db => { const L = ((db.salesSettings || {}).payPolicies); return L && L.length ? L : PAYPOL_DEFAULT; };
+  function payPolicyFor(db, b, i) { // chính sách cụ thể nhất; trùng mức ưu tiên mà khác nhau thì không tự áp dụng
+    const g = i.kind === 'service' ? (svcById(db, i.product) || {}).group : '', sup = i.kind === 'service' ? (svcById(db, i.product) || {}).supplier : i.kind === 'ticket' ? ((db.ticketProducts.find(p => p.id === i.product) || {}).supplier) : '';
+    const c = payPoliciesOf(db).filter(p => p.active !== false && (p.kind === '*' || p.kind === i.kind) && (!p.group || p.group === '*' || p.group === g) && (!p.product || p.product === '*' || p.product === i.product || p.product === i.unit) && (!p.supplier || p.supplier === '*' || p.supplier === sup) && (!p.cust || p.cust === '*' || p.cust === b.group || p.cust === b.customer));
+    const sc = p => (p.product && p.product !== '*' ? 8 : 0) + (p.supplier && p.supplier !== '*' ? 4 : 0) + (p.cust && p.cust !== '*' ? 2 : 0) + (p.group && p.group !== '*' ? 1 : 0) + (p.kind !== '*' ? 0.5 : 0);
+    c.sort((a, x) => sc(x) - sc(a)); if (!c.length) return { mode: 'Thu đủ 100%', amount: 0, pct: 100, due: 'Trước khi xác nhận', policy: '', note: 'Không có chính sách: mặc định thu đủ' };
+    if (c[1] && sc(c[1]) === sc(c[0]) && (c[1].mode !== c[0].mode || +c[1].amount !== +c[0].amount)) return { mode: '', conflict: c[0].id + ' / ' + c[1].id, policy: '', note: 'Chính sách mâu thuẫn — chọn tay' };
+    return { mode: c[0].mode, amount: +c[0].amount || 0, pct: +c[0].pct || 0, due: c[0].due, policy: c[0].id };
+  }
+  const lineRequired = i => { const p = i.pay || {}, a = +i.amount || 0; return p.mode === 'Thu đủ 100%' ? a : p.mode === 'Đặt trước số tiền' ? Math.min(a, +p.amount || 0) : p.mode === 'Tỷ lệ %' ? Math.round(a * (+p.pct || 0) / 100) : p.mode === 'Công nợ được duyệt' ? (p.approvedBy ? 0 : a) : a; };
+  const lineKey = (i, k) => String(i.uid != null ? i.uid : k);
+  // Phân bổ tiền thu cho từng dòng: phần chỉ định trước, phần chưa chỉ định đề xuất ưu tiên dòng phải thu đủ 100% rồi đến tiền đặt trước phòng
+  function lineAlloc(b) {
+    const paid = {}, items = b.items.map((i, k) => [lineKey(i, k), i]); for (const [k] of items) paid[k] = 0; let pool = 0;
+    for (const p of b.payments || []) { if (ptype(p) !== 'room') continue; let left = p.amount; for (const a of p.alloc || []) if (paid[String(a.uid)] != null) { paid[String(a.uid)] += +a.amount; left -= +a.amount; } pool += left; }
+    const order = items.slice().sort(([, x], [, y]) => ((x.pay || {}).mode === 'Thu đủ 100%' ? 0 : 1) - ((y.pay || {}).mode === 'Thu đủ 100%' ? 0 : 1));
+    for (const pass of ['req', 'all']) for (const [k, i] of order) { if (pool <= 0) break; const need = (pass === 'req' ? lineRequired(i) : +i.amount || 0) - paid[k]; if (need > 0) { const x = Math.min(need, pool); paid[k] += x; pool -= x; } }
+    return { paid, unalloc: pool };
+  }
+  const LINE_ST = ['Nháp', 'Giữ chỗ', 'Chờ đối tác', 'Chờ thanh toán', 'Xác nhận', 'Đã sử dụng', 'Hủy', 'Hoàn tiền'];
+  const lineStatus = (b, i) => i.status || ({ 'Báo giá': 'Nháp', 'Giữ chỗ': 'Giữ chỗ', 'Chờ thanh toán': 'Chờ thanh toán', 'Xác nhận': 'Xác nhận', 'Đang sử dụng': 'Xác nhận', 'Hoàn thành': 'Đã sử dụng', 'Hủy': 'Hủy', 'Hoàn tiền': 'Hoàn tiền' }[b.status] || 'Nháp');
+  function rollupStatus(b) { // trạng thái booking cha tổng hợp từ các dòng
+    const st = b.items.map(i => lineStatus(b, i)).filter(s => !['Hủy', 'Hoàn tiền'].includes(s));
+    if (!st.length) return b.status === 'Hoàn tiền' ? 'Hoàn tiền' : 'Hủy';
+    if (st.every(s => s === 'Đã sử dụng')) return 'Hoàn thành';
+    if (st.some(s => s === 'Xác nhận' || s === 'Đã sử dụng')) return b.status === 'Đang sử dụng' ? 'Đang sử dụng' : 'Xác nhận';
+    if (st.some(s => s === 'Chờ thanh toán')) return 'Chờ thanh toán';
+    if (st.some(s => s === 'Giữ chỗ' || s === 'Chờ đối tác')) return 'Giữ chỗ';
+    return 'Báo giá';
+  }
+  // Phân bổ giảm giá / giá trọn gói xuống các dòng theo tỷ trọng giá bán; tổng sau phân bổ bằng đúng giá chốt
+  function allocDiscount(lines, discount) {
+    const gross = lines.reduce((t, l) => t + (+l.gross || 0), 0); let left = Math.round(discount || 0);
+    lines.forEach((l, k) => { const d = k === lines.length - 1 ? left : Math.round((discount || 0) * (+l.gross || 0) / (gross || 1)); left -= d; l.discount = d; l.amount = (+l.gross || 0) - d;
+      if (l.kind === 'room' && l.nights) { const g = l.nights.reduce((t, n) => t + (+n.p0 || +n.p), 0); let rem = l.amount; l.nights.forEach((n, j) => { if (n.p0 == null) n.p0 = n.p; const v = j === l.nights.length - 1 ? rem : Math.round(l.amount * n.p0 / (g || 1)); rem -= v; n.p = v; }); } });
+    return lines;
   }
 
   // ---------- Dịch vụ vận hành ----------
@@ -121,7 +191,7 @@
     { id: 'HUY-02', name: 'Vé du thuyền (minh họa)', product: 'ticket', group: '*', unitType: '*', unit: '*', from: '2026-01-01', to: '', rules: [{ days: 3, lose: 0 }, { days: 0, lose: 100 }], noShow: 100, feeType: 'none', fee: 0, active: true },
     { id: 'HUY-03', name: 'Combo phòng + tàu (minh họa)', product: 'combo', group: '*', unitType: '*', unit: '*', from: '2026-01-01', to: '', rules: [{ days: 15, lose: 0 }, { days: 7, lose: 50 }, { days: 0, lose: 100 }], noShow: 100, feeType: 'none', fee: 0, active: true }];
   const cancelPoliciesOf = db => (db.cancelPolicies && db.cancelPolicies.length ? db.cancelPolicies : CANCEL_DEFAULT);
-  const itemStart = i => i.kind === 'room' ? i.from : i.date;
+  const itemStart = i => i.kind === 'room' ? i.from : (i.date || i.from);
   function cancelPolicyFor(db, b) {
     const hasR = b.items.some(i => i.kind === 'room'), hasT = b.items.some(i => i.kind === 'ticket'), prod = hasR && hasT ? 'combo' : hasR ? 'room' : 'ticket';
     const start = b.items.map(itemStart).sort()[0] || today(), r0 = b.items.find(i => i.kind === 'room'), u = r0 ? db.units.find(x => x.id === r0.unit) || {} : {};
@@ -264,11 +334,12 @@
       if (u.mode === 'Công ty thuê') { let cost = 0; for (const nt of (i.nights && i.nights.length ? i.nights : [{ d: i.from }])) { const m = ym(nt.d); cost += db.contracts.filter(c => c.unit === i.unit).reduce((t, c) => t + allocInMonth(c, m), 0) / daysInMonth(m) * (i.nights && i.nights.length ? 1 : n); } cost = Math.round(cost); return { revenue: i.amount, cost, profit: i.amount - cost }; }
       const oc = db.ownerContracts.find(c => c.unit === i.unit); const fee = Math.round(i.amount * (oc ? oc.rate : 0)); return { revenue: fee, cost: 0, profit: fee, gross: i.amount };
     }
-    return { revenue: i.amount || 0, cost: 0, profit: i.amount || 0 };
+    const cost = Math.round(+i.costTotal || 0); return { revenue: i.amount || 0, cost, profit: (i.amount || 0) - cost };
   }
   // Hoa hồng tính theo chính sách cho từng sản phẩm của booking (chưa xét điều kiện hưởng).
   function commCalc(db, b) {
     const out = []; if (!b.seller) return out; let bookingDone = false;
+    const sf = (db.staff || []).find(s => s.id === b.seller); if (sf && (sf.noCommission || /giám đốc/i.test(sf.position || '') || sf.dept === 'Ban giám đốc')) return out; // giám đốc không hưởng hoa hồng
     b.items.forEach((i, k) => {
       const p = policyFor(db, b, i), n = i.kind === 'room' ? ((i.nights || []).length || diff(i.from, i.to)) : 0;
       let base = 0; if (p) { const r = +p.rate || 0;
@@ -775,7 +846,7 @@
   W.NESTAR = { API, D, S, addDays, diff, today, ym, daysInMonth, monthStart, monthEnd, addMonths, dow, fmtD, fmtM, money, vnd, tr, esc,
     TYPE_MULT, COEF, isPeak, isWeekend, nightPrice, floorPrice, quoteStay, ticketPrice,
     allocate, contractValue, allocByMonth, allocUpTo, allocInMonth,
-    bkTotal, bkPaid, CAP_TX, CAP_IN, OWN_EV, capContrib, memberLoan, ownershipAt, RIGHT_BASIS, rightsActive, econSplit, finRevenue, interestReceivable, depositBalance, expectedInterest, SUR_GROUPS, SUR_UNITS, SUR_FIELDS, SUR_BENEFIT, SUR_BEARER, surNorm, surFactor, surCalc, surCostOf, surOk, surLines, surTotal, surFor, surUnit, surTickets, paidOf, ptype, PTYPE, DEP_DEFAULT, depSettings, assetDepReq, roomDepReq, assetDeducted, assetCollected, assetRefunded, assetHeld, cancelsOf, cancelSum, legacyCancel, roomOwed, roomBalance, CANCEL_REASONS, CUSTOMER_FAULT, CANCEL_DEFAULT, cancelPoliciesOf, cancelPolicyFor, cancelCalc, itemStart,
+    bkTotal, bkPaid, holdExpired, occupies, dayKind, SVC_GROUPS, SERVICE_DEFAULT, servicesOf, svcById, svcPrice, COMBO_DEFAULT, combosOf, svcUsed, capacityIssue, PAY_MODES, PAY_DUE, PAYPOL_DEFAULT, payPoliciesOf, payPolicyFor, lineRequired, lineKey, lineAlloc, LINE_ST, lineStatus, rollupStatus, allocDiscount, CAP_TX, CAP_IN, OWN_EV, capContrib, memberLoan, ownershipAt, RIGHT_BASIS, rightsActive, econSplit, finRevenue, interestReceivable, depositBalance, expectedInterest, SUR_GROUPS, SUR_UNITS, SUR_FIELDS, SUR_BENEFIT, SUR_BEARER, surNorm, surFactor, surCalc, surCostOf, surOk, surLines, surTotal, surFor, surUnit, surTickets, paidOf, ptype, PTYPE, DEP_DEFAULT, depSettings, assetDepReq, roomDepReq, assetDeducted, assetCollected, assetRefunded, assetHeld, cancelsOf, cancelSum, legacyCancel, roomOwed, roomBalance, CANCEL_REASONS, CUSTOMER_FAULT, CANCEL_DEFAULT, cancelPoliciesOf, cancelPolicyFor, cancelCalc, itemStart,
     ASSET_GROUPS, MOVE_TYPES, ASSET_DEFAULT, TEMPLATE_DEFAULT, SURCHARGE_DEFAULT, assetsOf, surchargesOf, templatesOf, assetById, lostPriceOf, damagePriceOf, unitAssetState, claimTotal, claimOk, claimDeducted, claimCollected, claimDue, extrasForUnit, cancelTickets, cancelOwnerPct, isActive, ACTIVE, overlap, roomNights, ticketStock, pickLot,
     svcKey, teamCost, ownerFee, DONE, OPEX_CATS, opexOf, IGROUPS, DEPTS_ALL, COST_METHODS, itemNorm, itemOf, receiptLines, receiptOk, receiptTotal, lineUnitCost, stockAt, avgCost, GUEST_KINDS, KIT_BASIS, kitQty, suppliesAlloc, toolCost, toolAllocated, toolsCost, toolSched, toolLoss, toolsLoss, toolRemain, toolValueAt, toolHolder, toolAt, toolGain, toolNoAlloc, TOOL_OWNER, TOOL_END, FIRST_MONTH, stockAdjOf, payrollAlloc, PAY_DEFAULT, RATES_DEFAULT, paySettings, ratesOf, rateFor, pitTax, insActive, staffActive, payrollOf, payLine, payrollLines, staffCost, staffFixed, staffLine, insDue, LEAD, CMETHOD, CPRODUCT, COMM_DEFAULT, COMM_SET_DEFAULT, commSettings, policiesOf, leadOf, itemKind, policyFor, itemProfit, commCalc, commEligible, commReconcile, commOf, commApproved, nextOpen, payDue, laborForUnit, stock, issueValue, laundryValue, utilAmount, unitPL,
     seed, load, save, reset, webQueue, pushWeb, clearWeb };
