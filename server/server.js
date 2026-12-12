@@ -22,11 +22,13 @@ vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'erp', 'core.js'), 'u
 const N = ctx.window.NESTAR;
 const plain = x => JSON.parse(JSON.stringify(x));
 
-const ROLES = { gd: 'Giám đốc', kt: 'Kế toán', vh: 'Quản lý vận hành', sale: 'Sale / Admin booking', cn: 'Chủ nhà', ctv: 'CTV / đại lý' };
+const ROLES = { gd: 'Giám đốc', kt: 'Kế toán', vh: 'Quản lý vận hành', sale: 'Sale / Admin booking', cn: 'Chủ nhà', ctv: 'CTV / đại lý', tv: 'Thành viên góp vốn' };
 const INTERNAL = ['gd', 'kt', 'vh', 'sale'];
-const COLLS = ['priceGroups', 'units', 'owners', 'contracts', 'ownerContracts', 'staff', 'teams', 'items', 'laundryPrices', 'ticketProducts', 'ticketContracts', 'ticketLots', 'customers', 'bookings', 'jobs', 'issues', 'laundry', 'stockIn', 'utilities', 'ledger', 'statements', 'payrolls', 'insuranceRates', 'commissionPolicies', 'commissions', 'assets', 'unitAssets', 'assetMoves', 'surchargeItems', 'cancelPolicies', 'claims', 'tools', 'riskAlerts', 'dividends'];
-const CONFIG = ['kits', 'ownerPrices', 'capacity', 'seededAt', 'payrollSettings', 'commissionSettings', 'depositSettings', 'assetTemplates', 'kitBasis', 'riskSettings', 'cashSettings'];
+const COLLS = ['priceGroups', 'units', 'owners', 'contracts', 'ownerContracts', 'staff', 'teams', 'items', 'laundryPrices', 'ticketProducts', 'ticketContracts', 'ticketLots', 'customers', 'bookings', 'jobs', 'issues', 'laundry', 'stockIn', 'utilities', 'ledger', 'statements', 'payrolls', 'insuranceRates', 'commissionPolicies', 'commissions', 'assets', 'unitAssets', 'assetMoves', 'surchargeItems', 'cancelPolicies', 'claims', 'tools', 'riskAlerts', 'dividends', 'stocktakes', 'members', 'capitalAgreements', 'capitalTx', 'ownershipEvents', 'profitRights', 'bankDeposits', 'interestTx', 'memberReports', 'importBatches'];
+const CONFIG = ['kits', 'ownerPrices', 'capacity', 'seededAt', 'payrollSettings', 'commissionSettings', 'depositSettings', 'assetTemplates', 'kitBasis', 'riskSettings', 'cashSettings', 'checkAcks', 'accounts', 'history', 'distPolicy'];
 const PAY_ROLES = ['gd', 'kt'];
+const CAP_COLLS = ['members', 'capitalAgreements', 'capitalTx', 'ownershipEvents', 'profitRights', 'bankDeposits', 'interestTx', 'memberReports', 'importBatches'];
+const CAP_LEDGER = ['Vốn góp', 'Chia lợi nhuận', 'Vay thành viên', 'Trả nợ gốc vay thành viên', 'Tạm ứng thành viên', 'Hoàn vốn', 'Lãi tiền gửi', 'Lãi nhập gốc'];
 const PAY_LEDGER = ['Lương', 'Bảo hiểm', 'Tạm ứng lương'];
 const STAFF_PRIVATE = ['salary', 'baseSalary', 'allowMeal', 'allowTravel', 'allowPhone', 'insSalary', 'insStatus', 'insFrom', 'insTo', 'dependents', 'bank', 'taxCode'];
 
@@ -54,7 +56,7 @@ async function loadAll(client) {
     else if (db[r.coll]) { db[r.coll].push(r.data); meta[r.coll][r.id] = +r.seq; }
   }
   db.log.sort((a, b) => String(b.at).localeCompare(String(a.at))); db.log = db.log.slice(0, 400);
-  for (const k of CONFIG) if (db[k] === undefined) db[k] = k === 'seededAt' ? N.today() : k === 'payrollSettings' ? null : {};
+  for (const k of CONFIG) if (db[k] === undefined) db[k] = k === 'seededAt' ? N.today() : k === 'payrollSettings' ? null : k === 'accounts' ? [] : {};
   if (!db.payrollSettings) delete db.payrollSettings;
   return { db, meta, version };
 }
@@ -96,7 +98,7 @@ function project(db, u) {
   if (INTERNAL.includes(u.role)) {
     // Vận hành, sale: không thấy lương, bảo hiểm, bảng lương, khoản chi lương
     return { ...db, staff: db.staff.map(s => { const o = { ...s }; for (const k of STAFF_PRIVATE) delete o[k]; return o; }), payrolls: [], insuranceRates: [], payrollSettings: undefined, commissions: [],
-      ledger: db.ledger.filter(l => !PAY_LEDGER.includes(l.cat)) };
+      ledger: db.ledger.filter(l => !PAY_LEDGER.includes(l.cat) && !CAP_LEDGER.includes(l.cat)), ...Object.fromEntries(CAP_COLLS.map(k => [k, []])), dividends: [], distPolicy: undefined, history: db.history ? { lockedUntil: db.history.lockedUntil, method: db.history.method, cutoff: db.history.cutoff, startDate: db.history.startDate } : undefined };
   }
   const out = { v: 1, log: [], kits: db.kits, ownerPrices: db.ownerPrices, capacity: {}, seededAt: db.seededAt, priceGroups: db.priceGroups };
   for (const c of COLLS) if (!out[c]) out[c] = [];
@@ -117,6 +119,16 @@ function project(db, u) {
     out.assets = db.assets.map(a => ({ ...a, cost: 0 })); out.unitAssets = db.unitAssets.filter(x => mine.has(x.unit)); out.assetMoves = db.assetMoves.filter(x => mine.has(x.unit)).map(x => ({ ...x, user: '' }));
     out.claims = db.claims.filter(c => mine.has(c.unit)).map(c => ({ ...c, guest: '', phone: '', checker: '' }));
     out.ledger = db.ledger.filter(l => [...mine].some(id => String(l.ref || '').startsWith('owner:' + id + ':'))).map(l => ({ id: l.id, date: l.date, type: l.type, amount: l.amount, ref: l.ref, cat: l.cat, party: '', note: l.note }));
+  } else if (u.role === 'tv') { // thành viên góp vốn: chỉ dữ liệu của mình + số liệu tổng hợp đã công bố
+    const me = u.link;
+    out.members = db.members.filter(m => m.id === me);
+    out.capitalAgreements = db.capitalAgreements.filter(a => a.member === me).map(a => ({ ...a, docs: '' }));
+    out.capitalTx = db.capitalTx.filter(x => x.member === me).map(x => ({ ...x, account: '', doc: '' }));
+    out.ownershipEvents = db.ownershipEvents.filter(e => e.status === 'Đã xác lập').map(e => ({ id: e.id, type: e.from === me || e.to === me ? e.type : 'Thay đổi cơ cấu', effDate: e.effDate, status: e.status, from: e.from === me ? me : '', to: e.to === me ? me : '', shares: { [me]: (e.shares || {})[me] || 0 } }));
+    out.profitRights = db.profitRights.filter(r => r.status === 'Hiệu lực' && (r.giver === me || r.receiver === me)).map(r => ({ ...r, docs: '', history: [] }));
+    out.dividends = db.dividends.filter(d => d.rows && d.rows[me]).map(d => ({ id: d.id, period: d.period, status: d.status, closeDate: d.closeDate, payDate: d.payDate, rows: { [me]: d.rows[me] }, outside: (d.outside || []).filter(o => o.to === me || o.from === me), amount: 0 }));
+    out.ledger = db.ledger.filter(l => String(l.ref || '').startsWith('div:') && String(l.ref).endsWith(':' + me)).map(l => ({ id: l.id, date: l.date, type: l.type, amount: l.amount, ref: l.ref, cat: l.cat, party: '', note: '' }));
+    out.memberReports = db.memberReports.slice(-6);
   } else if (u.role === 'ctv') {
     out.units = db.units.map(x => ({ id: x.id, building: x.building, type: x.type, guests: x.guests, mode: x.mode, status: x.status }));
     out.ticketProducts = db.ticketProducts; out.ticketLots = db.ticketLots.map(l => ({ ...l, cost: 0 }));
@@ -159,6 +171,7 @@ async function applyPatch(u, p) {
       for (const k of ['payrolls', 'insuranceRates', 'staff', 'commissions', 'commissionPolicies']) if (colls[k]) throw new HttpErr(403, 'Chỉ giám đốc và kế toán được sửa nhân sự, bảng lương, bảo hiểm, hoa hồng.');
       if (p.config && p.config.payrollSettings) throw new HttpErr(403, 'Không có quyền sửa cài đặt lương.');
       for (const up of colls.ledger?.upsert || []) if (PAY_LEDGER.includes(up?.item?.cat)) throw new HttpErr(403, 'Không có quyền ghi chi lương, bảo hiểm.');
+      for (const up of colls.ledger?.upsert || []) if (CAP_LEDGER.includes(up?.item?.cat) || up?.item?.cat === 'Chuyển tiền nội bộ') throw new HttpErr(403, 'Chỉ giám đốc, kế toán ghi vốn góp, chia lợi nhuận, chuyển nội bộ.');
     }
     // Tài sản, giá đền bù, phụ thu, chính sách hủy, mức cọc: chỉ giám đốc thiết lập
     if (u.role !== 'gd' && (colls.assets || colls.surchargeItems || colls.cancelPolicies || (p.config && p.config.depositSettings))) throw new HttpErr(403, 'Chỉ giám đốc được thiết lập giá đền bù, phụ thu, chính sách hủy và mức cọc.');
@@ -185,16 +198,53 @@ async function applyPatch(u, p) {
       }
     }
     // Kho: sale không sửa kho; phiếu nhập đã duyệt, phiếu xuất không sửa, không xoá; duyệt nhập kho, sửa giá trị CCDC chỉ giám đốc, kế toán
-    if (u.role === 'sale' && (colls.items || colls.stockIn || colls.issues || colls.tools || (p.config && (p.config.kits || p.config.kitBasis)))) throw new HttpErr(403, 'Sale không sửa kho vật tư.');
-    for (const k of ['stockIn', 'issues', 'tools']) if ((colls[k]?.del || []).length) throw new HttpErr(403, 'Không xoá chứng từ kho; lập chứng từ điều chỉnh.');
+    if (u.role === 'sale' && (colls.items || colls.stockIn || colls.issues || colls.tools || colls.stocktakes || (p.config && (p.config.kits || p.config.kitBasis)))) throw new HttpErr(403, 'Sale không sửa kho vật tư.');
+    for (const k of ['stockIn', 'issues', 'tools', 'stocktakes']) if ((colls[k]?.del || []).length) throw new HttpErr(403, 'Không xoá chứng từ kho; lập chứng từ điều chỉnh.');
     for (const up of colls.issues?.upsert || []) if (db.issues.find(x => x.id === up.item.id)) throw new HttpErr(409, 'Phiếu xuất kho đã lưu không sửa được.');
     for (const up of colls.stockIn?.upsert || []) { const r = up.item, old = db.stockIn.find(x => x.id === r.id);
       if (!old) { if (r.status !== 'Chờ duyệt' && !PAY_ROLES.includes(u.role)) throw new HttpErr(403, 'Phiếu nhập kho cần giám đốc hoặc kế toán duyệt.'); continue; }
       if (old.status !== 'Chờ duyệt' || stable({ ...old, status: 0, approvedBy: 0, approvedAt: 0 }) !== stable({ ...r, status: 0, approvedBy: 0, approvedAt: 0 })) throw new HttpErr(409, 'Phiếu nhập ' + r.id + ' đã duyệt, không sửa được.');
       if (!PAY_ROLES.includes(u.role)) throw new HttpErr(403, 'Chỉ giám đốc, kế toán duyệt phiếu nhập.'); }
-    for (const up of colls.tools?.upsert || []) { const t = up.item, old = db.tools.find(x => x.id === t.id); if (old && !PAY_ROLES.includes(u.role) && ['value', 'allocMonths', 'method', 'useDate', 'qty'].some(k => stable(old[k] ?? null) !== stable(t[k] ?? null))) throw new HttpErr(403, 'Giá trị, thời gian phân bổ CCDC chỉ giám đốc, kế toán sửa.'); }
+    for (const up of colls.tools?.upsert || []) { const t = up.item, old = db.tools.find(x => x.id === t.id); if (PAY_ROLES.includes(u.role)) continue;
+      if (!old) { if (t.status !== 'Chờ duyệt') throw new HttpErr(403, 'CCDC, tài sản mới cần giám đốc hoặc kế toán duyệt.'); continue; }
+      // vận hành chỉ được gửi đề nghị (thêm chứng từ chờ duyệt); không sửa giá trị, lịch phân bổ, tình trạng
+      const om = old.moves || [], nm = t.moves || [];
+      if (stable({ ...old, moves: 0, history: 0 }) !== stable({ ...t, moves: 0, history: 0 }) || nm.length < om.length || stable(nm.slice(0, om.length)) !== stable(om) || nm.slice(om.length).some(e => !e.pending)) throw new HttpErr(403, 'Giá trị, phân bổ, tình trạng CCDC chỉ giám đốc, kế toán sửa; vận hành gửi đề nghị chờ duyệt.'); }
+    for (const up of colls.stocktakes?.upsert || []) { const k = up.item, old = (db.stocktakes || []).find(x => x.id === k.id);
+      if (!old) { if (k.status !== 'Chờ duyệt' && !PAY_ROLES.includes(u.role)) throw new HttpErr(403, 'Phiếu kiểm kê cần duyệt.'); if (k.status === 'Đã duyệt') throw new HttpErr(409, 'Lập phiếu rồi mới duyệt.'); continue; }
+      if (old.status !== 'Chờ duyệt') throw new HttpErr(409, 'Phiếu kiểm kê ' + k.id + ' đã xử lý, không sửa được.');
+      if (!PAY_ROLES.includes(u.role)) throw new HttpErr(403, 'Chỉ giám đốc, kế toán duyệt kiểm kê.'); }
+    if (p.config && p.config.checkAcks && !PAY_ROLES.includes(u.role)) throw new HttpErr(403, 'Chỉ giám đốc, kế toán xác nhận xử lý sai lệch.');
+    // Khóa kỳ: không thêm chứng từ có ngày nghiệp vụ thuộc kỳ đã khóa; chỉ giám đốc khóa / mở kỳ
+    const LK = (db.history || {}).lockedUntil, inLock = d => LK && d && String(d).slice(0, 7) <= LK;
+    if (p.config && p.config.history && u.role !== 'gd' && stable((p.config.history || {}).lockedUntil ?? '') !== stable((db.history || {}).lockedUntil ?? '')) throw new HttpErr(403, 'Chỉ giám đốc khóa / mở kỳ.');
+    if (LK) {
+      for (const k of ['ledger', 'capitalTx', 'interestTx', 'stockIn', 'issues']) for (const up of colls[k]?.upsert || []) { const it = up.item, old = (db[k] || []).find(x => x.id === it.id); if (!old && (inLock(it.date) || inLock(it.period ? it.period + '-01' : ''))) throw new HttpErr(403, 'Kỳ ' + String(it.date).slice(0, 7) + ' đã khóa.'); }
+      for (const up of colls.bookings?.upsert || []) { const nw = up.item, old = db.bookings.find(x => x.id === nw.id) || {}; if ((nw.payments || []).slice((old.payments || []).length).some(x => inLock(x.date))) throw new HttpErr(403, 'Có chứng từ thu thuộc kỳ đã khóa.'); }
+    }
+    for (const up of colls.importBatches?.upsert || []) { const old = (db.importBatches || []).find(x => x.id === up.item.id); if (old && old.status !== 'Nháp') throw new HttpErr(409, 'Lô nhập đã xử lý không sửa được.'); }
+    // Vốn góp, sở hữu, quyền lợi, tiền gửi, chia lợi nhuận: chỉ giám đốc, kế toán; xác lập sở hữu, duyệt quyền lợi, chính sách, duyệt chia: giám đốc
+    if (!PAY_ROLES.includes(u.role) && (CAP_COLLS.some(k => colls[k]) || (p.config && (p.config.accounts || p.config.history || p.config.distPolicy)))) throw new HttpErr(403, 'Chỉ giám đốc, kế toán.');
+    if (CAP_COLLS.some(k => (colls[k]?.del || []).length)) throw new HttpErr(403, 'Không xoá hồ sơ vốn, quyền lợi, tiền gửi; lập chứng từ điều chỉnh.');
+    if (p.config && p.config.distPolicy && u.role !== 'gd') throw new HttpErr(403, 'Chỉ giám đốc thiết lập chính sách chia lợi nhuận.');
+    for (const k of ['capitalTx', 'interestTx', 'memberReports']) for (const up of colls[k]?.upsert || []) if ((db[k] || []).find(x => x.id === up.item.id)) throw new HttpErr(409, 'Chứng từ đã ghi không sửa được; lập chứng từ điều chỉnh.');
+    for (const up of colls.ownershipEvents?.upsert || []) { const e = up.item, old = (db.ownershipEvents || []).find(x => x.id === e.id);
+      if (old && old.status === 'Đã xác lập') throw new HttpErr(409, 'Biến động phần vốn đã xác lập không sửa; lập biến động điều chỉnh.');
+      if (e.status === 'Đã xác lập' && u.role !== 'gd') throw new HttpErr(403, 'Chỉ giám đốc xác lập thay đổi sở hữu.');
+      const tot = Object.values(e.shares || {}).reduce((t, x) => t + (+x || 0), 0); if (Math.abs(tot - 100) > 0.001) throw new HttpErr(400, 'Tổng tỷ lệ sở hữu phải bằng 100%.'); }
+    for (const up of colls.profitRights?.upsert || []) { const r = up.item, old = (db.profitRights || []).find(x => x.id === r.id);
+      if (!old) { if (r.status !== 'Chờ duyệt' && u.role !== 'gd') throw new HttpErr(403, 'Thỏa thuận quyền lợi cần giám đốc duyệt.'); continue; }
+      if (old.status === 'Chấm dứt') throw new HttpErr(409, 'Thỏa thuận đã chấm dứt.');
+      if (u.role !== 'gd') throw new HttpErr(403, 'Chỉ giám đốc duyệt, chấm dứt thỏa thuận quyền lợi.');
+      if (old.status === 'Hiệu lực' && (r.status !== 'Chấm dứt' || stable({ ...old, status: 0, endDate: 0, history: 0 }) !== stable({ ...r, status: 0, endDate: 0, history: 0 }))) throw new HttpErr(409, 'Thỏa thuận đang hiệu lực chỉ được chấm dứt theo hồ sơ.'); }
     // Báo cáo rủi ro: ngưỡng, chia lợi nhuận chỉ giám đốc; tiền gửi, phiếu cảnh báo giám đốc, kế toán
-    if (u.role !== 'gd' && ((p.config && p.config.riskSettings) || (colls.dividends?.upsert || []).some(up => !db.dividends.find(x => x.id === up.item.id) || stable({ ...db.dividends.find(x => x.id === up.item.id), status: 0 }) !== stable({ ...up.item, status: 0 })))) throw new HttpErr(403, 'Chỉ giám đốc sửa ngưỡng cảnh báo và duyệt chia lợi nhuận.');
+    if (u.role !== 'gd' && p.config && p.config.riskSettings) throw new HttpErr(403, 'Chỉ giám đốc sửa ngưỡng cảnh báo.');
+    const APPR = ['Đã duyệt', 'Trả một phần', 'Trả đủ'];
+    for (const up of colls.dividends?.upsert || []) { const d = up.item, old = (db.dividends || []).find(x => x.id === d.id);
+      if (!old) { if (APPR.includes(d.status) && u.role !== 'gd') throw new HttpErr(403, 'Chỉ giám đốc duyệt chia lợi nhuận.'); continue; }
+      if (APPR.includes(old.status)) { // đã duyệt: chỉ cập nhật trạng thái trả, ghi nhận thanh toán ngoài công ty
+        if (!APPR.includes(d.status) || stable({ ...old, status: 0, outside: 0, history: 0 }) !== stable({ ...d, status: 0, outside: 0, history: 0 }) || (d.outside || []).length < (old.outside || []).length) throw new HttpErr(409, 'Kỳ chia đã duyệt không sửa; xử lý sai sót bằng chứng từ điều chỉnh.'); continue; }
+      if (APPR.includes(d.status) && u.role !== 'gd') throw new HttpErr(403, 'Chỉ giám đốc duyệt chia lợi nhuận.'); }
     if (!PAY_ROLES.includes(u.role) && (colls.riskAlerts || colls.dividends || (p.config && p.config.cashSettings))) throw new HttpErr(403, 'Không có quyền.');
     if ((colls.dividends?.del || []).length || (colls.riskAlerts?.del || []).length) throw new HttpErr(403, 'Không xoá lịch sử cảnh báo, chia lợi nhuận.');
     // Hoa hồng: chính sách, điều kiện chỉ giám đốc sửa
@@ -205,6 +255,23 @@ async function applyPatch(u, p) {
       const nw = up && up.item; if (!nw) continue; const old = db.bookings.find(x => x.id === nw.id);
       if (!old) { if (nw.commOverride != null && nw.commOverride !== '') throw new HttpErr(403, 'Mức hoa hồng riêng cần giám đốc hoặc kế toán duyệt.'); if (u.role === 'ctv' && (nw.seller || nw.lead)) throw new HttpErr(403, 'Không hợp lệ.'); }
       else if (SALEF.some(k => stable(old[k] ?? null) !== stable(nw[k] ?? null))) throw new HttpErr(403, 'Đổi nhân viên bán, nguồn khách hoặc mức hoa hồng cần quản lý (giám đốc, kế toán) thực hiện.');
+    }
+    // Phụ thu: dòng đã ghi không xoá, không sửa; chỉ hủy (giám đốc, kế toán). Giá ngoài chính sách, khoản ngoài danh mục chỉ giám đốc cho hiệu lực.
+    for (const up of colls.bookings?.upsert || []) {
+      const nw = up && up.item; if (!nw) continue; const old = db.bookings.find(x => x.id === nw.id) || {}, ol = old.surcharges || [], nl = nw.surcharges || [];
+      const cat = N.surchargesOf(db).map(N.surNorm), grpPrice = (s, g) => g === 'ctv' ? +s.prices.ctv || +s.price || 0 : g === 'dt' ? +s.prices.dl || +s.price || 0 : +s.prices.le || +s.price || 0;
+      for (const o of ol) { const n = nl.find(x => x.id === o.id); if (!n) throw new HttpErr(409, 'Không xoá phụ thu đã ghi; dùng chức năng Hủy.'); if (stable(o) === stable(n)) continue;
+        const s0 = o.status || 'Hiệu lực', s1 = n.status || 'Hiệu lực';
+        if (s0 === 'Hủy') throw new HttpErr(409, 'Phụ thu đã hủy không sửa được.');
+        if (s1 === 'Hủy') { if (!PAY_ROLES.includes(u.role)) throw new HttpErr(403, 'Hủy phụ thu cần giám đốc hoặc kế toán.'); continue; }
+        if (s0 === 'Chờ duyệt' && s1 === 'Hiệu lực' && stable({ ...o, status: 0, history: 0, approvedBy: 0 }) === stable({ ...n, status: 0, history: 0, approvedBy: 0 })) { if (u.role !== 'gd') throw new HttpErr(403, 'Chỉ giám đốc duyệt phụ thu ngoài chính sách.'); continue; }
+        throw new HttpErr(409, 'Phụ thu đã ghi không sửa; hủy và lập khoản mới.'); }
+      for (const n of nl.filter(x => !ol.some(o => o.id === x.id))) {
+        if (+n.amount !== N.surCalc(n)) throw new HttpErr(400, 'Thành tiền phụ thu không khớp cách tính.');
+        if ((n.status || 'Hiệu lực') === 'Hủy') throw new HttpErr(409, 'Không lập khoản phụ thu ở trạng thái hủy.');
+        const s = n.code ? cat.find(x => x.id === n.code) : null; if (n.code && !s) throw new HttpErr(400, 'Mã phụ thu không có trong danh mục.');
+        const outPolicy = !s || +n.price !== grpPrice(s, nw.group);
+        if ((n.status || 'Hiệu lực') === 'Hiệu lực' && outPolicy && u.role !== 'gd') throw new HttpErr(403, 'Phụ thu ngoài danh mục hoặc khác bảng giá cần giám đốc duyệt.'); }
     }
     // Sổ hoa hồng: bút toán không xoá, không sửa số tiền; chỉ chuyển Chờ duyệt → Đã duyệt / Từ chối; khoản tăng chỉ giám đốc duyệt
     if ((colls.commissions?.del || []).length) throw new HttpErr(403, 'Không xoá bút toán hoa hồng; điều chỉnh bằng bút toán mới.');
@@ -373,9 +440,9 @@ const routes = {
   'POST /api/users': async (req, res, u) => {
     need(u, ['gd']); const b = await body(req, 1e4);
     const role = String(b.role || ''); if (!ROLES[role]) throw new HttpErr(400, 'Vai trò không hợp lệ.');
-    const fields = { name: String(b.name || '').trim().slice(0, 80), role, link: ['cn', 'ctv'].includes(role) ? String(b.link || '') : '', active: b.active !== false };
+    const fields = { name: String(b.name || '').trim().slice(0, 80), role, link: ['cn', 'ctv', 'tv'].includes(role) ? String(b.link || '') : '', active: b.active !== false };
     if (!fields.name) throw new HttpErr(400, 'Nhập họ tên.');
-    if (['cn', 'ctv'].includes(role) && !fields.link) throw new HttpErr(400, 'Chọn chủ nhà / CTV liên kết.');
+    if (['cn', 'ctv', 'tv'].includes(role) && !fields.link) throw new HttpErr(400, 'Chọn chủ nhà / CTV / thành viên liên kết.');
     if (b.id) {
       if (+b.id === u.id && (fields.role !== 'gd' || !fields.active)) throw new HttpErr(400, 'Không thể tự hạ quyền hoặc khoá chính mình.');
       await pool.query('update users set name=$1, role=$2, link=$3, active=$4 where id=$5', [fields.name, fields.role, fields.link, fields.active, +b.id]);
