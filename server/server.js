@@ -224,6 +224,13 @@ async function applyPatch(u, p) {
         if (k === 'cancels' && add.some(x => x.override) && u.role !== 'gd') throw new HttpErr(403, 'Xử lý hủy theo thỏa thuận riêng cần giám đốc.');
         if (k === 'payments' && add.some(x => x.transfer) && !PAY_ROLES.includes(u.role)) throw new HttpErr(403, 'Chỉ giám đốc, kế toán được chuyển cọc.');
       }
+      // Block tạm giữ căn: gia hạn theo quyền (kinh doanh 1 lần, tối đa số giờ giữ chỗ cấu hình; còn lại giám đốc)
+      const extN = L => (L || []).filter(x => x && x.what === 'Gia hạn').length;
+      if (old.id && extN(nw.holdLog) > extN(old.holdLog) && u.role !== 'gd') {
+        const maxMs = (+((db.salesSettings || {}).holdHours) || 24) * 3600e3 + 120e3, ext = extN(nw.holdLog);
+        if (u.role !== 'sale' || ext > 1 || Date.parse(nw.holdUntil) - Math.max(Date.now(), Date.parse(old.holdUntil) || 0) > maxMs) throw new HttpErr(403, 'Vượt quyền gia hạn Block ' + nw.id + '; cần giám đốc.');
+      }
+      if (!old.id && nw.status === 'Giữ chỗ' && nw.holdUntil && u.role !== 'gd' && Date.parse(nw.holdUntil) - Date.now() > (+((db.salesSettings || {}).holdHours) || 24) * 3600e3 + 120e3 && nw.holdBy) throw new HttpErr(403, 'Hạn Block vượt thời gian giữ chỗ cho phép; cần giám đốc.');
     }
     // Kho: sale không sửa kho; phiếu nhập đã duyệt, phiếu xuất không sửa, không xoá; duyệt nhập kho, sửa giá trị CCDC chỉ giám đốc, kế toán
     if (u.role === 'sale' && (colls.items || colls.stockIn || colls.issues || colls.tools || colls.stocktakes || colls.docDrafts || (p.config && (p.config.kits || p.config.kitBasis)))) throw new HttpErr(403, 'Sale không sửa kho vật tư.');
