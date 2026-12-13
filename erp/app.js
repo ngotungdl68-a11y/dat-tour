@@ -3726,7 +3726,7 @@ function cbFilt(L) { const f = st.filter.cb || {}, q = normName(f.q || ''), T0 =
     && (!f.from || (a.openedAt || '').slice(0, 10) >= f.from) && (!f.to || (a.openedAt || '').slice(0, 10) <= f.to) && (!f.mine || cbMine(a))
     && (!q || normName([a.title, a.detail, cbRefs(a), cbWho(a), a.id].join(' ')).includes(q))); }
 V['canh-bao'] = () => {
-  cbLocalSync(true); const tab = st.filter.cbTab || 'ds';
+  cbLocalSync(true); { const cp = document.getElementById('cbPop'); if (cp) cp.hidden = true; } const tab = st.filter.cbTab || 'ds';
   const L = cbList(), O = L.filter(a => a.status !== 'Đã hoàn thành'), T0 = cbNow().slice(0, 10), f = st.filter.cb || { st: 'open' }; if (!st.filter.cb) st.filter.cb = f;
   const cnt = { tong: O.length, khan: O.filter(a => a.lv === 'khan').length, nay: O.filter(a => a.lv === 'nay').length, sap: O.filter(a => a.lv === 'sap').length, qua: O.filter(a => a.due && a.due < cbNow()).length, xong: L.filter(a => a.status === 'Đã hoàn thành' && (a.closedAt || '').slice(0, 10) === T0).length };
   const K = [['khan', 'Khẩn cấp', cnt.khan, 'Xử lý ngay', 'r', 'warn', { lv: 'khan', st: 'open' }], ['nay', 'Cần xử lý hôm nay', cnt.nay, 'Trong ngày', 'o', 'clock', { lv: 'nay', st: 'open' }], ['sap', 'Sắp đến hạn', cnt.sap, 'Trong 7 ngày', 'b', 'cal', { lv: 'sap', st: 'open' }], ['qua', 'Quá hạn', cnt.qua, 'Đã qua hạn xử lý', 'r2', 'hist', { han: 'qua', st: 'open' }], ['tong', 'Tổng chưa xử lý', cnt.tong, 'Tất cả nhóm', 'n', 'list', { st: 'open' }], ['xong', 'Đã hoàn thành', cnt.xong, 'Hôm nay', 'g', 'award', { st: 'Đã hoàn thành', from: T0 }]];
@@ -3793,9 +3793,9 @@ function bellRender() { const b = $('bellBtn'); if (!b) return; cbLocalSync(); c
 function bellPanel() { const p = $('bellPanel'), O = cbOpen().sort((x, y) => (!!(x.reads || {})[cbUid()] - !!(y.reads || {})[cbUid()]) || (y.score || 0) - (x.score || 0)).slice(0, 15);
   p.innerHTML = `<div class="bph"><b>Thông báo</b><button class="btn ghost sm" data-act="cb-readall">Đánh dấu đã đọc</button></div>${O.length ? O.map(a => { const [lt, lc] = cbLeft(a); return `<button class="bpi ${a.lv}${(a.reads || {})[cbUid()] ? '' : ' unread'}" data-act="cb-bell" data-id="${esc(a.id)}">${svgI(CB_ICON[a.grp])}<span><b>${esc(a.title)}</b><small>${esc(a.detail || '')}</small><em class="due ${lc}">${esc(lt)}</em> <em class="stt">${esc(a.status)}</em></span></button>`; }).join('') : '<p class="mute" style="padding:12px">Không có việc cần xử lý.</p>'}<a class="bpall" href="#canh-bao">Xem tất cả cảnh báo</a>`; }
 function cbPopup(O) { let seen = {}; try { seen = JSON.parse(localStorage.getItem('nestar-cb-pop') || '{}'); } catch (_) {} const C = N.alertCfg(db), now = Date.now();
-  if (!$('modal').hidden) return;
+  if (!$('modal').hidden || st.route === 'canh-bao' || now - (seen._last || 0) < C.remindMin * 60e3) return; // đang xem màn hình Cảnh báo hoặc vừa nhắc: không bật thêm
   const a = O.filter(x => x.lv === 'khan' && cbMine(x) && (!seen[x.id] || now - seen[x.id] > C.remindMin * 60e3)).sort((p, q) => (q.score || 0) - (p.score || 0))[0];
-  const box = $('cbPop'); if (!a || !box || !$('modal').hidden) return; seen[a.id] = now; try { localStorage.setItem('nestar-cb-pop', JSON.stringify(seen)); } catch (_) {}
+  const box = $('cbPop'); if (!a || !box || !$('modal').hidden) return; seen[a.id] = now; seen._last = now; try { localStorage.setItem('nestar-cb-pop', JSON.stringify(seen)); } catch (_) {}
   const [lt, lc] = cbLeft(a); box.innerHTML = `<div class="cpi">${svgI('warn')}<span><small>Khẩn cấp${(a.reads || {})[cbUid()] ? ' · nhắc lại' : ''}</small><b>${esc(a.title)}</b><em>${esc(a.detail || '')}</em><em class="due ${lc}">${esc(lt)}</em></span><button class="iconbtn" data-act="cb-popx" aria-label="Đóng">✕</button></div><div class="cbacts"><button class="btn sm" data-act="cb-go" data-id="${esc(a.id)}">${esc((a.act || [])[2] || 'Mở')}</button><button class="btn ghost sm" data-act="cb-open" data-id="${esc(a.id)}">Chi tiết</button></div>`; box.hidden = false; }
 (() => { const tools = document.querySelector('.top .tools'); if (!tools) return; const w = document.createElement('div'); w.className = 'bellw'; w.innerHTML = '<button type="button" class="bell" id="bellBtn" aria-label="Thông báo"></button><div id="bellPanel" class="bellp" hidden></div>'; tools.prepend(w);
   const pop = document.createElement('div'); pop.id = 'cbPop'; pop.className = 'cbpop'; pop.hidden = true; document.body.appendChild(pop);
@@ -4179,11 +4179,15 @@ function render() {
   let r = (location.hash || '').slice(1);
   if (!allowed(r)) r = (st.sub && SUBR[st.sub] && SUBR[st.sub].home) || ALL.find(x => x[2].split(' ').includes(st.role) && allowed(x[0]))[0];
   st.route = r;
+  // Cảnh báo: lọc / cập nhật không làm trang nhảy về đầu, dải nhóm giữ nguyên vị trí
+  const keepCb = r === 'canh-bao' && st._lastRoute === 'canh-bao' ? (() => { const g = document.querySelector('.cbgrp'); return g ? { gl: g.scrollLeft, off: g.getBoundingClientRect().top } : null; })() : null; st._lastRoute = r;
+  $('main').style.paddingBottom = '';
   if (useMenu90()) { $('nav').innerHTML = nav90(r); document.body.classList.add('m90'); sideUser(); } else $('nav').innerHTML = MENU.map(([g, items]) => { const its = items.filter(x => x[2].split(' ').includes(st.role)); return its.length ? `<h4>${g}</h4>` + its.map(([k, l]) => `<a href="#${k}"${k === r ? ' aria-current="page"' : ''}>${l}</a>`).join('') : ''; }).join('');
   $('title').textContent = (useMenu90() && st._m90 ? MENU90[st._m90.split('.')[0]][2][st._m90.split('.')[1]][0] : '') || ALL.find(x => x[0] === r)[1];
   document.title = $('title').textContent + ' — NESTAR ERP';
   if (PAYR() && ['tong-quan', 'nhan-su', 'bao-cao', 'cong-no'].includes(r)) setTimeout(autoReconcile, 0);
   try { $('main').innerHTML = V[r](); } catch (e) { console.error(e); $('main').innerHTML = '<div class="empty">Không hiển thị được màn hình này: ' + esc(e.message) + '</div>'; }
+  if (keepCb) { const g2 = document.querySelector('.cbgrp'); if (g2) { g2.scrollLeft = keepCb.gl; const want = g2.getBoundingClientRect().top + scrollY - keepCb.off, max = document.documentElement.scrollHeight - innerHeight; if (want > max) $('main').style.paddingBottom = Math.ceil(want - max) + 'px'; window.scrollTo(0, Math.max(0, want)); } }
   try { localStorage.setItem('nestar-erp-ui', JSON.stringify({ role: st.role, who: st.who, month: st.month, filter: st.filter, sel: st.sel })); } catch (_) {}
   $('side').classList.remove('open');
   try { bellRender(); } catch (e) { console.error(e); }
