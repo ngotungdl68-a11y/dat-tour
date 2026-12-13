@@ -105,7 +105,7 @@ function projectDon(db, u) { // Nhân viên dọn phòng: chỉ việc được 
   for (const c of COLLS) out[c] = [];
   out.jobs = db.jobs.filter(j => j.source === 'internal' && [].concat(j.staff || []).includes(u.link)).map(j => ({ id: j.id, unit: j.unit, booking: j.booking, type: j.type, date: j.date, time: j.time, status: j.status, source: j.source, staff: j.staff, note: j.note }));
   const bids = new Set(out.jobs.map(j => j.booking)), uids = new Set(out.jobs.map(j => j.unit));
-  out.units = db.units.map(x => ({ id: x.id, building: x.building, type: x.type, status: x.status, mode: x.mode, guests: x.guests }));
+  out.units = db.units.map(x => ({ id: x.id, building: x.building, type: x.type, status: x.status, mode: x.mode, guests: x.guests, locks: (x.locks || []).map(l => ({ id: l.id, from: l.from, to: l.to, status: l.status, reason: l.reason })) }));
   out.bookings = db.bookings.filter(b => bids.has(b.id)).map(b => ({ id: b.id, status: b.status, group: b.group, customer: '', guest: '', createdAt: b.createdAt, payments: [], items: b.items.filter(i => i.kind === 'room' && uids.has(i.unit)).map(i => ({ kind: 'room', unit: i.unit, from: i.from, to: i.to, nights: [], amount: 0 })) }));
   out.inspections = (db.inspections || []).filter(x => x.inspector === u.link || uids.has(x.unit));
   out.items = db.items.map(i => ({ id: i.id, name: i.name, unit: i.unit, pack: i.pack, min: i.min, cost: 0, ownerPrice: 0 }));
@@ -153,7 +153,7 @@ function project(db, u) {
     out.ledger = db.ledger.filter(l => String(l.ref || '').startsWith('div:') && String(l.ref).endsWith(':' + me)).map(l => ({ id: l.id, date: l.date, type: l.type, amount: l.amount, ref: l.ref, cat: l.cat, party: '', note: '' }));
     out.memberReports = db.memberReports.slice(-6);
   } else if (u.role === 'ctv') {
-    out.units = db.units.map(x => ({ id: x.id, building: x.building, type: x.type, guests: x.guests, mode: x.mode, status: x.status }));
+    out.units = db.units.map(x => ({ id: x.id, building: x.building, type: x.type, guests: x.guests, mode: x.mode, status: x.status, locks: (x.locks || []).map(l => ({ id: l.id, from: l.from, to: l.to, status: l.status, reason: l.reason })) }));
     out.ticketProducts = db.ticketProducts; out.ticketLots = db.ticketLots.map(l => ({ ...l, cost: 0 }));
     out.customers = db.customers.filter(c => c.id === u.link);
     out.bookings = db.bookings.filter(b => N.isActive(b) || b.customer === u.link).map(b => b.customer === u.link ? b : maskB(b, () => true));
@@ -421,6 +421,14 @@ async function applyPatch(u, p) {
     const qtyKey = b => stable({ on: N.occupies(b), it: (b.items || []).map(i => [i.kind, i.unit, i.from, i.to, i.product, i.date, i.qty, i.rooms, i.lot, i.type, ['Hủy', 'Hoàn tiền'].includes(i.status)]) });
     const unchanged = b => { const old = db.bookings.find(x => x.id === b.id); return old && qtyKey(old) === qtyKey(b); }; // chỉ đổi trạng thái dòng / thanh toán: không kiểm tra lại quỹ cũ
     for (const up of P.colls.bookings?.upsert || []) { if (unchanged(up.item)) continue; const o = overlapIn(merged, up.item); if (o) throw new HttpErr(409, `Căn ${o.unit} đã có booking ${o.other} trùng ngày.`); }
+    // Lịch khóa bán / bảo trì: không đặt, giữ, đổi, gia hạn vào thời gian căn đang khóa
+    const unitsM = db.units.map(x => ((P.colls.units?.upsert || []).find(up => up.item.id === x.id) || {}).item || x).concat((P.colls.units?.upsert || []).map(up => up.item).filter(x => !db.units.some(y => y.id === x.id)));
+    for (const up of P.colls.bookings?.upsert || []) { if (unchanged(up.item) || !N.occupies(up.item)) continue; const old = db.bookings.find(x => x.id === up.item.id), oldK = new Set(((old && N.occupies(old) && old.items) || []).filter(i => i.kind === 'room').map(i => [i.unit, i.from, i.to].join('|')));
+      for (const i of up.item.items || []) { if (i.kind !== 'room' || ['Hủy', 'Hoàn tiền'].includes(i.status) || oldK.has([i.unit, i.from, i.to].join('|'))) continue; const l = N.lockOn(unitsM.find(x => x.id === i.unit), i.from, i.to); if (l) throw new HttpErr(409, `Căn ${i.unit} đang khóa bán / bảo trì${l.from ? ' từ ' + N.fmtD(l.from) : ''}${l.to ? ' đến ' + N.fmtD(l.to) : ''}${l.reason ? ' (' + l.reason + ')' : ''}.`); } }
+    for (const up of P.colls.units?.upsert || []) { const nu = up.item, old = db.units.find(x => x.id === nu.id) || {}; if (stable(old.locks || []) === stable(nu.locks || []) && old.status === nu.status) continue;
+      if (stable(old.locks || []) !== stable(nu.locks || []) && !['gd', 'vh', 'kt'].includes(u.role)) throw new HttpErr(403, 'Chỉ giám đốc, vận hành, kế toán khóa / mở khóa căn.');
+      const oldIds = new Set(N.unitLocks(old).map(l => stable(l)));
+      for (const l of N.unitLocks(nu).filter(l => !l.legacy && !oldIds.has(stable(l)))) { const b = merged.find(b => N.occupies(b) && b.items.some(i => i.kind === 'room' && i.unit === nu.id && !['Hủy', 'Hoàn tiền'].includes(i.status) && (!l.from || l.from < i.to) && (!l.to || i.from <= l.to) && !(b.status === 'Hoàn thành'))); if (b) throw new HttpErr(409, `Căn ${nu.id} có booking ${b.id} trong thời gian khóa; đổi căn hoặc đổi ngày booking trước.`); } }
     for (const up of P.colls.bookings?.upsert || []) { if (unchanged(up.item)) continue; const e = N.capacityIssue({ ...db, bookings: merged }, up.item); if (e) throw new HttpErr(409, e); } // khóa quỹ vé, sức chứa dịch vụ tại máy chủ
     // Ghi
     const by = u.username, before = {};
@@ -513,13 +521,13 @@ async function webOrder(o, ip) {
     await c.query('begin'); await c.query('select pg_advisory_xact_lock(4242)');
     const { db } = await loadAll(c);
     const items = [], ok = d => /^\d{4}-\d{2}-\d{2}$/.test(d || '');
-    let unit = db.units.find(x => x.id === s(o.unit)) || db.units.find(x => x.type === s(o.unitType) && x.status !== 'Bảo trì');
+    let unit = db.units.find(x => x.id === s(o.unit)) || db.units.find(x => x.type === s(o.unitType) && x.status !== 'Bảo trì' && !(ok(o.from) && ok(o.to) && N.lockOn(x, o.from, o.to)));
     if (unit && ok(o.from) && ok(o.to) && o.to > o.from && N.diff(o.from, o.to) <= 60) { const q = N.quoteStay(db, unit, o.from, o.to, 'le'); items.push({ kind: 'room', unit: unit.id, from: o.from, to: o.to, nights: plain(q.nights), amount: q.total }); }
     const qty = Math.min(60, Math.max(0, parseInt(o.qty) || 0)), prod = db.ticketProducts.find(p => p.id === s(o.product));
     if (prod && qty && ok(o.tdate)) { const lot = N.pickLot(db, prod.id, qty, o.tdate); items.push({ kind: 'ticket', product: prod.id, date: o.tdate, qty, price: prod.prices.le, amount: qty * prod.prices.le, lot: lot ? lot.id : '' }); }
     const room = items.find(i => i.kind === 'room'), ov = room && overlapIn(db.bookings.concat([{ id: '_new', status: 'Xác nhận', items: [room] }]), { id: '_new', status: 'Xác nhận', items: [room] });
     const id = nextNum(db.bookings.map(b => b.id), 'BK-', 6);
-    const note = ['Đơn từ website', s(o.note), o.email ? 'Email: ' + s(o.email) : '', o.guests ? s(o.guests) + ' khách' : '', ov ? 'CẢNH BÁO: trùng lịch với ' + ov.other + ' — chọn căn khác' : '', !items.length ? 'Khách gửi: ' + s(o.unitType || o.productName || o.kind) : ''].filter(Boolean).join(' · ');
+    const note = ['Đơn từ website', s(o.note), o.email ? 'Email: ' + s(o.email) : '', o.guests ? s(o.guests) + ' khách' : '', ov ? 'CẢNH BÁO: trùng lịch với ' + ov.other + ' — chọn căn khác' : '', room && N.lockOn(unit, room.from, room.to) ? 'CẢNH BÁO: căn đang khóa bán / bảo trì — chọn căn khác' : '', !items.length ? 'Khách gửi: ' + s(o.unitType || o.productName || o.kind) : ''].filter(Boolean).join(' · ');
     const b = { id, webId: s(o.id), customer: db.customers.some(x => x.id === 'KH001') ? 'KH001' : '', guest: name, phone, group: 'le', source: 'Website', items, payments: [], status: 'Báo giá', createdAt: N.today(), note, commission: 0 };
     await putDoc(c, 'bookings', id, b, 'website');
     await c.query('insert into web_orders(ip,data,booking_id) values($1,$2,$3)', [ip, JSON.stringify(o), id]);
