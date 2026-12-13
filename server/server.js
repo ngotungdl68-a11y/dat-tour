@@ -24,7 +24,7 @@ const plain = x => JSON.parse(JSON.stringify(x));
 
 const ROLES = { gd: 'Giám đốc', kt: 'Kế toán', vh: 'Quản lý vận hành', sale: 'Sale / Admin booking', cn: 'Chủ nhà', ctv: 'CTV / đại lý', tv: 'Thành viên góp vốn' };
 const INTERNAL = ['gd', 'kt', 'vh', 'sale'];
-const COLLS = ['priceGroups', 'units', 'owners', 'contracts', 'ownerContracts', 'staff', 'teams', 'items', 'laundryPrices', 'ticketProducts', 'ticketContracts', 'ticketLots', 'customers', 'bookings', 'jobs', 'issues', 'laundry', 'stockIn', 'utilities', 'ledger', 'statements', 'payrolls', 'insuranceRates', 'commissionPolicies', 'commissions', 'assets', 'unitAssets', 'assetMoves', 'surchargeItems', 'cancelPolicies', 'claims', 'tools', 'riskAlerts', 'dividends', 'stocktakes', 'members', 'capitalAgreements', 'capitalTx', 'ownershipEvents', 'profitRights', 'bankDeposits', 'interestTx', 'memberReports', 'importBatches', 'docDrafts', 'services', 'combos', 'suppliers', 'allotments', 'partnerDeposits', 'commIncome', 'invoices', 'guestRegs', 'inspections', 'purchaseReqs', 'orgUnits', 'laborContracts', 'attendance', 'kpis', 'trainings', 'mktChannels', 'mktContents', 'mktCampaigns', 'leads', 'mktCosts'];
+const COLLS = ['priceGroups', 'units', 'owners', 'contracts', 'ownerContracts', 'staff', 'teams', 'items', 'laundryPrices', 'ticketProducts', 'ticketContracts', 'ticketLots', 'customers', 'bookings', 'jobs', 'issues', 'laundry', 'stockIn', 'utilities', 'ledger', 'statements', 'payrolls', 'insuranceRates', 'commissionPolicies', 'commissions', 'assets', 'unitAssets', 'assetMoves', 'surchargeItems', 'cancelPolicies', 'claims', 'tools', 'riskAlerts', 'dividends', 'stocktakes', 'members', 'capitalAgreements', 'capitalTx', 'ownershipEvents', 'profitRights', 'bankDeposits', 'interestTx', 'memberReports', 'importBatches', 'docDrafts', 'services', 'combos', 'suppliers', 'allotments', 'partnerDeposits', 'commIncome', 'invoices', 'guestRegs', 'inspections', 'purchaseReqs', 'orgUnits', 'laborContracts', 'attendance', 'kpis', 'trainings', 'mktChannels', 'mktContents', 'mktCampaigns', 'leads', 'mktCosts', 'alertStates'];
 const CONFIG = ['kits', 'ownerPrices', 'capacity', 'seededAt', 'payrollSettings', 'commissionSettings', 'depositSettings', 'assetTemplates', 'kitBasis', 'riskSettings', 'cashSettings', 'checkAcks', 'accounts', 'history', 'distPolicy', 'salesSettings', 'migration', 'approvalSettings', 'opsSettings', 'docTemplates'];
 const PAY_ROLES = ['gd', 'kt'];
 // Vai trò con: quyền nền theo vai trò chính, giới hạn thêm bộ dữ liệu được ghi
@@ -97,11 +97,29 @@ const limited = (key, max, ms) => { const now = Date.now(); const a = (fails.get
 const hit = key => { const a = fails.get(key) || []; a.push(Date.now()); fails.set(key, a); };
 
 // ---------- Phạm vi dữ liệu theo vai trò ----------
+// Cảnh báo: chỉ người có quyền theo vai trò mới thấy; dọn phòng chỉ thấy việc giao cho mình; marketing chỉ nhóm marketing
+const alertVisible = (a, u) => { if (u.role === 'gd') return true; if (!String(a.roles || '').split(' ').includes(u.role)) return false; if (u.sub === 'don') return !!u.link && (a.staff || []).includes(u.link); if (u.sub === 'mkt') return a.grp === 'mkt'; return true; };
+function projectDon(db, u) { // Nhân viên dọn phòng: chỉ việc được phân công và thông tin cần để làm việc
+  const out = { v: 1, log: [], kits: db.kits, capacity: {}, seededAt: db.seededAt, priceGroups: db.priceGroups, opsSettings: db.opsSettings };
+  for (const c of COLLS) out[c] = [];
+  out.jobs = db.jobs.filter(j => j.source === 'internal' && [].concat(j.staff || []).includes(u.link)).map(j => ({ id: j.id, unit: j.unit, booking: j.booking, type: j.type, date: j.date, time: j.time, status: j.status, source: j.source, staff: j.staff, note: j.note }));
+  const bids = new Set(out.jobs.map(j => j.booking)), uids = new Set(out.jobs.map(j => j.unit));
+  out.units = db.units.map(x => ({ id: x.id, building: x.building, type: x.type, status: x.status, mode: x.mode, guests: x.guests }));
+  out.bookings = db.bookings.filter(b => bids.has(b.id)).map(b => ({ id: b.id, status: b.status, group: b.group, customer: '', guest: '', createdAt: b.createdAt, payments: [], items: b.items.filter(i => i.kind === 'room' && uids.has(i.unit)).map(i => ({ kind: 'room', unit: i.unit, from: i.from, to: i.to, nights: [], amount: 0 })) }));
+  out.inspections = (db.inspections || []).filter(x => x.inspector === u.link || uids.has(x.unit));
+  out.items = db.items.map(i => ({ id: i.id, name: i.name, unit: i.unit, pack: i.pack, min: i.min, cost: 0, ownerPrice: 0 }));
+  out.staff = db.staff.filter(x => x.id === u.link).map(x => ({ id: x.id, name: x.name, dept: x.dept }));
+  out.trainings = db.trainings || [];
+  out.alertStates = (db.alertStates || []).filter(a => alertVisible(a, u));
+  return out;
+}
 function project(db, u) {
-  if (PAY_ROLES.includes(u.role)) return db;
+  if (u.sub === 'don') return projectDon(db, u);
+  if (u.role === 'gd') return db;
+  if (PAY_ROLES.includes(u.role)) return { ...db, guestRegs: [], alertStates: (db.alertStates || []).filter(a => alertVisible(a, u)) }; // kế toán không xem hồ sơ lưu trú
   if (INTERNAL.includes(u.role)) {
     // Vận hành, sale: không thấy lương, bảo hiểm, bảng lương, khoản chi lương
-    return { ...db, staff: db.staff.map(s => { const o = { ...s }; for (const k of STAFF_PRIVATE) delete o[k]; return o; }), payrolls: [], insuranceRates: [], payrollSettings: undefined, commissions: [], laborContracts: [], guestRegs: u.role === 'vh' ? db.guestRegs : [],
+    return { ...db, staff: db.staff.map(s => { const o = { ...s }; for (const k of STAFF_PRIVATE) delete o[k]; return o; }), payrolls: [], insuranceRates: [], payrollSettings: undefined, commissions: [], laborContracts: [], guestRegs: u.role === 'vh' ? db.guestRegs : [], alertStates: (db.alertStates || []).filter(a => alertVisible(a, u)),
       ledger: db.ledger.filter(l => !PAY_LEDGER.includes(l.cat) && !CAP_LEDGER.includes(l.cat)), ...Object.fromEntries(CAP_COLLS.map(k => [k, []])), dividends: [], distPolicy: undefined, history: db.history ? { lockedUntil: db.history.lockedUntil, method: db.history.method, cutoff: db.history.cutoff, startDate: db.history.startDate } : undefined };
   }
   const out = { v: 1, log: [], kits: db.kits, ownerPrices: db.ownerPrices, capacity: {}, seededAt: db.seededAt, priceGroups: db.priceGroups };
@@ -223,6 +241,7 @@ async function applyPatch(u, p) {
     // Danh mục dịch vụ, combo, chính sách thanh toán, lịch giá: giám đốc
     if (u.role !== 'gd' && (colls.services || colls.combos || (p.config && p.config.salesSettings))) throw new HttpErr(403, 'Chỉ giám đốc sửa danh mục dịch vụ, combo, chính sách bán.');
     if ((colls.services?.del || []).length || (colls.combos?.del || []).length) throw new HttpErr(403, 'Không xoá dịch vụ, combo; chuyển sang ngừng bán.');
+    if (colls.alertStates) throw new HttpErr(403, 'Cảnh báo do hệ thống quản lý; dùng nút xử lý trên màn hình Cảnh báo.');
     // Bộ dữ liệu đợt 2–5: quyền ghi theo vai trò; không xoá hồ sơ (chuyển trạng thái)
     for (const [k, r] of Object.entries(NEW_WRITE)) if (colls[k]) {
       if ((colls[k].del || []).length) throw new HttpErr(403, 'Không xoá hồ sơ; chuyển trạng thái để giữ lịch sử.');
@@ -408,7 +427,44 @@ async function applyPatch(u, p) {
     await c.query('commit');
     const seqs = {};
     for (const [coll, ch] of Object.entries(P.colls)) { const ids = (ch.upsert || []).map(x => String(x.item.id)); if (!ids.length) continue; const { rows } = await pool.query('select id, seq from docs where coll=$1 and id = any($2)', [coll, ids]); seqs[coll] = Object.fromEntries(rows.map(r => [r.id, +r.seq])); }
+    alertSoon();
     return { ok: true, remap, seqs, version: await maxSeq() };
+  } catch (e) { await c.query('rollback').catch(() => {}); throw e; } finally { c.release(); }
+}
+
+// ---------- Cảnh báo & nhắc việc: máy chủ là nơi ghi duy nhất ----------
+let alertTimer = null, alertBusy = false, alertAgain = false;
+function serverAlerts(db, users, now) { // cảnh báo cần bảng tài khoản (chỉ máy chủ có)
+  const T = now.slice(0, 10), out = [];
+  for (const x of users) { if (!x.active || !x.link) continue; const s = (db.staff || []).find(y => y.id === x.link); const end = s && (s.leaveDate || s.endDate || (s.active === false ? T : '')); if (end && end <= T) out.push({ key: 'sl-tk:' + x.username, grp: 'sl', title: 'Tài khoản nhân viên đã nghỉ việc chưa khóa', ref: { doc: x.username }, detail: x.username + ' · ' + s.name + ' nghỉ từ ' + N.fmtD(end), due: T + 'T17:00', roles: 'gd', dept: 'Quản trị', staff: [], mgr: '', act: ['m90-go', 'tai-khoan|', 'Khóa tài khoản'], w: { legal: 0.5 }, money: 0 }); }
+  for (const a of out) { a.score = N.alertScore(a, now); a.level = N.alertLevel(a, now); }
+  return out;
+}
+async function alertRun() {
+  if (alertBusy) { alertAgain = true; return; } alertBusy = true; const c = await pool.connect();
+  try { await c.query('begin'); await c.query('select pg_advisory_xact_lock(4242)'); const { db } = await loadAll(c); const now = N.vnNow();
+    const { rows: users } = await c.query('select username, role, link, active from users');
+    const ch = N.alertSync(db, now, serverAlerts(db, users, now)); for (const s of ch) await putDoc(c, 'alertStates', s.id, plain(s), 'Hệ thống'); await c.query('commit');
+  } catch (e) { await c.query('rollback').catch(() => {}); console.error('Cảnh báo:', e.message); } finally { c.release(); alertBusy = false; if (alertAgain) { alertAgain = false; alertSoon(); } }
+}
+function alertSoon() { clearTimeout(alertTimer); alertTimer = setTimeout(alertRun, 1500); }
+async function alertAction(u, b) {
+  if (!INTERNAL.includes(u.role)) throw new HttpErr(403, 'Không có quyền.');
+  if (b.act === 'read' && Array.isArray(b.ids)) { const c = await pool.connect(); // đánh dấu đã đọc nhiều thông báo (không đổi trạng thái xử lý)
+    try { await c.query('begin'); await c.query('select pg_advisory_xact_lock(4242)'); const { rows } = await c.query("select data from docs where coll='alertStates' and id = any($1) and not deleted", [b.ids.slice(0, 100).map(String)]);
+      for (const r of rows) { if (!alertVisible(r.data, u)) continue; const x = N.alertAct(r.data, 'read', '', String(u.id), N.vnNow()); await putDoc(c, 'alertStates', r.data.id, x, u.username); }
+      await c.query('commit'); return { ok: true, version: await maxSeq() }; } catch (e) { await c.query('rollback').catch(() => {}); throw e; } finally { c.release(); } }
+  const c = await pool.connect();
+  try { await c.query('begin'); await c.query('select pg_advisory_xact_lock(4242)');
+    const { rows } = await c.query("select data from docs where coll='alertStates' and id=$1 and not deleted", [String(b.id || '')]); if (!rows[0]) throw new HttpErr(404, 'Không có cảnh báo này.');
+    const s = rows[0].data; if (!alertVisible(s, u)) throw new HttpErr(403, 'Cảnh báo không thuộc phạm vi của bạn.');
+    const act = String(b.act || ''); if (!['read', 'start', 'wait', 'note', 'assign'].includes(act)) throw new HttpErr(400, 'Thao tác không hợp lệ.');
+    if (act === 'assign' && !['gd', 'kt'].includes(u.role) && !(u.link && s.mgr === u.link)) throw new HttpErr(403, 'Chỉ giám đốc, kế toán hoặc trưởng bộ phận giao việc.');
+    let staffName = ''; if (act === 'assign') { const { db } = await loadAll(c); staffName = ((db.staff || []).find(x => x.id === b.staff) || {}).name || ''; if (!staffName) throw new HttpErr(400, 'Chọn nhân sự.'); }
+    const x = N.alertAct(s, act, u.name + ' (' + (ROLES[u.role] || u.role) + ')', String(u.id), N.vnNow(), { note: b.note, staff: b.staff, staffName }); if (!x) throw new HttpErr(409, 'Cảnh báo đã hoàn thành hoặc thiếu nội dung.');
+    await putDoc(c, 'alertStates', s.id, x, u.username);
+    if (act !== 'read') await c.query('insert into audit(user_id,username,role,coll,item_id,action,note) values($1,$2,$3,$4,$5,$6,$7)', [u.id, u.username, u.role, 'alertStates', s.id, 'Cảnh báo: ' + act, String(b.note || '').slice(0, 300)]);
+    await c.query('commit'); return { ok: true, version: await maxSeq() };
   } catch (e) { await c.query('rollback').catch(() => {}); throw e; } finally { c.release(); }
 }
 
@@ -463,6 +519,7 @@ const routes = {
   'GET /api/version': async (req, res) => send(res, 200, { version: await maxSeq() }),
   'GET /api/state': async (req, res, u) => { const { db, meta, version } = await loadAll(); send(res, 200, { db: project(db, u), meta: INTERNAL.includes(u.role) ? meta : {}, version, me: pubUser(u) }); },
   'POST /api/patch': async (req, res, u) => send(res, 200, await applyPatch(u, await body(req))),
+  'POST /api/alerts': async (req, res, u) => send(res, 200, await alertAction(u, await body(req, 1e4))),
   'POST /api/password': async (req, res, u) => {
     const { old, password } = await body(req, 1e4);
     if (!u.must_change && !checkPass(String(old || ''), u.pass)) throw new HttpErr(400, 'Mật khẩu hiện tại không đúng.');
@@ -476,7 +533,7 @@ const routes = {
     need(u, ['gd']); const b = await body(req, 1e4);
     const role = String(b.role || ''); if (!ROLES[role]) throw new HttpErr(400, 'Vai trò không hợp lệ.');
     const sub = String(b.sub || ''); if (sub && (!SUBR[sub] || SUBR[sub].base !== role)) throw new HttpErr(400, 'Vai trò con không khớp vai trò chính.');
-    const fields = { sub, name: String(b.name || '').trim().slice(0, 80), role, link: ['cn', 'ctv', 'tv'].includes(role) ? String(b.link || '') : '', active: b.active !== false };
+    const fields = { sub, name: String(b.name || '').trim().slice(0, 80), role, link: String(b.link || '').slice(0, 40), active: b.active !== false };
     if (!fields.name) throw new HttpErr(400, 'Nhập họ tên.');
     if (['cn', 'ctv', 'tv'].includes(role) && !fields.link) throw new HttpErr(400, 'Chọn chủ nhà / CTV / thành viên liên kết.');
     if (b.id) {
@@ -568,4 +625,5 @@ const server = http.createServer(async (req, res) => {
   }
   if (cmd === 'count-users') { const { rows } = await pool.query('select count(*) n from users'); console.log(rows[0].n); return pool.end(); }
   server.listen(PORT, '127.0.0.1', () => console.log('NESTAR ERP API chạy tại 127.0.0.1:' + PORT));
+  setTimeout(alertRun, 3000); setInterval(alertRun, 5 * 60e3); // quét cảnh báo định kỳ 5 phút và ngay sau mỗi thay đổi dữ liệu
 })().catch(e => { console.error(e); process.exit(1); });
