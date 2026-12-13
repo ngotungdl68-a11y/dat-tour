@@ -1244,20 +1244,24 @@
     if (res.turn && !res.next && cur && cur.i.from === d) res.next = cur;
     if (lock && cur) res.warn.push('Trùng lịch khóa với ' + cur.b.id);
     // Dọn phòng: hiện trạng (hôm nay) tách với kế hoạch (ngày tương lai)
-    const cleanOf = x => { if (!x.co) return x.ci ? ['chua', 'Chờ khách trả căn'] : ['chua', 'Chưa dọn']; const cl = jobs(x.b, 'Dọn phòng')[0], insp = (db.inspections || []).filter(y => y.unit === u.id && y.date >= x.i.to).sort((p, q) => p.date < q.date ? 1 : -1)[0];
-      if (!cl || cl.status === 'Chờ') return ['chua', 'Chưa dọn']; if (cl.status === 'Đang làm') return ['dang', 'Đang dọn'];
-      if (cl.status === 'Nghiệm thu' || (cl.status === 'Hoàn thành' && insp && !(insp.fails || []).length && insp.status !== 'Không đạt – cần xử lý')) return ['san', 'Sẵn sàng']; return ['ktra', 'Chờ kiểm tra']; };
-    if (d === T && !(st === 'o' && !outIn) && st !== 'khoa') {
-      const last = L.map(ln).filter(x => !hold(x) && x.i.from < T && ((x.i.to <= T && x.i.to >= addDays(T, -2)) || (x.co && x.i.to > T))).sort((p, q) => p.i.to < q.i.to ? 1 : -1)[0];
-      let c = last ? cleanOf(last) : ['sach', 'Đã dọn'];
+    // Vệ sinh: lấy từ việc dọn phòng và kiểm tra chất lượng; không có dữ liệu thì ghi "Chưa xác nhận", không mặc định là sẵn sàng
+    const inspOk = x => x && !(x.fails || []).length && x.status !== 'Không đạt – cần xử lý';
+    const cleanOf = x => { if (!x.co) return x.ci ? ['cho', 'Chờ khách trả căn'] : ['chua', 'Chưa dọn']; const cl = jobs(x.b, 'Dọn phòng')[0], insp = (db.inspections || []).filter(y => y.unit === u.id && y.date >= x.i.to).sort((p, q) => p.date < q.date ? 1 : -1)[0], recent = x.i.to >= addDays(T, -2);
+      if (!cl) return recent ? ['chua', 'Chưa dọn'] : inspOk(insp) ? ['san', 'Sẵn sàng'] : ['nd', 'Chưa xác nhận vệ sinh'];
+      if (cl.status === 'Chờ') return ['chua', 'Chưa dọn']; if (cl.status === 'Đang làm') return ['dang', 'Đang dọn'];
+      if (cl.status === 'Nghiệm thu' || (cl.status === 'Hoàn thành' && inspOk(insp))) return ['san', 'Sẵn sàng']; return recent ? ['ktra', 'Chờ kiểm tra'] : ['sach', 'Đã dọn']; };
+    if (d === T && st === 'o' && !outIn) res.clean = { k: 'cho', label: 'Chờ khách trả căn' };
+    else if (d === T && st !== 'khoa') {
+      const last = L.map(ln).filter(x => !hold(x) && x.i.from < T && (x.i.to <= T || x.co)).sort((p, q) => p.i.to < q.i.to ? 1 : -1)[0];
+      let c; if (last) c = cleanOf(last); else { const ins = (db.inspections || []).filter(y => y.unit === u.id && y.date <= T).sort((p, q) => p.date < q.date ? 1 : -1)[0]; c = inspOk(ins) ? ['san', 'Sẵn sàng'] : ['nd', 'Chưa xác nhận vệ sinh']; }
       const man = (db.jobs || []).filter(j => j.unit === u.id && j.type === 'Dọn phòng' && !j.booking && j.date <= T && ['Chờ', 'Đang làm'].includes(j.status));
-      if (man.some(j => j.status === 'Đang làm')) c = ['dang', 'Đang dọn']; else if (man.length && ['sach', 'san'].includes(c[0])) c = ['chua', 'Chưa dọn'];
+      if (man.some(j => j.status === 'Đang làm')) c = ['dang', 'Đang dọn']; else if (man.length && ['sach', 'san', 'nd'].includes(c[0])) c = ['chua', 'Chưa dọn'];
       res.clean = { k: c[0], label: c[1] };
     } else if (d > T && res.out && st !== 'khoa') res.clean = { k: 'plan', label: 'Dự kiến dọn sau ' + res.out.coPlan };
     // Khai báo lưu trú, giấy tờ (chỉ khi có dữ liệu hồ sơ lưu trú theo quyền)
     const regOf = x => { if (!db.guestRegs) return null; const g = (+x.i.adults || 0) + (+x.i.children || 0) || +x.b.pax || 0, regs = db.guestRegs.filter(r => r.booking === x.b.id && (!r.unit || r.unit === u.id));
       const dec = regs.filter(r => ['Đã khai báo', 'Đã trả phòng'].includes(r.status)).length, doc = regs.filter(r => r.docNo || r.purgedAt || r.status !== 'Chưa khai báo').length, need = Math.max((+x.i.adults || g), 1);
-      return { g, dec, doc, need, k: dec < Math.max(g, 1) ? 'chua' : doc < need ? 'thieu' : 'ok' }; };
+      return { g, dec, doc, need, known: g > 0, k: dec < Math.max(g, 1) ? 'chua' : doc < need ? 'thieu' : 'ok' }; };
     if (who) { const r = regOf(who); if (r) { res.reg = r; res.docOk = r.doc >= r.need; } }
     if (res.next && res.next !== who) { const r = regOf(res.next); if (r) res.nextDocOk = r.doc >= r.need; }
     // Cảnh báo trên ô
