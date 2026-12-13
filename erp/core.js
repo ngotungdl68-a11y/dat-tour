@@ -1276,6 +1276,14 @@
     return res;
   }
 
+  // Phụ thu & bồi thường: điều chỉnh giá trong hạn mức theo vai trò (công ty tự cấu hình; chưa cấu hình = giữ quy tắc giám đốc duyệt)
+  const PS_REASONS = ['Khách không đủ khả năng thanh toán', 'Hỗ trợ khách hàng', 'Khách hàng thân thiết', 'CTV hoặc đại lý VIP', 'Đồ dùng đã cũ hoặc hao mòn', 'Hỗ trợ do lỗi của công ty', 'Thỏa thuận với khách hàng', 'Lý do khác'];
+  function psWithin(lim, role, list, actual) {
+    list = +list || 0; actual = +actual || 0; if (role === 'gd' || actual === list) return true; if (actual > list) return false;
+    const L = (lim || {})[role]; if (!L || (!(+L.amt > 0) && !(+L.pct > 0))) return false; const d = list - actual, pct = list ? d * 100 / list : 100;
+    return (!(+L.amt > 0) || d <= +L.amt) && (!(+L.pct > 0) || pct <= +L.pct);
+  }
+
   // Hệ thống thật: chạy tại erp.vinhtravel.vn (hoặc trang đặt cờ NESTAR_API)
   const API = !!W.NESTAR_API || (typeof location !== 'undefined' && /^erp\./.test(location.hostname));
   W.NESTAR = { API, D, S, addDays, diff, today, ym, daysInMonth, monthStart, monthEnd, addMonths, dow, fmtD, fmtM, money, vnd, tr, esc,
@@ -1284,7 +1292,7 @@
     bkTotal, bkPaid, holdExpired, occupies, dayKind, SVC_GROUPS, SERVICE_DEFAULT, servicesOf, svcById, svcPrice, COMBO_DEFAULT, combosOf, svcUsed, capacityIssue, PAY_MODES, PAY_DUE, PAYPOL_DEFAULT, payPoliciesOf, payPolicyFor, lineRequired, lineKey, lineAlloc, LINE_ST, lineStatus, rollupStatus, allocDiscount, CAP_TX, CAP_IN, OWN_EV, capContrib, memberLoan, ownershipAt, RIGHT_BASIS, rightsActive, econSplit, finRevenue, interestReceivable, depositBalance, expectedInterest, SUR_GROUPS, SUR_UNITS, SUR_FIELDS, SUR_BENEFIT, SUR_BEARER, surNorm, surFactor, surCalc, surCostOf, surOk, surLines, surTotal, surFor, surUnit, surTickets, paidOf, ptype, PTYPE, DEP_DEFAULT, depSettings, assetDepReq, roomDepReq, assetDeducted, assetCollected, assetRefunded, assetHeld, cancelsOf, cancelSum, legacyCancel, roomOwed, roomBalance, CANCEL_REASONS, CUSTOMER_FAULT, CANCEL_DEFAULT, cancelPoliciesOf, cancelPolicyFor, cancelCalc, itemStart,
     ASSET_GROUPS, MOVE_TYPES, ASSET_DEFAULT, TEMPLATE_DEFAULT, SURCHARGE_DEFAULT, assetsOf, surchargesOf, templatesOf, assetById, lostPriceOf, damagePriceOf, unitAssetState, claimTotal, claimOk, claimDeducted, claimCollected, claimDue, extrasForUnit, cancelTickets, cancelOwnerPct, isActive, ACTIVE, overlap, roomNights, ticketStock, pickLot,
     LPEND, lOk, APV_GROUPS, APV_TYPES, APV_LATER, apvRule, approvalSources, apvOutcome, apvExec, apvLevel, approvalSync, approvalAct,
-    unitLocks, lockOn, lockAt, contractIssue, unitMoney, unitDay,
+    PS_REASONS, psWithin, unitLocks, lockOn, lockAt, contractIssue, unitMoney, unitDay,
     vnNow, vnOf, tAdd, tMin, ALERT_GROUPS, ALERT_ROLES, ALERT_DEPT, ALERT_ST, ALERT_DEFAULT, alertCfg, isDepositPay, bkMoney, bkDueDate, rentPaid, rentNext, tkcStat, accBalances, alertScore, alertLevel, alertsCompute, alertSync, alertAct,
     allotUsed, VIP, CHANNEL, CROLE, CGROUP, prodKind, commProfile, commAllowed, roleHolders, isDirector, COMM_PROFILE_DEFAULT,
     svcKey, teamCost, ownerFee, DONE, OPEX_CATS, opexOf, IGROUPS, DEPTS_ALL, COST_METHODS, itemNorm, itemOf, receiptLines, receiptOk, receiptTotal, lineUnitCost, stockAt, avgCost, GUEST_KINDS, KIT_BASIS, kitQty, suppliesAlloc, toolCost, toolAllocated, toolsCost, toolSched, toolLoss, toolsLoss, toolRemain, toolValueAt, toolHolder, toolAt, toolGain, toolNoAlloc, TOOL_OWNER, TOOL_END, FIRST_MONTH, stockAdjOf, payrollAlloc, PAY_DEFAULT, RATES_DEFAULT, paySettings, ratesOf, rateFor, pitTax, insActive, staffActive, payrollOf, payLine, payrollLines, staffCost, staffFixed, staffLine, insDue, LEAD, CMETHOD, CPRODUCT, COMM_DEFAULT, COMM_SET_DEFAULT, commSettings, policiesOf, leadOf, itemKind, policyFor, itemProfit, commCalc, commEligible, commReconcile, commOf, commApproved, nextOpen, payDue, laborForUnit, stock, issueValue, laundryValue, utilAmount, unitPL,
