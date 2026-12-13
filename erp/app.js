@@ -3645,13 +3645,16 @@ V['so-do-phong'] = () => {
   const F = sdF(), V = sdV(), now = N.vnNow(), n = F.mode === 'ngay' ? 1 : F.mode === 'tuan' ? 7 : N.daysInMonth(ym(F.d)), d0 = F.mode === 'thang' ? ym(F.d) + '-01' : F.d, days = Array.from({ length: n }, (_, k) => addDays(d0, k));
   const tyOk = u => !F.type || (F.type.startsWith('cat:') ? sdCat(u) === F.type.slice(4) : u.type === F.type);
   const tab = F.tab || 'can', isV = u => sdCat(u) === 'Villa';
-  const base = db.units.filter(u => u.status !== 'Ngừng kinh doanh' && (tab === 'villa' ? isV(u) : !isV(u)) && (!F.bld || u.building === F.bld) && tyOk(u) && (!F.op || u.mode === F.op) && (!F.stf || u.staff === F.stf) && (!F.q || normName(u.id).includes(normName(F.q))));
+  const TU = db.units.filter(u => u.status !== 'Ngừng kinh doanh' && (tab === 'villa' ? isV(u) : !isV(u))); // danh sách lọc chỉ lấy căn thuộc tab đang mở
+  if (F.bld && !TU.some(u => u.building === F.bld)) F.bld = '';
+  if (F.type && !TU.some(tyOk)) F.type = '';
+  const base = TU.filter(u => (!F.bld || u.building === F.bld) && tyOk(u) && (!F.op || u.mode === F.op) && (!F.stf || u.staff === F.stf) && (!F.q || normName(u.id).includes(normName(F.q))));
   const S = new Map(base.map(u => [u.id, N.unitDay(db, u, F.d, now)]));
   const fl = s => (!F.st || s.st === F.st) && (!F.cl || (s.clean && SD_CLF.find(x => x[0] === F.cl)[2](s.clean.k))) && (!F.lt || SD_LTF.find(x => x[0] === F.lt)[2](s));
   const pool = base.filter(u => fl(S.get(u.id))), KK = SD_K.find(k => k[0] === F.k), units = KK ? pool.filter(u => KK[5](S.get(u.id))) : pool;
   const ord = { o: 0, dat: 1, giu: 2, trong: 3, khoa: 4 }, cmpId = (a, b) => a.id.localeCompare(b.id, 'vi', { numeric: true });
   units.sort(F.sort === 'st' ? (a, b) => ord[S.get(a.id).st] - ord[S.get(b.id).st] || cmpId(a, b) : F.sort === 'toa' ? (a, b) => String(a.building).localeCompare(String(b.building), 'vi') || cmpId(a, b) : cmpId);
-  const wd = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'], blds = [...new Set(db.units.map(u => u.building))], types = [...new Set(db.units.map(u => u.type))], cats = [...new Set(db.units.map(sdCat))], stf = [...new Set(db.units.map(u => u.staff).filter(Boolean))];
+  const wd = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'], blds = [...new Set(TU.map(u => u.building))], types = [...new Set(TU.map(u => u.type))], cats = [...new Set(TU.map(sdCat))], stf = [...new Set(TU.map(u => u.staff).filter(Boolean))];
   const PS = [...S.values()].filter(fl);
   const kpi = k => { const on = F.k === k[0] || (!F.k && k[0] === 'tong'), show = (V.biz || ['tong', 'cdon', 'ddon', 'san'].includes(k[0])) && (k[0] !== 'ckb' || V.reg);
     return `<button class="sdk ${k[3]}${on ? ' on' : ''}${k[0] === 'cdon' ? ' g2' : ''}" data-act="sd-k" data-id="${k[0]}" aria-pressed="${on}" title="${k[1]}">${svgI(k[4])}<span><small class="lf">${k[1]}</small><small class="ls">${k[2]}</small><b>${show ? PS.filter(k[5]).length : '—'}</b></span></button>`; };
