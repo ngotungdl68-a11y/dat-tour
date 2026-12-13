@@ -3736,7 +3736,7 @@ V['canh-bao'] = () => {
   if (tab === 'bc') return head + cbReport(L);
   const kp = `<div class="cbkpi">${K.map(k => `<button class="cbk ${k[4]}${kAct(k) ? ' on' : ''}" data-act="cb-k" data-id='${esc(JSON.stringify(k[6]))}'>${svgI(k[5])}<span><small>${k[1]}</small><b>${k[2]}</b><em>${k[3]}</em></span></button>`).join('')}</div>`;
   const byG = {}; for (const a of O) byG[a.grp] = (byG[a.grp] || 0) + 1;
-  const gr = `<div class="cbgrp"><button class="${!f.g ? 'on' : ''}" data-act="cb-g" data-id="">Tất cả <b>(${O.length})</b></button>${N.ALERT_GROUPS.map(([k, l]) => `<button class="${f.g === k ? 'on' : ''}${byG[k] ? '' : ' z'}" data-act="cb-g" data-id="${k}">${svgI(CB_ICON[k])}<span>${esc(l)} <b>(${byG[k] || 0})</b></span></button>`).join('')}</div>`;
+  const gr = `<div class="cbgrp"><button class="all${!f.g ? ' on' : ''}" data-act="cb-g" data-id=""><span>Tất cả <b>(${O.length})</b></span></button>${N.ALERT_GROUPS.map(([k, l]) => `<button class="${f.g === k ? 'on' : ''}${byG[k] ? '' : ' z'}" data-act="cb-g" data-id="${k}">${svgI(CB_ICON[k])}<span>${esc(l)} <b>(${byG[k] || 0})</b></span></button>`).join('')}</div>`;
   const depts = [...new Set(Object.values(N.ALERT_DEPT))], who = [...new Set(L.flatMap(a => a.staff || []))];
   const fl = `<details class="cbflt"${f._open ? ' open' : ''}><summary>${svgI('filter')} Bộ lọc${['lv', 'dept', 'who', 'han', 'from', 'to', 'q', 'mine'].some(k => f[k]) ? ' <b>đang lọc</b>' : ''}</summary><div class="cbfl">
     <label>Mức độ<select id="cbLv">${opt('', 'Tất cả', f.lv || '')}${Object.entries(CB_LV).filter(([k]) => k !== 'done').map(([k, v]) => opt(k, v[0], f.lv || '')).join('')}</select></label>

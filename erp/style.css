@@ -349,3 +349,18 @@ main{min-width:0}.cbsec,.cbgrp,.cbkpi{max-width:100%}
 .cbbar{flex-wrap:nowrap}.cbflt{flex:0 0 auto;order:2}.cbflt[open]{flex:1 1 100%}.cbbar:has(.cbflt[open]){flex-wrap:wrap}
 .bpi .stt,.bpi .due{width:fit-content}.bpi span>em{display:inline-block}
 .cbpop{z-index:45}.bellp{z-index:46}
+/* Cảnh báo: thống kê 1 hàng 6 ô (máy tính), 2 hàng × 3 ô (điện thoại); nhóm nghiệp vụ 2 hàng */
+@media(min-width:761px){.cbkpi{grid-template-columns:repeat(6,minmax(0,1fr))}}
+@media(min-width:761px) and (max-width:1500px){.cbk{flex-direction:column;align-items:flex-start;gap:6px;padding:12px}.cbk .ico{width:26px;height:26px;flex:0 0 auto}.cbk b{font-size:24px}.cbk small{overflow-wrap:anywhere}}
+.cbgrp{display:grid;grid-template-columns:minmax(84px,auto) repeat(7,minmax(118px,1fr));grid-template-rows:repeat(2,auto);grid-auto-flow:row;gap:8px;overflow-x:auto;overflow-y:hidden;padding:2px 2px 8px}
+.cbgrp button{max-width:none;min-width:0;height:100%;min-height:54px;white-space:normal;overflow-wrap:anywhere}
+.cbgrp button span{min-width:0}
+.cbgrp .all{grid-row:1/span 2;justify-content:center;text-align:center;font-weight:600}
+.cbgrp .all span{display:flex;flex-direction:column;align-items:center;gap:2px}
+@media(max-width:760px){
+ .cbgrp{grid-template-columns:72px;grid-auto-flow:column;grid-auto-columns:minmax(150px,42vw);scroll-snap-type:x proximity;gap:6px}
+ .cbgrp button{min-height:50px;font-size:13px;padding:6px 10px;scroll-snap-align:start}
+ .cbgrp .all{padding:6px}
+}
+.cbgrp{grid-template-rows:repeat(2,1fr);grid-template-columns:minmax(76px,auto) repeat(7,minmax(100px,1fr))}
+@media(max-width:760px){.cbgrp{grid-template-columns:64px;grid-template-rows:repeat(2,1fr);grid-auto-columns:minmax(128px,calc((100% - 76px) / 2))}.cbgrp button{padding:6px 8px;gap:6px}.cbgrp button .ico{width:20px;height:20px;flex-basis:20px}}
