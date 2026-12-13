@@ -223,3 +223,53 @@ body.m90 main{padding:24px}
 .g90b a[aria-current=page]{background:#fff}.g90b a[aria-current=page] .mt b{color:#0D5969}.g90b a[aria-current=page] .mt small{color:#5b6f76}
 .g90h .t{font-size:14px}
 @media(max-width:900px){body.m90 .side{width:min(88vw,380px)}.g90b a .mt b{font-size:16px}.g90b a .mt small{font-size:14px}.g90h .t{font-size:17px}}
+/* ===== Menu nâng cấp: biểu tượng nét viền, thẻ mô tả, khung tài khoản (chỉ giao diện) ===== */
+body.m90 .app{grid-template-columns:300px minmax(0,1fr)}
+body.m90 .side{display:flex;flex-direction:column;padding:16px 12px 0;background:linear-gradient(180deg,#0E4450 0%,#0B3A44 100%)}
+body.m90 .side .brand{padding:4px 8px 14px;margin-bottom:12px;border-bottom:1px solid #ffffff26}
+body.m90 #nav{flex:1 0 auto}
+.ico{width:22px;height:22px;flex:0 0 22px;display:block}
+.g90{margin:0;border-bottom:1px solid #ffffff1f}
+.g90.on{border-bottom-color:transparent;margin-bottom:4px}
+.g90h{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:10px 12px;border:1px solid transparent;border-radius:12px;background:none;color:#fff;font:inherit;text-align:left;cursor:pointer}
+.g90h:hover{background:#ffffff12}
+.g90.on .g90h{background:#ffffff1c;border-color:#ffffff2e}
+.g90h .ico{width:24px;height:24px;flex-basis:24px;opacity:.95}
+.g90h .t{flex:1;min-width:0;font-size:15px;font-weight:700;line-height:1.3;white-space:normal;overflow-wrap:anywhere}
+.g90h .ar{width:18px;height:18px;flex-basis:18px;opacity:.85;transition:transform .15s}
+.g90.on .g90h .ar{transform:rotate(90deg)}
+.g90b{display:none;padding:6px 0 6px 14px}
+.g90.on .g90b{display:block}
+.g90b a{display:flex;align-items:center;gap:14px;min-height:0;margin:0 0 8px;padding:11px 14px;border:1px solid #ffffff24;border-radius:12px;background:#ffffff0f;color:#fff;text-decoration:none;white-space:normal}
+.g90b a:hover{background:#ffffff1f}
+.g90b a .ico{width:26px;height:26px;flex-basis:26px;opacity:.95}
+.g90b a .mt{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
+.g90b a .mt b{font-size:14.5px;font-weight:700;line-height:1.3;overflow-wrap:anywhere}
+.g90b a .mt small{font-size:12.5px;font-weight:400;line-height:1.4;color:#d3e6e9;overflow-wrap:anywhere}
+.g90b a[aria-current=page]{background:#fff;border-color:#fff;color:#0D5969;box-shadow:0 2px 10px #0003}
+.g90b a[aria-current=page] .mt b{color:#0D5969}.g90b a[aria-current=page] .mt small{color:#40606a}
+.g90b .soon{display:inline-block;margin-left:6px;padding:2px 9px;border-radius:999px;background:#ffffff2e;color:#fff;font-size:11.5px;font-weight:600;vertical-align:2px;white-space:nowrap}
+.g90b a[aria-current=page] .soon{background:#E3EEF1;color:#0D5969}
+.suser{position:sticky;bottom:0;display:flex;align-items:center;gap:12px;margin:14px -12px 0;padding:14px 16px 16px;background:linear-gradient(180deg,#0B3A4400,#0B3A44 30%)}
+.suser:empty{display:none}
+.suser::before{content:"";position:absolute;inset:14px 12px 12px;border:1px solid #ffffff38;border-radius:14px;pointer-events:none}
+.suser .av{display:grid;place-items:center;width:46px;height:46px;flex:0 0 46px;margin-left:8px;border-radius:50%;background:#fff;color:#0D5969}
+.suser .av .ico{width:26px;height:26px}
+.suser .nm{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;padding:10px 0}
+.suser .nm b{color:#fff;font-size:15px;line-height:1.3;overflow-wrap:anywhere}
+.suser .nm small{color:#d3e6e9;font-size:13px;line-height:1.3;overflow-wrap:anywhere}
+.suser .lo{display:grid;place-items:center;width:44px;height:44px;flex:0 0 44px;margin-right:6px;border:0;border-radius:10px;background:none;color:#fff;cursor:pointer}
+.suser .lo:hover{background:#ffffff1f}
+.sideclose{border:1px solid #ffffff2e;border-radius:10px;background:#ffffff1a}
+@media(max-width:1100px) and (min-width:901px){body.m90 .app{grid-template-columns:270px minmax(0,1fr)}}
+@media(max-width:900px){
+ body.m90 .app{grid-template-columns:minmax(0,1fr)}
+ body.m90 .side{width:min(92vw,420px);padding-top:18px}
+ body.m90 .side .brand{padding-right:60px}
+ .g90h{min-height:56px}.g90h .t{font-size:17px}.g90h .ico{width:26px;height:26px;flex-basis:26px}
+ .g90b a .mt b{font-size:16px}.g90b a .mt small{font-size:14px}
+ .g90b a .ico{width:28px;height:28px;flex-basis:28px}
+}
+.sideclose{place-items:center}.sideclose .ico{width:22px;height:22px;margin:auto}
+@media(max-width:900px){.side.open .sideclose{display:grid}}
+.suser{background:#0B3A44;box-shadow:0 -12px 16px -6px #0B3A44}

@@ -3198,12 +3198,102 @@ const sdF = () => st.filter.sd || { mode: 'tuan', d: T, bld: '', type: '', q: ''
 const TABKEY = { ncc: 't_ncc', 'cau-hinh': 't_ch', mkt: 't_mkt', 'hoa-don': 't_hd', kho: 'kh', 'lich-su': 'ls', 'von-gop': 'vg', 'phu-thu': 'ptt', 'hoa-hong': 'hh', 'san-pham': 'spt', 'cong-ctv': 'ptab' };
 const useMenu90 = () => { try { return localStorage.getItem('nestar-menu90') !== '0'; } catch (_) { return true; } };
 const rt90 = x => x[0] === 'Cổng thông tin đối tác' ? (st.role === 'cn' ? ['chu-nha', ''] : st.role === 'tv' ? ['cong-tv', ''] : ['cong-ctv', 'cg']) : [x[1], x[2]];
+// ---------- Biểu tượng nét viền cho menu (chỉ hiển thị) ----------
+const IC = {
+  grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+  chart: '<path d="M4 20h16"/><rect x="5" y="12" width="3" height="6" rx="1"/><rect x="10.5" y="8" width="3" height="10" rx="1"/><rect x="16" y="4" width="3" height="14" rx="1"/>',
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+  approve: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="m9 13 2 2 4-4"/>',
+  cart: '<circle cx="9" cy="20" r="1.3"/><circle cx="17" cy="20" r="1.3"/><path d="M3 4h2.5l2.2 11h10.6l2-8H6.4"/>',
+  doc: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/>',
+  home: '<path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
+  box: '<path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/>',
+  hand: '<path d="M2 11.5 6 8h3.5l3 2.5a1.4 1.4 0 0 1-1.8 2.1L8.5 11"/><path d="M22 11.5 18 8h-4l-1.5 1.2"/><path d="M5 13.5l4.5 4.5a1.4 1.4 0 0 0 2-2"/><path d="M8.5 15l3 3a1.4 1.4 0 0 0 2-2"/><path d="M11.5 14l2.5 2.5a1.4 1.4 0 0 0 2-2L13 11.5"/><path d="M19 14.5l-2.5-2.5"/>',
+  mega: '<path d="M3 10v4h3l7 4V6L6 10z"/><path d="M16 9a4 4 0 0 1 0 6"/><path d="M7 14l1 5h3l-1-4"/>',
+  users: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.4"/><path d="M16 14a5 5 0 0 1 5 5"/>',
+  coins: '<ellipse cx="12" cy="6" rx="7" ry="2.5"/><path d="M5 6v4c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V6"/><path d="M5 10v4c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-4"/><path d="M5 14v4c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-4"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
+  map: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16M15 10v10"/>',
+  search: '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.3-4.3"/>',
+  tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.3"/>',
+  list: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>',
+  receipt: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
+  shield: '<path d="M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6z"/><path d="M9.5 12.5 11 14l3.5-3.5"/>',
+  percent: '<circle cx="12" cy="12" r="9"/><path d="m9 15 6-6"/><circle cx="9.3" cy="9.3" r=".9"/><circle cx="14.7" cy="14.7" r=".9"/>',
+  wallet: '<path d="M4 7h15a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h11v3"/><circle cx="16.5" cy="13.5" r="1.2"/>',
+  trend: '<path d="M3 17 9 11l4 4 8-8"/><path d="M15 7h6v6"/>',
+  building: '<rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2M10 21v-3h4v3"/>',
+  villa: '<path d="M2 12 12 5l10 7"/><path d="M4 11v9h16v-9"/><rect x="8" y="13" width="3" height="3"/><path d="M14 20v-6h3v6"/>',
+  hotel: '<path d="M3 20V5M21 20v-6a3 3 0 0 0-3-3h-8v6"/><path d="M3 17h18"/><circle cx="7" cy="12" r="2"/>',
+  ship: '<path d="M3 15h18l-2.5 5h-13z"/><path d="M6 15V9h12v6"/><path d="M12 9V4M9 6h6"/>',
+  layers: '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
+  contract: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="M8 17c1-2 2-2 3 0s2 1 3-1"/>',
+  safe: '<rect x="3" y="5" width="18" height="15" rx="2"/><circle cx="12" cy="12.5" r="3"/><path d="M12 9.5v1M7 20v1.5M17 20v1.5"/>',
+  pie: '<path d="M12 3v9h9A9 9 0 1 1 12 3z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/>',
+  cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="m9 15 2 2 4-4"/>',
+  key: '<circle cx="8" cy="14" r="4"/><path d="m11 11 9-9M17 5l2 2M15 7l2 2"/>',
+  idcard: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2.2"/><path d="M5.5 16a3.5 3.5 0 0 1 7 0M15 10h3M15 13h3"/>',
+  spark: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><path d="m6 6 2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>',
+  check: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="m8 12 3 3 5-6"/>',
+  wrench: '<path d="M14.5 6.5a4 4 0 0 0 5 5L12 19a2.1 2.1 0 0 1-3-3l7.5-7.5"/><path d="M14.5 6.5 17 4l3 3-2.5 2.5"/>',
+  bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
+  truck: '<path d="M2 6h12v10H2zM14 10h4l3 3v3h-7"/><circle cx="6" cy="18" r="1.8"/><circle cx="17" cy="18" r="1.8"/>',
+  report: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 17v-3M12 17v-6M16 17V8"/>',
+  inbox: '<path d="M4 13h4l1.5 3h5L16 13h4"/><path d="M4 13 6.5 5h11L20 13v6H4z"/><path d="M12 3v6m-2.5-2.5L12 9l2.5-2.5"/>',
+  outbox: '<path d="M4 13h4l1.5 3h5L16 13h4"/><path d="M4 13v6h16v-6"/><path d="M12 11V3m-2.5 2.5L12 3l2.5 2.5"/>',
+  boxes: '<rect x="3" y="12" width="8" height="8" rx="1"/><rect x="13" y="12" width="8" height="8" rx="1"/><rect x="8" y="3" width="8" height="8" rx="1"/>',
+  tool: '<path d="M3 21l7-7M14 4l6 6-3 3-6-6z"/><path d="m11 7-4 4 2 2"/>',
+  clip: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="M9 10h6M9 14h6M9 18h3"/>',
+  down: '<path d="M3 4l7 7 4-4 7 7"/><path d="M21 9v5h-5"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  briefcase: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
+  video: '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/>',
+  target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.3"/>',
+  userplus: '<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M19 8v6M16 11h6"/>',
+  money: '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9v.01M18 15v.01"/>',
+  funnel: '<path d="M3 4h18l-7 8v7l-4 2v-9z"/>',
+  sitemap: '<rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/>',
+  sign: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>',
+  badge: '<circle cx="12" cy="9" r="6"/><path d="m8.5 14-1.5 7 5-3 5 3-1.5-7"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  award: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
+  book: '<path d="M4 4h6a3 3 0 0 1 3 3v14a2 2 0 0 0-2-2H4z"/><path d="M20 4h-6a3 3 0 0 0-1 0v17a2 2 0 0 1 2-2h5z"/>',
+  bank: '<path d="M3 9 12 4l9 5"/><path d="M5 10v8M9 10v8M15 10v8M19 10v8M3 20h18"/>',
+  swap: '<path d="M4 8h14l-4-4M20 16H6l4 4"/>',
+  scale: '<path d="M12 3v18M6 21h12M4 7h16"/><path d="m4 7-2.5 6a3 3 0 0 0 5 0zM20 7l-2.5 6a3 3 0 0 0 5 0z"/>',
+  invoice: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M14.5 8.5c-.5-1-3.5-1.3-4 .3s4 1.4 3.5 3.3-3.5 1.2-4 .2M12 7v1M12 13.5v1"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  db: '<ellipse cx="12" cy="5.5" rx="7" ry="2.5"/><path d="M5 5.5v13c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-13M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"/>',
+  io: '<path d="M7 3v14m-3-3 3 3 3-3M17 21V7m-3 3 3-3 3 3"/>',
+  hist: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 8v4l3 2"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17v.01"/>',
+  bellcfg: '<path d="M6 16V11a6 6 0 0 1 9-5.2"/><path d="M6 16l-1.5 2H15M10 20a2 2 0 0 0 4 0"/><circle cx="18" cy="13" r="2"/><path d="M18 9.5v1.5M18 15v1.5M14.5 13H16M20 13h1.5"/>',
+  logout: '<path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5"/><path d="M15 16l4-4-4-4M19 12H9"/>',
+  chev: '<path d="m9 6 6 6-6 6"/>'
+};
+const svgI = (k, cls = '') => `<svg class="ico ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k] || IC.doc}</svg>`;
+// Biểu tượng theo thứ tự nhóm và mục trong MENU90 (không đổi dữ liệu menu)
+const ICON90 = [['grid', ['chart', 'bell', 'approve']],
+  ['cart', ['map', 'cart', 'search', 'layers', 'tag', 'list', 'shield', 'percent', 'wallet', 'trend']],
+  ['doc', ['building', 'villa', 'hotel', 'ship', 'boxes', 'contract', 'safe', 'pie', 'trend']],
+  ['home', ['cal', 'key', 'idcard', 'spark', 'check', 'wrench', 'bolt', 'truck', 'report']],
+  ['box', ['cart', 'list', 'inbox', 'outbox', 'boxes', 'tool', 'clip', 'down']],
+  ['hand', ['user', 'users', 'briefcase', 'home', 'hotel', 'ship', 'boxes', 'globe']],
+  ['mega', ['mega', 'video', 'target', 'userplus', 'money', 'funnel']],
+  ['users', ['sitemap', 'idcard', 'sign', 'badge', 'clock', 'percent', 'award', 'wallet', 'book', 'report']],
+  ['coins', ['bank', 'safe', 'receipt', 'down', 'outbox', 'swap', 'home', 'hotel', 'ship', 'truck', 'percent', 'invoice', 'pie', 'report', 'trend', 'coins']],
+  ['gear', ['key', 'list', 'gear', 'approve', 'bellcfg', 'doc', 'io', 'hist', 'lock', 'db', 'help']]];
+const roleLabel = () => (st.sub && SUBR[st.sub] ? SUBR[st.sub].label : ROLES[st.role]) || '';
+function sideUser() { const el = $('sideUser'); if (!el) return; const nm = API && me ? me.name : 'Bản demo';
+  el.innerHTML = `<span class="av">${svgI('user')}</span><span class="nm"><b>${esc(nm)}</b><small>${esc(roleLabel())}</small></span>${API ? `<button type="button" class="lo" data-act="logout" aria-label="Đăng xuất" title="Đăng xuất">${svgI('logout')}</button>` : ''}`; }
 function nav90(r) {
   let open; try { open = JSON.parse(localStorage.getItem('nestar-menu90-open') || '{}'); } catch (_) { open = {}; }
   const cur = st._m90 || '';
   return MENU90.map(([g, ic, items], gi) => { const its = items.map((x, k) => { const [r2, t2] = rt90(x); return [[x[0], r2, t2, x[3], x[4]], gi + '.' + k]; }).filter(([x]) => x[1] === 'cho-bo-sung' ? ['gd', 'kt'].includes(st.role) : allowed(x[1])); if (!its.length) return '';
     const isCur = its.some(([x, id]) => id === cur || (!cur && x[1] === r)), on = open[gi] != null ? open[gi] : isCur;
-    return `<div class="g90${on ? ' on' : ''}"><button type="button" class="g90h" data-act="m90-g" data-id="${gi}"><span class="ic">${ic}</span><span class="t">${gi + 1}. ${esc(g)}</span><span class="ar">${on ? '▾' : '▸'}</span></button><div class="g90b">${its.map(([x, id]) => `<a href="#${x[1]}" data-m90="${id}"${id === cur || (!cur && x[1] === r && !x[2]) ? ' aria-current="page"' : ''}><span class="mt"><b>${esc(x[0])}${x[1] === 'cho-bo-sung' ? ' <small class="soon">sắp có</small>' : ''}</b>${x[4] ? `<small>${esc(x[4])}</small>` : ''}</span></a>`).join('')}</div></div>`; }).join('');
+    const gic = (ICON90[gi] || [])[0], iic = id => ((ICON90[gi] || [])[1] || [])[+id.split('.')[1]];
+    return `<div class="g90${on ? ' on' : ''}"><button type="button" class="g90h" data-act="m90-g" data-id="${gi}" aria-expanded="${on}">${svgI(gic)}<span class="t">${String(gi + 1).padStart(2, '0')}. ${esc(g)}</span>${svgI('chev', 'ar')}</button><div class="g90b">${its.map(([x, id]) => `<a href="#${x[1]}" data-m90="${id}"${id === cur || (!cur && x[1] === r && !x[2]) ? ' aria-current="page"' : ''}>${svgI(iic(id))}<span class="mt"><b>${esc(x[0])}${x[1] === 'cho-bo-sung' ? ' <small class="soon">Sắp có</small>' : ''}</b>${x[4] ? `<small>${esc(x[4])}</small>` : ''}</span></a>`).join('')}</div></div>`; }).join('');
 }
 const WAVE = { 'phe-duyet': 3, 'hh-thu': 2, 'coc-dt': 2, 'luu-tru': 4, 'chat-luong': 4, 'bc-vh': 4, 'mua-hang': 4, ncc: 2, mkt: 5, 'to-chuc': 4, 'hd-ld': 4, kpi: 4, 'dao-tao': 4, 'bc-ns': 4, 'ds-bk': 2, 'ds-ks': 2, 'hoa-don': 3, 'danh-muc': 3, 'quy-trinh': 3, 'cfg-duyet': 3, mau: 3, 'huong-dan': 3 };
 V['cho-bo-sung'] = () => { const it = MENU90.flatMap(g => g[2]).find(x => x[2] === st.filter.cbs) || ['Chức năng mới']; return `<div class="empty" style="text-align:left;padding:20px"><b>${esc(it[0])}</b> — chức năng mới theo câu lệnh Menu & Bảo toàn hệ thống, làm ở đợt ${WAVE[st.filter.cbs] || 2}. Chưa có màn hình tạm để tránh nhập dữ liệu vào chỗ chưa hoàn thiện.</div>`; };
@@ -3998,7 +4088,7 @@ function render() {
   let r = (location.hash || '').slice(1);
   if (!allowed(r)) r = (st.sub && SUBR[st.sub] && SUBR[st.sub].home) || ALL.find(x => x[2].split(' ').includes(st.role) && allowed(x[0]))[0];
   st.route = r;
-  if (useMenu90()) { $('nav').innerHTML = nav90(r); document.body.classList.add('m90'); } else $('nav').innerHTML = MENU.map(([g, items]) => { const its = items.filter(x => x[2].split(' ').includes(st.role)); return its.length ? `<h4>${g}</h4>` + its.map(([k, l]) => `<a href="#${k}"${k === r ? ' aria-current="page"' : ''}>${l}</a>`).join('') : ''; }).join('');
+  if (useMenu90()) { $('nav').innerHTML = nav90(r); document.body.classList.add('m90'); sideUser(); } else $('nav').innerHTML = MENU.map(([g, items]) => { const its = items.filter(x => x[2].split(' ').includes(st.role)); return its.length ? `<h4>${g}</h4>` + its.map(([k, l]) => `<a href="#${k}"${k === r ? ' aria-current="page"' : ''}>${l}</a>`).join('') : ''; }).join('');
   $('title').textContent = (useMenu90() && st._m90 ? MENU90[st._m90.split('.')[0]][2][st._m90.split('.')[1]][0] : '') || ALL.find(x => x[0] === r)[1];
   document.title = $('title').textContent + ' — NESTAR ERP';
   if (PAYR() && ['tong-quan', 'nhan-su', 'bao-cao', 'cong-no'].includes(r)) setTimeout(autoReconcile, 0);
@@ -4022,7 +4112,7 @@ $('role').onchange = e => { const [r, sb] = e.target.value.split('.'); st.role =
 $('who').onchange = e => { st.who = e.target.value; render(); };
 $('month').onchange = e => { if (e.target.value) { st.month = e.target.value; render(); } };
 $('menuBtn').onclick = () => $('side').classList.toggle('open');
-(() => { const sd = $('side'), x = document.createElement('button'); x.type = 'button'; x.className = 'sideclose'; x.setAttribute('aria-label', 'Đóng menu'); x.textContent = '✕'; x.onclick = () => sd.classList.remove('open'); sd.prepend(x); document.addEventListener('click', e => { if (sd.classList.contains('open') && !sd.contains(e.target) && e.target !== $('menuBtn')) sd.classList.remove('open'); }); })();
+(() => { const sd = $('side'), x = document.createElement('button'); x.type = 'button'; x.className = 'sideclose'; x.setAttribute('aria-label', 'Đóng menu'); x.innerHTML = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>'; x.onclick = () => sd.classList.remove('open'); sd.prepend(x); document.addEventListener('click', e => { if (sd.classList.contains('open') && e.target.isConnected && !sd.contains(e.target) && e.target !== $('menuBtn')) sd.classList.remove('open'); }); })();
 // Kéo thả đổi căn / ngày trên sơ đồ vận hành căn hộ & Villa: chỉ mở hộp đổi căn đã điền sẵn; máy chủ kiểm tra trùng khi lưu
 document.addEventListener('dragstart', e => { const c = e.target.closest && e.target.closest('.sc[draggable]'); if (!c) return; const b = db.bookings.find(x => x.id === c.dataset.id), r = b && b.items.find(i => i.kind === 'room' && i.unit === c.dataset.u); e.dataTransfer.setData('text/plain', JSON.stringify({ id: c.dataset.id, u: c.dataset.u, off: r ? N.diff(r.from, c.dataset.d) : 0 })); });
 document.addEventListener('dragover', e => { if (e.target.closest && e.target.closest('.sc.e')) e.preventDefault(); });
@@ -4038,7 +4128,7 @@ document.addEventListener('click', e => {
   const a = el.dataset.act, id = el.dataset.id;
   const A = {
     close: closeModal, 'bk-new': () => cartForm(), 'bk-open': () => bookingDetail(id),
-    'm90-g': () => { let o; try { o = JSON.parse(localStorage.getItem('nestar-menu90-open') || '{}'); } catch (_) { o = {}; } const cur = el.closest('.g90').classList.contains('on'); o[id] = !cur; try { localStorage.setItem('nestar-menu90-open', JSON.stringify(o)); } catch (_) {} render(); },
+    'm90-g': () => { let o; try { o = JSON.parse(localStorage.getItem('nestar-menu90-open') || '{}'); } catch (_) { o = {}; } const cur = el.closest('.g90').classList.contains('on'); o[id] = !cur; try { localStorage.setItem('nestar-menu90-open', JSON.stringify(o)); } catch (_) {} const g = el.closest('.g90'); g.classList.toggle('on', !cur); el.setAttribute('aria-expanded', String(!cur)); },
     'm90-go': () => { const [r2, t2] = id.split('|'); if (t2 && TABKEY[r2]) st.filter[TABKEY[r2]] = t2; st._m90 = ''; location.hash = r2; },
     'b2-st': () => { st.filter.b2 = { ...(st.filter.b2 || {}), st: id }; st.filter.b2p = 0; render(); }, 'b2-pg': () => { st.filter.b2p = +id; render(); },
     'b2-open': () => { st.filter.ctId = id; st.filter.ctU = el.dataset.u || ''; st.filter.ctBack = st.route === 'so-do-phong' ? 'so-do-phong' : 'booking'; if (location.hash === '#bk-ct') render(); else location.hash = 'bk-ct'; },
