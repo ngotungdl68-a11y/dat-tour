@@ -30,17 +30,19 @@
   const isWeekend = s => { const w = dow(s); return w === 5 || w === 6; }; // đêm thứ 6, thứ 7
   const inRanges = (d, R) => (R || []).some(r => d.slice(5) >= r[0] && d.slice(5) <= (r[1] || r[0]));
   const dayKind = (db, d) => { const C = ((db.salesSettings || {}).calendar) || {}; return inRanges(d, C.holidays) ? 'holiday' : isPeak(d) ? 'high' : inRanges(d, C.mid) ? 'mid' : 'low'; };
-  function nightPrice(db, unit, date, group) {
-    const g = db.priceGroups.find(x => x.id === group) || db.priceGroups[0], k = dayKind(db, date), we = isWeekend(date) ? 1 : 0;
+  function nightPrice(db, unit, date, group, raw) { // raw: dùng đúng nhóm giá đã lưu (giá sàn giữ nguyên như trước)
+    const g = db.priceGroups.find(x => x.id === (raw ? group : VIP(group))) || db.priceGroups[0], k = dayKind(db, date), we = isWeekend(date) ? 1 : 0;
     const base = k === 'holiday' ? (+g.holiday || g.high[1]) : k === 'mid' ? (g.mid ? g.mid[we] : Math.round((g.low[we] + g.high[we]) / 2)) : (k === 'high' ? g.high : g.low)[we]; // ngày lễ ưu tiên hơn cuối tuần
     return Math.round(base * (TYPE_MULT[unit.type] || 1) / 10000) * 10000;
   }
-  function floorPrice(db, unit, date) { return Math.round(nightPrice(db, unit, date, 'dt') * 0.9 / 10000) * 10000; }
+  function floorPrice(db, unit, date) { return Math.round(nightPrice(db, unit, date, 'dt', true) * 0.9 / 10000) * 10000; }
   function quoteStay(db, unit, from, to, group) {
     const nights = []; for (let d = from; d < to; d = addDays(d, 1)) nights.push({ d, p: nightPrice(db, unit, d, group) });
     return { nights, total: nights.reduce((s, n) => s + n.p, 0) };
   }
-  const ticketPrice = (db, prod, group) => (db.ticketProducts.find(p => p.id === prod) || {}).prices?.[group] || 0;
+  // Hai bảng giá theo câu lệnh Menu & Bảo toàn: Giá lẻ (le) và Giá VIP (ctv) dùng chung cho CTV và Đại lý – Công ty du lịch. Nhóm 'dt' cũ dùng giá VIP cho đơn mới; giá đã chốt của đơn cũ không tính lại.
+  const VIP = g => g === 'dt' ? 'ctv' : g;
+  const ticketPrice = (db, prod, group) => (db.ticketProducts.find(p => p.id === prod) || {}).prices?.[VIP(group)] || 0;
 
   // ---------- Phân bổ giá vốn hợp đồng thuê theo ngày ----------
   // Chia theo kỳ thuê: mỗi kỳ = từ ngày bắt đầu đến trước ngày đó của tháng sau; giá kỳ chia đều cho số ngày,
@@ -104,7 +106,7 @@
     { id: 'SV-BBQ', name: 'Set BBQ tại căn (mẫu)', group: 'Ăn uống', supplier: 'Bếp đối tác (mẫu)', unit: 'suất', cond: 'Đặt trước 1 ngày', kids: '', cancel: '', tax: 8, capacity: 0, needPartner: false, slots: '', types: [{ t: 'Suất', list: 300000, le: 280000, ctv: 260000, dt: 250000, cost: 180000 }], active: true }];
   const servicesOf = db => (db.services && db.services.length ? db.services : SERVICE_DEFAULT);
   const svcById = (db, id) => servicesOf(db).find(s => s.id === id) || null;
-  const svcPrice = (s, type, group) => { const t = (s.types || []).find(x => x.t === type) || (s.types || [])[0] || {}; return { list: +t.list || +t[group] || 0, sale: +t[group] || +t.le || 0, cost: +t.cost || 0 }; };
+  const svcPrice = (s, type, group) => { group = VIP(group); const t = (s.types || []).find(x => x.t === type) || (s.types || [])[0] || {}; return { list: +t.list || +t[group] || 0, sale: +t[group] || +t.le || 0, cost: +t.cost || 0 }; };
   const COMBO_DEFAULT = [{ id: 'CB-01', name: 'Combo Studio 2 đêm + du thuyền + Onsen (mẫu)', components: [{ kind: 'room', type: 'Studio', nights: 2 }, { kind: 'ticket', product: 'DOL', qty: 2, day: 1 }, { kind: 'service', product: 'SV-ONSEN', type: 'Người lớn', qty: 2, day: 2 }], price: 4800000, active: true }];
   const combosOf = db => (db.combos && db.combos.length ? db.combos : COMBO_DEFAULT);
   // Sức chứa dịch vụ theo ngày / khung giờ; 0 = không giới hạn (lấy theo yêu cầu, chờ nhà cung cấp xác nhận)
@@ -892,7 +894,7 @@
     allocate, contractValue, allocByMonth, allocUpTo, allocInMonth,
     bkTotal, bkPaid, holdExpired, occupies, dayKind, SVC_GROUPS, SERVICE_DEFAULT, servicesOf, svcById, svcPrice, COMBO_DEFAULT, combosOf, svcUsed, capacityIssue, PAY_MODES, PAY_DUE, PAYPOL_DEFAULT, payPoliciesOf, payPolicyFor, lineRequired, lineKey, lineAlloc, LINE_ST, lineStatus, rollupStatus, allocDiscount, CAP_TX, CAP_IN, OWN_EV, capContrib, memberLoan, ownershipAt, RIGHT_BASIS, rightsActive, econSplit, finRevenue, interestReceivable, depositBalance, expectedInterest, SUR_GROUPS, SUR_UNITS, SUR_FIELDS, SUR_BENEFIT, SUR_BEARER, surNorm, surFactor, surCalc, surCostOf, surOk, surLines, surTotal, surFor, surUnit, surTickets, paidOf, ptype, PTYPE, DEP_DEFAULT, depSettings, assetDepReq, roomDepReq, assetDeducted, assetCollected, assetRefunded, assetHeld, cancelsOf, cancelSum, legacyCancel, roomOwed, roomBalance, CANCEL_REASONS, CUSTOMER_FAULT, CANCEL_DEFAULT, cancelPoliciesOf, cancelPolicyFor, cancelCalc, itemStart,
     ASSET_GROUPS, MOVE_TYPES, ASSET_DEFAULT, TEMPLATE_DEFAULT, SURCHARGE_DEFAULT, assetsOf, surchargesOf, templatesOf, assetById, lostPriceOf, damagePriceOf, unitAssetState, claimTotal, claimOk, claimDeducted, claimCollected, claimDue, extrasForUnit, cancelTickets, cancelOwnerPct, isActive, ACTIVE, overlap, roomNights, ticketStock, pickLot,
-    CHANNEL, CROLE, CGROUP, prodKind, commProfile, commAllowed, roleHolders, isDirector, COMM_PROFILE_DEFAULT,
+    VIP, CHANNEL, CROLE, CGROUP, prodKind, commProfile, commAllowed, roleHolders, isDirector, COMM_PROFILE_DEFAULT,
     svcKey, teamCost, ownerFee, DONE, OPEX_CATS, opexOf, IGROUPS, DEPTS_ALL, COST_METHODS, itemNorm, itemOf, receiptLines, receiptOk, receiptTotal, lineUnitCost, stockAt, avgCost, GUEST_KINDS, KIT_BASIS, kitQty, suppliesAlloc, toolCost, toolAllocated, toolsCost, toolSched, toolLoss, toolsLoss, toolRemain, toolValueAt, toolHolder, toolAt, toolGain, toolNoAlloc, TOOL_OWNER, TOOL_END, FIRST_MONTH, stockAdjOf, payrollAlloc, PAY_DEFAULT, RATES_DEFAULT, paySettings, ratesOf, rateFor, pitTax, insActive, staffActive, payrollOf, payLine, payrollLines, staffCost, staffFixed, staffLine, insDue, LEAD, CMETHOD, CPRODUCT, COMM_DEFAULT, COMM_SET_DEFAULT, commSettings, policiesOf, leadOf, itemKind, policyFor, itemProfit, commCalc, commEligible, commReconcile, commOf, commApproved, nextOpen, payDue, laborForUnit, stock, issueValue, laundryValue, utilAmount, unitPL,
     seed, load, save, reset, webQueue, pushWeb, clearWeb };
 })(window);
