@@ -416,3 +416,33 @@ main{min-width:0}.cbsec,.cbgrp,.cbkpi{max-width:100%}
  .pdgrp{grid-template-rows:auto;grid-template-columns:64px;grid-auto-flow:column}.pdgrp .all{grid-row:auto}.pdgrp button{min-height:44px}
  .pdtabs{margin-bottom:6px}
 }
+/* Phê duyệt – bố cục gọn: 8 ô thống kê, nút Lịch sử / Báo cáo, nhóm nghiệp vụ 2 hàng */
+.pdkpi{grid-template-columns:repeat(8,minmax(0,1fr))!important}
+.cbk.o2{background:#FFF8EC;border-color:#F3D9A4;color:#8A5A00}
+.pdkpi .cbk{min-width:0}.pdkpi .cbk span{min-width:0;width:100%}.pdkpi .cbk b{overflow-wrap:anywhere;line-height:1.15}
+@media(max-width:1200px){.pdkpi{grid-template-columns:repeat(4,minmax(0,1fr))!important}.pdkpi .cbk:nth-child(5){grid-column:auto!important}}
+.pdview{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.pdview button{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:8px 14px;border:1px solid #d4dee3;border-radius:10px;background:#fff;font:inherit;font-weight:600;color:#16323d;cursor:pointer}
+.pdview button .ico{width:18px;height:18px;color:#0D5969}.pdview button.on{background:#0D5969;border-color:#0D5969;color:#fff}.pdview button.on .ico{color:#fff}
+.pdview .back{border-style:dashed}.pdcur{margin-left:auto;font-size:13px;color:#5b6f76}.pdcur b{color:#0D5969}
+.cbgrp.pdgrp{display:grid;grid-template-columns:repeat(6,minmax(0,1fr))!important;grid-template-rows:none!important;grid-auto-rows:1fr;grid-auto-flow:row!important;overflow:visible;gap:8px}
+.cbgrp.pdgrp .all{grid-row:auto!important;justify-content:flex-start;text-align:left;font-weight:600}
+.cbgrp.pdgrp .all span{display:inline;align-items:normal}
+.cbgrp.pdgrp button{min-height:52px;scroll-snap-align:none}
+.pdgrp .pdmore{display:none;color:#0D5969;font-weight:600;border-style:dashed!important}
+.pdclr{white-space:nowrap;color:#B42318;border-color:#F3B4B4;order:1;flex:0 0 auto}
+.pdproc summary{list-style:none;cursor:pointer}.pdproc summary::-webkit-details-marker{display:none}.pdproc summary h3 small{margin-left:auto;font-weight:400;font-size:12px;color:#5b6f76}.pdproc[open] summary h3 small{display:none}
+.pdfoot{align-items:start}
+@media(max-width:760px){
+ .pdkpi{gap:6px}.pdkpi .cbk{padding:6px 7px;border-radius:10px}.pdkpi .cbk small{font-size:10.5px;line-height:1.2}.pdkpi .cbk b{font-size:15px}.pdkpi .cbk:nth-child(5) b{font-size:12px}
+ .pdview{gap:6px}.pdview button{flex:1 1 0;justify-content:center;padding:8px 6px;font-size:13px}.pdview .back{flex-basis:100%}.pdcur{flex-basis:100%;margin:0}
+ .cbgrp.pdgrp{grid-template-columns:repeat(3,minmax(0,1fr))!important;grid-auto-flow:row!important;grid-auto-columns:auto!important;overflow:visible!important}
+ .cbgrp.pdgrp button{min-height:48px;padding:6px 8px;font-size:12.5px;gap:6px}.cbgrp.pdgrp button .ico{width:18px;height:18px;flex-basis:18px}
+ .pdgrp .xtra{display:none!important}.pdgrp.more .xtra{display:flex!important}.pdgrp .pdmore{display:flex}
+ .cbbar:has(.pdclr){flex-wrap:wrap}.pdclr{flex:1 1 100%;order:3}
+}
+.pdkpi .cbk .full{display:block;font-style:normal;font-size:11px;color:#40606a;overflow-wrap:anywhere;line-height:1.25}
+.pdrow .pid{font-style:normal;display:none}
+@media(max-width:1400px) and (min-width:1251px){.pdrow{grid-template-columns:minmax(200px,2fr) 120px 110px 130px 112px 130px 16px}.pdrow .p0{display:none}.pdrow .pid{display:inline}}
+@media(max-width:1250px){.pdrow .pid{display:none}}
+.pdrow.cbth .p3{text-align:right}
