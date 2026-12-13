@@ -316,10 +316,10 @@
   // ---------- Hoa hồng bán hàng ----------
   // Mức, cách tính, điều kiện đều lấy từ dữ liệu (cài đặt được); dưới đây chỉ là mặc định ban đầu.
   const LEAD = { 'tu-tim': 'Khách lẻ do nhân viên tự tìm, chốt', 'phan-giao': 'Khách lẻ công ty phân giao', ctv: 'CTV, đại lý đang hợp tác', buon: 'Bán buôn, đối tác', 'phat-trien': 'Nhân viên phát triển đối tác mới', 'khach-cu': 'Khách cũ quay lại', khac: 'Khác' };
-  const CHANNEL = ['Zalo cá nhân', 'Nhóm Zalo', 'Điện thoại', 'Facebook', 'Trực tiếp', 'Website', 'Cổng CTV', 'Khác'];
+  const CHANNEL = ['Zalo cá nhân', 'Nhóm Zalo', 'Zalo công ty', 'Điện thoại', 'Điện thoại công ty', 'Điện thoại nhân viên', 'Facebook', 'Facebook Messenger', 'Tin nhắn TikTok', 'Trực tiếp', 'Website', 'Cổng CTV', 'Khác']; // giữ giá trị cũ, chỉ bổ sung
   const CMETHOD = { unit: 'Theo căn (phòng khách sạn)', night: 'Theo đêm phòng', booking: 'Theo booking', ticket: 'Theo số vé', pctRevenue: '% doanh thu ròng', pctProfit: '% lợi nhuận gộp (trước hoa hồng)' };
   const CROLE = { pool: 'Quỹ chung chia theo tỷ lệ', closer: 'Người chốt khách', finder: 'Người giới thiệu / tìm khách', admin: 'Sale Admin xử lý đơn', partner: 'Phát triển / phụ trách đối tác' };
-  const CGROUP = { '*': 'Mọi nhóm khách', le: 'Khách lẻ', ctv: 'CTV, đại lý', dt: 'Đối tác chiến lược' };
+  const CGROUP = { '*': 'Mọi nhóm khách', le: 'Khách lẻ công ty', ctv: 'Khách lẻ CTV giới thiệu', dt: 'Đại lý – Công ty du lịch' };
   const CPRODUCT = { '*': 'Mọi sản phẩm', room: 'Phòng, căn hộ', villa: 'Villa', hotel: 'Khách sạn', ticket: 'Vé du thuyền', combo: 'Combo', other: 'Dịch vụ khác' };
   const COMM_DEFAULT = [
     { id: 'CS-01', name: 'Đơn đối tác, bán buôn: quỹ chung (chưa đặt mức — giám đốc cấu hình)', lead: 'buon', product: '*', staff: '*', method: 'unit', rate: 0, from: '2026-01-01', to: '', active: true },

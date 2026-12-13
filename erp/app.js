@@ -32,7 +32,7 @@ const U = id => db.units.find(u => u.id === id) || {};
 const owner = id => db.owners.find(o => o.id === id) || {};
 const cust = id => db.customers.find(c => c.id === id) || {};
 const team = id => db.teams.find(t => t.id === id) || {};
-const GROUP = { le: 'Khách lẻ công ty (giá lẻ)', ctv: 'CTV (giá VIP)', dt: 'Đại lý – Công ty du lịch (giá VIP)' };
+const GROUP = { le: 'Khách lẻ công ty (giá Lẻ)', ctv: 'Khách lẻ CTV giới thiệu (giá VIP)', dt: 'Đại lý – Công ty du lịch (giá VIP)' };
 const TXG = b => b.group === 'le' ? 'Khách lẻ công ty' : b.group === 'ctv' ? 'Khách lẻ CTV giới thiệu' : 'Đại lý – Công ty du lịch'; // 3 nhóm giao dịch
 const opt = (v, l, sel) => `<option value="${esc(v)}"${String(v) === String(sel) ? ' selected' : ''}>${esc(l)}</option>`;
 const badge = (s) => { const c = { 'Hoàn thành': 'ok', 'Nghiệm thu': 'ok', 'Xác nhận': '', 'Đang sử dụng': '', 'Đang làm': '', 'Giữ chỗ': 'warn', 'Chờ thanh toán': 'warn', 'Báo giá': 'warn', 'Chờ': 'mute', 'Hủy': 'bad', 'Hoàn tiền': 'bad', 'Đã khóa': 'ok', 'Đã chuyển tiền': 'ok' }[s]; return `<span class="b ${c ?? ''}">${esc(s)}</span>`; };
@@ -3494,9 +3494,9 @@ function unlockForm(uid, lid) {
 }
 // ---------- Sơ đồ vận hành căn hộ & Villa: Ngày = lưới ô căn (mỗi căn một ô), Tuần / Tháng = lịch ----------
 const SD_ST = { trong: ['TRỐNG', 'e'], giu: ['BLOCK TẠM GIỮ CĂN', 'h'], dat: ['ĐÃ ĐẶT', 'bk'], o: ['ĐANG Ở', 'o'], khoa: ['BẢO TRÌ / KHÓA BÁN', 'mt'] };
-const sdStL = s => s.st === 'dat' && s.pay && s.pay.k !== 'chung' ? [s.pay.label.toUpperCase(), SD_ST.dat[1]] : SD_ST[s.st];
+const sdStL = s => s.st === 'dat' && s.pay && s.pay.k !== 'chung' ? [s.pay.label.toUpperCase(), s.pay.k === 'full' ? 'tq' : SD_ST.dat[1]] : SD_ST[s.st];
 const SD_CL = { sach: 'g', san: 'g', chua: 'or', dang: 'dor', ktra: 'y', cho: 'gr', nd: 'gr', plan: 'pl' };
-const SD_K = [['tong', 'Tổng số căn', 'Tổng căn', 'all', 'building', () => true], ['trong', 'Trống', 'Trống', 'e', 'home', s => s.st === 'trong'], ['giu', 'Block tạm giữ căn', 'Block', 'h', 'clock', s => s.st === 'giu'], ['dat', 'Đã đặt', 'Đã đặt', 'bk', 'cal', s => s.st === 'dat'], ['coc', 'Đã đặt cọc giữ căn', 'Đã cọc', 'bk', 'cal', s => !!s.pay && s.pay.k === 'coc'], ['tt', 'Đã thanh toán hết', 'Đã TT hết', 'g', 'check', s => !!s.pay && s.pay.k === 'full'], ['tcts', 'Thiếu cọc tài sản', 'Thiếu cọc TS', 'r', 'bell', s => ['dat', 'o'].includes(s.st) && !!s.asset && s.asset.short > 0], ['o', 'Đang ở', 'Đang ở', 'o', 'user', s => s.st === 'o'], ['khoa', 'Bảo trì / Khóa bán', 'Bảo trì / Khóa', 'mt', 'wrench', s => s.st === 'khoa'],
+const SD_K = [['tong', 'Tổng số căn', 'Tổng căn', 'all', 'building', () => true], ['trong', 'Trống', 'Trống', 'e', 'home', s => s.st === 'trong'], ['giu', 'Block tạm giữ căn', 'Block', 'h', 'clock', s => s.st === 'giu'], ['dat', 'Đã đặt', 'Đã đặt', 'bk', 'cal', s => s.st === 'dat'], ['coc', 'Đã đặt cọc giữ căn', 'Đã cọc', 'bk', 'cal', s => !!s.pay && s.pay.k === 'coc'], ['tt', 'Đã thanh toán hết', 'Đã TT hết', 'tq', 'check', s => !!s.pay && s.pay.k === 'full'], ['tcts', 'Thiếu cọc tài sản', 'Thiếu cọc TS', 'r', 'bell', s => ['dat', 'o'].includes(s.st) && !!s.asset && s.asset.short > 0], ['o', 'Đang ở', 'Đang ở', 'o', 'user', s => s.st === 'o'], ['khoa', 'Bảo trì / Khóa bán', 'Bảo trì / Khóa', 'mt', 'wrench', s => s.st === 'khoa'],
   ['cdon', 'Cần dọn', 'Cần dọn', 'or', 'spark', s => s.clean && s.clean.k === 'chua'], ['ddon', 'Đang dọn', 'Đang dọn', 'dor', 'spark', s => s.clean && s.clean.k === 'dang'], ['san', 'Đã sẵn sàng', 'Sẵn sàng', 'g', 'check', s => s.clean && ['san', 'sach'].includes(s.clean.k)], ['ckb', 'Khách đang ở chưa khai báo lưu trú', 'Chưa khai báo', 'r', 'idcard', s => s.st === 'o' && s.reg && s.reg.k === 'chua']];
 const SD_CLF = [['chua', 'Chưa dọn', k => k === 'chua'], ['dang', 'Đang dọn', k => k === 'dang'], ['ktra', 'Chờ kiểm tra', k => k === 'ktra'], ['san', 'Đã dọn / Sẵn sàng', k => k === 'san' || k === 'sach'], ['cho', 'Chờ khách trả căn', k => k === 'cho'], ['nd', 'Chưa xác nhận vệ sinh', k => k === 'nd']];
 const SD_LTF = [['chua', 'Đang ở chưa khai báo', s => s.st === 'o' && s.reg && s.reg.k === 'chua'], ['thieu', 'Thiếu giấy tờ', s => ['o', 'dat', 'giu'].includes(s.st) && s.reg && s.reg.doc < s.reg.need], ['ok', 'Đã khai báo đầy đủ', s => s.st === 'o' && s.reg && s.reg.k !== 'chua'], ['sl', 'Chưa cập nhật số khách', s => ['o', 'dat', 'giu'].includes(s.st) && s.reg && !s.reg.known]];
@@ -5183,6 +5183,26 @@ function grpReport() { const ms = kRange ? kRange() : [st.month], G = db.booking
 { const _hh = V['hoa-hong']; if (_hh) V['hoa-hong'] = () => { const h = _hh(); return (st.filter.hh || '') === 'bc' && PAYR() ? h + grpReport() : h; }; }
 // Hồ sơ lưu trú: chỉ chuyển khách sang căn thuộc cùng Booking; lịch sử sửa lưu tự động
 { const v0 = REGS.luutru.validate; REGS.luutru.validate = (n, ex) => { const b = n.booking && db.bookings.find(x => x.id === n.booking); if (b && n.unit && !b.items.some(i => i.kind === 'room' && i.unit === n.unit && !['Hủy', 'Hoàn tiền'].includes(i.status))) return 'Căn ' + n.unit + ' không thuộc Booking ' + b.id + '; chỉ chuyển khách giữa các căn trong cùng đoàn.'; return v0 ? v0(n, ex) : undefined; }; }
+
+
+// ================= NGUỒN KHÁCH CHÍNH (marketing) – tách khỏi "hình thức giao dịch" dùng tính hoa hồng =================
+const SRC_DEFAULT = [['NK01', 'Facebook công ty – chạy quảng cáo'], ['NK02', 'Facebook công ty – tự nhiên'], ['NK03', 'TikTok công ty'], ['NK04', 'Zalo công ty – trực tiếp'], ['NK05', 'Điện thoại công ty – trực tiếp'], ['NK06', 'Nhân viên công ty tự tìm khách'], ['NK07', 'Khách lẻ CTV giới thiệu'], ['NK08', 'Khách công ty du lịch đối tác'], ['NK09', 'Khách cũ quay lại'], ['NK10', 'Khách cũ giới thiệu'], ['NK11', 'Nguồn khác'], ['NK12', 'Chưa xác định']];
+const SRCS = () => SRC_DEFAULT.concat(((db.salesSettings || {}).extraSources || []).map(x => [x.id, x.name]));
+const srcName = k => (SRCS().find(x => x[0] === k) || [k, k])[1];
+// Booking cũ chưa có nguồn chính: chỉ suy ra khi có căn cứ chắc chắn (nhóm khách CTV / đại lý), còn lại "Chưa xác định"
+const srcOf = b => b.src || (b.group === 'ctv' ? 'NK07' : b.group === 'dt' ? 'NK08' : 'NK12');
+function srcReport() {
+  const p = st.filter.hp || 'm', y = st.filter.hy || st.month.slice(0, 4), q = +(st.filter.hq || Math.ceil(+st.month.slice(5) / 3)), ms = monthsOf(p, y, q), inP = d => ms.includes(ym(d || ''));
+  const all = db.bookings.filter(b => inP(b.createdAt) && b.status !== 'Báo giá'), act = all.filter(N.isActive);
+  const agg = (B, C) => { const m = B.map(b => bkMoney(b)); return [B.length, B.filter(isGroup).length, B.reduce((t, b) => t + grpRooms(b).length, 0), B.reduce((t, b) => t + nightCount(b), 0), B.reduce((t, b) => t + b.items.filter(i => i.kind === 'ticket' && !['Hủy', 'Hoàn tiền'].includes(i.status)).reduce((s, i) => s + (+i.qty || 0), 0), 0), money(m.reduce((t, x) => t + x.total, 0)), money(m.reduce((t, x) => t + x.dep + x.paid, 0)), money(m.reduce((t, x) => t + x.due, 0)), money(B.reduce((t, b) => t + commExpected(b), 0)), C.length]; };
+  const H = [{ h: '' }, { h: 'Booking', n: 1 }, { h: 'Đoàn', n: 1 }, { h: 'Căn', n: 1 }, { h: 'Đêm', n: 1 }, { h: 'Vé', n: 1 }, { h: 'Giá trị', n: 1 }, { h: 'Đã thu', n: 1 }, { h: 'Còn thu', n: 1 }, { h: 'Hoa hồng dự kiến', n: 1 }, { h: 'Đã hủy', n: 1 }];
+  const cancelled = all.filter(b => ['Hủy', 'Hoàn tiền'].includes(b.status));
+  const tb = (keys, key, name) => table(H, keys.map(k => [esc(name(k)), ...agg(act.filter(b => key(b) === k), cancelled.filter(b => key(b) === k))]).filter(r => r[1] || r[10]), { empty: 'Không có Booking trong kỳ.' });
+  return sec('Theo nhóm khách hàng', 'Ba nhóm: Khách lẻ công ty (giá Lẻ), Khách lẻ CTV giới thiệu (giá VIP), Đại lý – Công ty du lịch (giá VIP). Mỗi Booking đoàn tính một lần.', tb(Object.keys(GROUP), b => b.group || 'le', k => GROUP[k]))
+    + sec('Theo nguồn khách chính', 'Booking chưa ghi nguồn chính: nhóm CTV / đại lý xếp theo nhóm khách, còn lại “Chưa xác định” (không suy đoán). Giá vốn, lợi nhuận theo nguồn chưa phân bổ — xem Kết quả kinh doanh.', tb(SRCS().map(x => x[0]), srcOf, srcName))
+    + sec('Theo kênh tiếp nhận', 'Kênh liên lạc khi nhận đặt; khác với nguồn khách chính.', tb([...new Set(CHANNELS.concat(all.map(b => b.channel || 'Chưa ghi')))], b => b.channel || 'Chưa ghi', k => k));
+}
+{ const _hh2 = V['hoa-hong']; V['hoa-hong'] = () => { const h = _hh2(); return (st.filter.hh || '') === 'bc' && PAYR() ? h + srcReport() : h; }; }
 
 document.addEventListener('click', e => {
   const m9 = e.target.closest('[data-m90]'); if (m9) { const [gi, k] = m9.dataset.m90.split('.'), x0 = MENU90[gi][2][k], x = [x0[0], ...rt90(x0)]; st._m90 = m9.dataset.m90; if (x[1] === 'cho-bo-sung') st.filter.cbs = x[2]; else if (x[2] && TABKEY[x[1]]) st.filter[TABKEY[x[1]]] = x[2]; if (location.hash === '#' + x[1]) render(); return; }

@@ -606,3 +606,5 @@ main{min-width:0}.cbsec,.cbgrp,.cbkpi{max-width:100%}
 /* Ô căn dạng gọn: chi tiết xem trong khung bên phải khi bấm */
 .sdt.sdc{gap:2px}.sdt.sdc .sdb{font-size:10.5px;line-height:1.2;padding:3px 7px}.sdt.sdc .gn{margin:2px 0 0}
 .sdt.sdc .sdf .cl,.sdt.sdc .sdf .rg{font-size:11px;padding:2px 7px}.sdt.sdc .wl{font-size:11.5px}
+/* Đã thanh toán hết: xanh ngọc (tách khỏi xanh dương Đã đặt cọc) */
+.sdt.tq,.sdr.tq{background:#DDF4F0;border-color:#9FD9CF}.tq>.sdh .sdb,.sdb.tq,.sdr.tq .sdb{background:#0F9488}.sdk.tq{border-left-color:#0F9488}.sdk.tq .ico{color:#0F9488}.bkstat .sdk.tq{background:#EEFAF7}
