@@ -213,3 +213,13 @@ body.m90 main{padding:24px}
 @media(max-width:900px){.side.open .sideclose{display:block}}
 .p9warn{background:#FBE7AE;border:1px solid #e9c25a;border-radius:8px;padding:10px 12px;font-weight:600}.p9warn a{color:#7a4b00}
 .sc[draggable=true]{cursor:grab}
+/* Menu có mô tả từng mục */
+.g90b{padding:4px 0 8px 0}
+.g90b a{display:block;min-height:0;padding:10px 12px;margin:6px 0;border-radius:10px;background:#ffffff12;color:#fff}
+.g90b a:hover{background:#ffffff22}
+.g90b a .mt{display:flex;flex-direction:column;gap:3px}
+.g90b a .mt b{font-size:14px;font-weight:700;line-height:1.3}
+.g90b a .mt small{font-size:12px;font-weight:400;line-height:1.35;color:#cfe3e6}
+.g90b a[aria-current=page]{background:#fff}.g90b a[aria-current=page] .mt b{color:#0D5969}.g90b a[aria-current=page] .mt small{color:#5b6f76}
+.g90h .t{font-size:14px}
+@media(max-width:900px){body.m90 .side{width:min(88vw,380px)}.g90b a .mt b{font-size:16px}.g90b a .mt small{font-size:14px}.g90h .t{font-size:17px}}
