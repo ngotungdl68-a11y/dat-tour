@@ -352,7 +352,7 @@ async function applyPatch(u, p) {
         b.status = 'Giữ chỗ'; b.source = 'Cổng CTV'; b.payments = []; b.group = (db.customers.find(x => x.id === u.link) || {}).group || 'ctv';
         for (const i of b.items) {
           if (i.kind === 'room') { const unit = db.units.find(x => x.id === i.unit); if (!unit) throw new HttpErr(400, 'Căn không tồn tại.'); const q = N.quoteStay(db, unit, i.from, i.to, b.group); i.nights = plain(q.nights); i.amount = q.total; }
-          if (i.kind === 'ticket') { const tp = db.ticketProducts.find(x => x.id === i.product) || {}; i.price = i.ptype === 'Trẻ em' && (tp.childPrices || {})[b.group] ? +tp.childPrices[b.group] : N.ticketPrice(db, i.product, b.group); i.amount = i.qty * i.price; }
+          if (i.kind === 'ticket') { const tp = db.ticketProducts.find(x => x.id === i.product) || {}; i.price = i.ptype === 'Trẻ em' && (tp.childPrices || {})[N.VIP(b.group)] ? +tp.childPrices[N.VIP(b.group)] : N.ticketPrice(db, i.product, b.group); i.amount = i.qty * i.price; }
           if (i.kind === 'service') { const s = N.svcById(db, i.product); if (!s || s.active === false) throw new HttpErr(400, 'Dịch vụ không tồn tại.'); const pr = N.svcPrice(s, i.type, b.group); i.price = pr.sale; i.cost = pr.cost; i.amount = Math.round(pr.sale * (+i.qty || 1) * (+i.rooms || 1)); i.costTotal = Math.round(pr.cost * (+i.qty || 1) * (+i.rooms || 1)); }
           i.discount = 0; i.status = 'Giữ chỗ'; if (i.pay) i.pay.approvedBy = ''; i.priceApproval = '';
         }
