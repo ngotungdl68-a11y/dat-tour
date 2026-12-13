@@ -24,9 +24,12 @@ const plain = x => JSON.parse(JSON.stringify(x));
 
 const ROLES = { gd: 'Giám đốc', kt: 'Kế toán', vh: 'Quản lý vận hành', sale: 'Sale / Admin booking', cn: 'Chủ nhà', ctv: 'CTV / đại lý', tv: 'Thành viên góp vốn' };
 const INTERNAL = ['gd', 'kt', 'vh', 'sale'];
-const COLLS = ['priceGroups', 'units', 'owners', 'contracts', 'ownerContracts', 'staff', 'teams', 'items', 'laundryPrices', 'ticketProducts', 'ticketContracts', 'ticketLots', 'customers', 'bookings', 'jobs', 'issues', 'laundry', 'stockIn', 'utilities', 'ledger', 'statements', 'payrolls', 'insuranceRates', 'commissionPolicies', 'commissions', 'assets', 'unitAssets', 'assetMoves', 'surchargeItems', 'cancelPolicies', 'claims', 'tools', 'riskAlerts', 'dividends', 'stocktakes', 'members', 'capitalAgreements', 'capitalTx', 'ownershipEvents', 'profitRights', 'bankDeposits', 'interestTx', 'memberReports', 'importBatches', 'docDrafts', 'services', 'combos'];
-const CONFIG = ['kits', 'ownerPrices', 'capacity', 'seededAt', 'payrollSettings', 'commissionSettings', 'depositSettings', 'assetTemplates', 'kitBasis', 'riskSettings', 'cashSettings', 'checkAcks', 'accounts', 'history', 'distPolicy', 'salesSettings', 'migration'];
+const COLLS = ['priceGroups', 'units', 'owners', 'contracts', 'ownerContracts', 'staff', 'teams', 'items', 'laundryPrices', 'ticketProducts', 'ticketContracts', 'ticketLots', 'customers', 'bookings', 'jobs', 'issues', 'laundry', 'stockIn', 'utilities', 'ledger', 'statements', 'payrolls', 'insuranceRates', 'commissionPolicies', 'commissions', 'assets', 'unitAssets', 'assetMoves', 'surchargeItems', 'cancelPolicies', 'claims', 'tools', 'riskAlerts', 'dividends', 'stocktakes', 'members', 'capitalAgreements', 'capitalTx', 'ownershipEvents', 'profitRights', 'bankDeposits', 'interestTx', 'memberReports', 'importBatches', 'docDrafts', 'services', 'combos', 'suppliers', 'allotments', 'partnerDeposits', 'commIncome', 'invoices', 'guestRegs', 'inspections', 'purchaseReqs', 'orgUnits', 'laborContracts', 'attendance', 'kpis', 'trainings', 'mktChannels', 'mktContents', 'mktCampaigns', 'leads', 'mktCosts'];
+const CONFIG = ['kits', 'ownerPrices', 'capacity', 'seededAt', 'payrollSettings', 'commissionSettings', 'depositSettings', 'assetTemplates', 'kitBasis', 'riskSettings', 'cashSettings', 'checkAcks', 'accounts', 'history', 'distPolicy', 'salesSettings', 'migration', 'approvalSettings', 'opsSettings', 'docTemplates'];
 const PAY_ROLES = ['gd', 'kt'];
+// Vai trò con: quyền nền theo vai trò chính, giới hạn thêm bộ dữ liệu được ghi
+const SUBR = { sa: { base: 'sale', label: 'Sale Admin' }, qg: { base: 'vh', label: 'Quản gia' }, don: { base: 'vh', label: 'Nhân viên dọn phòng', write: ['jobs', 'inspections'], wl: 'công việc vận hành và kiểm tra chất lượng' }, mkt: { base: 'sale', label: 'Marketing', write: ['leads', 'mktChannels', 'mktContents', 'mktCampaigns'], wl: 'lead, kênh, nội dung, chiến dịch marketing' } };
+const NEW_WRITE = { suppliers: 'gd kt sale vh', allotments: 'gd kt sale vh', partnerDeposits: 'gd kt', commIncome: 'gd kt', invoices: 'gd kt', guestRegs: 'gd vh', inspections: 'gd vh', purchaseReqs: 'gd kt vh sale', orgUnits: 'gd', laborContracts: 'gd kt', attendance: 'gd kt vh', kpis: 'gd kt', trainings: 'gd kt', mktChannels: 'gd kt sale', mktContents: 'gd kt sale', mktCampaigns: 'gd kt sale', leads: 'gd kt sale', mktCosts: 'gd kt' };
 const CAP_COLLS = ['members', 'capitalAgreements', 'capitalTx', 'ownershipEvents', 'profitRights', 'bankDeposits', 'interestTx', 'memberReports', 'importBatches'];
 const CAP_LEDGER = ['Vốn góp', 'Chia lợi nhuận', 'Vay thành viên', 'Trả nợ gốc vay thành viên', 'Tạm ứng thành viên', 'Hoàn vốn', 'Lãi tiền gửi', 'Lãi nhập gốc'];
 const PAY_LEDGER = ['Lương', 'Bảo hiểm', 'Tạm ứng lương'];
@@ -38,6 +41,7 @@ create sequence if not exists docs_seq;
 create table if not exists docs(coll text not null, id text not null, data jsonb not null, seq bigint not null, pos bigint not null, deleted boolean not null default false, updated_at timestamptz not null default now(), updated_by text, primary key(coll, id));
 create index if not exists docs_seq_idx on docs(seq);
 create table if not exists users(id serial primary key, username text unique not null, name text not null, role text not null, link text, pass text not null, active boolean not null default true, must_change boolean not null default false, created_at timestamptz not null default now(), last_login timestamptz);
+alter table users add column if not exists sub text;
 create table if not exists sessions(token text primary key, user_id int not null references users(id) on delete cascade, created_at timestamptz not null default now(), expires_at timestamptz not null, ip text, ua text);
 create table if not exists audit(id bigserial primary key, at timestamptz not null default now(), user_id int, username text, role text, coll text, item_id text, action text, before jsonb, after jsonb, note text);
 create index if not exists audit_at_idx on audit(at desc);
@@ -87,7 +91,7 @@ async function auth(req) {
   const { rows } = await pool.query('select u.* from sessions s join users u on u.id=s.user_id where s.token=$1 and s.expires_at>now() and u.active', [sha(t)]);
   return rows[0] || null;
 }
-const pubUser = u => ({ id: u.id, username: u.username, name: u.name, role: u.role, link: u.link || '', must_change: u.must_change, active: u.active, last_login: u.last_login });
+const pubUser = u => ({ id: u.id, username: u.username, name: u.name, role: u.role, sub: u.sub || '', link: u.link || '', must_change: u.must_change, active: u.active, last_login: u.last_login });
 const fails = new Map();
 const limited = (key, max, ms) => { const now = Date.now(); const a = (fails.get(key) || []).filter(t => now - t < ms); fails.set(key, a); return a.length >= max; };
 const hit = key => { const a = fails.get(key) || []; a.push(Date.now()); fails.set(key, a); };
@@ -97,7 +101,7 @@ function project(db, u) {
   if (PAY_ROLES.includes(u.role)) return db;
   if (INTERNAL.includes(u.role)) {
     // Vận hành, sale: không thấy lương, bảo hiểm, bảng lương, khoản chi lương
-    return { ...db, staff: db.staff.map(s => { const o = { ...s }; for (const k of STAFF_PRIVATE) delete o[k]; return o; }), payrolls: [], insuranceRates: [], payrollSettings: undefined, commissions: [],
+    return { ...db, staff: db.staff.map(s => { const o = { ...s }; for (const k of STAFF_PRIVATE) delete o[k]; return o; }), payrolls: [], insuranceRates: [], payrollSettings: undefined, commissions: [], laborContracts: [], guestRegs: u.role === 'vh' ? db.guestRegs : [],
       ledger: db.ledger.filter(l => !PAY_LEDGER.includes(l.cat) && !CAP_LEDGER.includes(l.cat)), ...Object.fromEntries(CAP_COLLS.map(k => [k, []])), dividends: [], distPolicy: undefined, history: db.history ? { lockedUntil: db.history.lockedUntil, method: db.history.method, cutoff: db.history.cutoff, startDate: db.history.startDate } : undefined };
   }
   const out = { v: 1, log: [], kits: db.kits, ownerPrices: db.ownerPrices, capacity: {}, seededAt: db.seededAt, priceGroups: db.priceGroups };
@@ -219,6 +223,23 @@ async function applyPatch(u, p) {
     // Danh mục dịch vụ, combo, chính sách thanh toán, lịch giá: giám đốc
     if (u.role !== 'gd' && (colls.services || colls.combos || (p.config && p.config.salesSettings))) throw new HttpErr(403, 'Chỉ giám đốc sửa danh mục dịch vụ, combo, chính sách bán.');
     if ((colls.services?.del || []).length || (colls.combos?.del || []).length) throw new HttpErr(403, 'Không xoá dịch vụ, combo; chuyển sang ngừng bán.');
+    // Bộ dữ liệu đợt 2–5: quyền ghi theo vai trò; không xoá hồ sơ (chuyển trạng thái)
+    for (const [k, r] of Object.entries(NEW_WRITE)) if (colls[k]) {
+      if ((colls[k].del || []).length) throw new HttpErr(403, 'Không xoá hồ sơ; chuyển trạng thái để giữ lịch sử.');
+      if (!r.split(' ').includes(u.role)) { const onlyAck = k === 'trainings' && (colls[k].upsert || []).every(up => { const old = (db.trainings || []).find(x => x.id === up.item.id); return old && stable({ ...old, acks: 0 }) === stable({ ...up.item, acks: 0 }); }); if (!onlyAck) throw new HttpErr(403, 'Vai trò này không được sửa mục ' + k + '.'); }
+    }
+    if (u.sub && SUBR[u.sub] && SUBR[u.sub].write) for (const k of Object.keys(colls)) if (!SUBR[u.sub].write.includes(k) && !(k === 'trainings')) throw new HttpErr(403, SUBR[u.sub].label + ' chỉ cập nhật ' + SUBR[u.sub].wl + '.');
+    if (p.config && (p.config.approvalSettings || p.config.opsSettings) && u.role !== 'gd') throw new HttpErr(403, 'Chỉ giám đốc sửa cấu hình quy trình, phê duyệt.');
+    if (p.config && p.config.docTemplates && !PAY_ROLES.includes(u.role)) throw new HttpErr(403, 'Chỉ giám đốc, kế toán sửa mẫu chứng từ.');
+    { const lim = +((db.approvalSettings || {}).expenseLimit) || 0;
+      for (const up of colls.ledger?.upsert || []) { const l = up.item, old = db.ledger.find(x => x.id === l.id);
+        if (!old && lim > 0 && u.role !== 'gd' && l.type === 'chi' && +l.amount > lim && l.cat !== 'Chuyển tiền nội bộ' && !l.mktRef && l.cat !== 'Thanh toán nhà cung cấp' && l.status !== 'Chờ duyệt') throw new HttpErr(403, 'Phiếu chi vượt hạn mức phải chờ giám đốc duyệt.');
+        if (old && old.status === 'Chờ duyệt' && l.status !== 'Chờ duyệt' && u.role !== 'gd') throw new HttpErr(403, 'Chỉ giám đốc duyệt phiếu chi vượt hạn mức.'); } }
+    { const pl = +((db.approvalSettings || {}).purchaseLimit ?? 5000000);
+      for (const up of colls.purchaseReqs?.upsert || []) { const r = up.item, old = (db.purchaseReqs || []).find(x => x.id === r.id);
+        if (!old) { if (r.status !== 'Chờ duyệt') throw new HttpErr(400, 'Đề nghị mua hàng mới phải ở trạng thái chờ duyệt.'); continue; }
+        if (old.status !== r.status) { if (!PAY_ROLES.includes(u.role)) throw new HttpErr(403, 'Chỉ giám đốc, kế toán duyệt đề nghị mua hàng.'); if (old.status === 'Chờ duyệt' && r.status === 'Đã duyệt' && +r.total > pl && u.role !== 'gd') throw new HttpErr(403, 'Đề nghị vượt hạn mức: giám đốc duyệt.'); }
+        else if (old.status !== 'Chờ duyệt' && stable({ ...old, hist: 0 }) !== stable({ ...r, hist: 0 })) throw new HttpErr(409, 'Đề nghị đã xử lý không sửa được.'); } }
     // Khóa kỳ: không thêm chứng từ có ngày nghiệp vụ thuộc kỳ đã khóa; chỉ giám đốc khóa / mở kỳ
     const LK = (db.history || {}).lockedUntil, inLock = d => LK && d && String(d).slice(0, 7) <= LK;
     if (p.config && p.config.history && u.role !== 'gd' && stable((p.config.history || {}).lockedUntil ?? '') !== stable((db.history || {}).lockedUntil ?? '')) throw new HttpErr(403, 'Chỉ giám đốc khóa / mở kỳ.');
@@ -454,18 +475,19 @@ const routes = {
   'POST /api/users': async (req, res, u) => {
     need(u, ['gd']); const b = await body(req, 1e4);
     const role = String(b.role || ''); if (!ROLES[role]) throw new HttpErr(400, 'Vai trò không hợp lệ.');
-    const fields = { name: String(b.name || '').trim().slice(0, 80), role, link: ['cn', 'ctv', 'tv'].includes(role) ? String(b.link || '') : '', active: b.active !== false };
+    const sub = String(b.sub || ''); if (sub && (!SUBR[sub] || SUBR[sub].base !== role)) throw new HttpErr(400, 'Vai trò con không khớp vai trò chính.');
+    const fields = { sub, name: String(b.name || '').trim().slice(0, 80), role, link: ['cn', 'ctv', 'tv'].includes(role) ? String(b.link || '') : '', active: b.active !== false };
     if (!fields.name) throw new HttpErr(400, 'Nhập họ tên.');
     if (['cn', 'ctv', 'tv'].includes(role) && !fields.link) throw new HttpErr(400, 'Chọn chủ nhà / CTV / thành viên liên kết.');
     if (b.id) {
       if (+b.id === u.id && (fields.role !== 'gd' || !fields.active)) throw new HttpErr(400, 'Không thể tự hạ quyền hoặc khoá chính mình.');
-      await pool.query('update users set name=$1, role=$2, link=$3, active=$4 where id=$5', [fields.name, fields.role, fields.link, fields.active, +b.id]);
+      await pool.query('update users set name=$1, role=$2, link=$3, active=$4, sub=$6 where id=$5', [fields.name, fields.role, fields.link, fields.active, +b.id, fields.sub || null]);
       if (b.password) { if (String(b.password).length < 8) throw new HttpErr(400, 'Mật khẩu tối thiểu 8 ký tự.'); await pool.query('update users set pass=$1, must_change=true where id=$2', [hashPass(String(b.password)), +b.id]); await pool.query('delete from sessions where user_id=$1', [+b.id]); }
       if (!fields.active) await pool.query('delete from sessions where user_id=$1', [+b.id]);
     } else {
       const un = String(b.username || '').trim().toLowerCase(); if (!/^[a-z0-9._-]{3,32}$/.test(un)) throw new HttpErr(400, 'Tên đăng nhập 3–32 ký tự: chữ thường không dấu, số, . _ -');
       if (String(b.password || '').length < 8) throw new HttpErr(400, 'Mật khẩu tối thiểu 8 ký tự.');
-      try { await pool.query('insert into users(username,name,role,link,pass,active,must_change) values($1,$2,$3,$4,$5,$6,true)', [un, fields.name, fields.role, fields.link, hashPass(String(b.password)), fields.active]); }
+      try { await pool.query('insert into users(username,name,role,link,pass,active,must_change,sub) values($1,$2,$3,$4,$5,$6,true,$7)', [un, fields.name, fields.role, fields.link, hashPass(String(b.password)), fields.active, fields.sub || null]); }
       catch (e) { if (e.code === '23505') throw new HttpErr(400, 'Tên đăng nhập đã tồn tại.'); throw e; }
     }
     await pool.query('insert into audit(user_id,username,role,coll,item_id,action,after) values($1,$2,$3,$4,$5,$6,$7)', [u.id, u.username, u.role, 'users', String(b.id || b.username), b.id ? 'Sửa tài khoản' : 'Tạo tài khoản', JSON.stringify({ ...fields, username: b.username, password: b.password ? '(đặt lại)' : undefined })]);
