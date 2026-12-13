@@ -1006,7 +1006,7 @@
     for (const x of (db.inspections || []).filter(x => x.status === 'Không đạt – cần xử lý')) add({ key: 'dp-cl:' + x.id, grp: 'dp', title: 'Căn không đạt kiểm tra chất lượng', ref: { u: x.unit, doc: x.id }, detail: x.unit + ' · ' + (x.fails || []).slice(0, 3).join(', '), due: atT(addDays(x.date, 1), '12:00'), w: { ops: 1, guest: 1 }, staff: unitStaff(x.unit), act: ['rg-edit', 'kiemtra|' + x.id, 'Xử lý'] });
     // ---------- Sự cố căn hộ & Villa ----------
     for (const u of (db.units || [])) { try {
-      if (u.status === 'Bảo trì') { const nx = roomLines.find(x => x.i.unit === u.id && x.i.from >= T && x.i.from <= addDays(T, 2)); if (nx) add({ key: 'sc-bt:' + u.id + ':' + nx.b.id, grp: 'sc', title: 'Căn đang bảo trì nhưng có khách sắp đến', ref: { u: u.id, b: nx.b.id }, detail: u.id + ' · ' + nx.b.id + ' nhận ' + fmtD(nx.i.from), due: tAdd(nx.ci, -24 * 60), w: { guest: 1, ops: 1 }, staff: [u.staff], act: ['b2-open', nx.b.id, 'Đổi căn'] }); }
+      if (unitLocks(u).length) { const nx = roomLines.find(x => x.i.unit === u.id && x.i.to > T && x.i.from <= addDays(T, 2) && lockOn(u, x.i.from, x.i.to)); if (nx) add({ key: 'sc-bt:' + u.id + ':' + nx.b.id, grp: 'sc', title: 'Căn đang bảo trì nhưng có khách sắp đến', ref: { u: u.id, b: nx.b.id }, detail: u.id + ' · ' + nx.b.id + ' nhận ' + fmtD(nx.i.from), due: tAdd(nx.ci, -24 * 60), w: { guest: 1, ops: 1 }, staff: [u.staff], act: ['b2-open', nx.b.id, 'Đổi căn'] }); }
       const dmg = unitAssetState(db, u.id).filter(o => o.damaged > 0); if (dmg.length) add({ key: 'sc-hh:' + u.id, grp: 'sc', title: 'Căn có thiết bị, đồ dùng hư hỏng chưa xử lý', ref: { u: u.id }, detail: u.id + ' · ' + dmg.map(o => (o.a || {}).name || o.asset).slice(0, 3).join(', '), due: atT(addDays(T, 1), '12:00'), w: { ops: 1, guest: roomLines.some(x => x.i.unit === u.id && x.i.from >= T && x.i.from <= addDays(T, 1)) ? 1 : 0 }, staff: [u.staff], act: ['m90-go', 'kho|sc', 'Xử lý'] });
     } catch (e) { bad(e, u); }}
     for (const j of (db.jobs || []).filter(j => /Khắc phục|Sửa|Bảo trì|Sự cố/i.test(j.type) && !DONE_.includes(j.status) && j.status !== 'Hủy' && (j.date || T) <= T)) add({ key: 'sc-job:' + j.id, grp: 'sc', title: 'Việc khắc phục sự cố chưa hoàn thành', ref: { u: j.unit, doc: j.id }, detail: j.unit + ' · ' + j.type + (j.note ? ' · ' + String(j.note).slice(0, 60) : ''), due: atT(j.date || T, '18:00'), w: { ops: 1 }, staff: jobStaff(j).length ? jobStaff(j) : unitStaff(j.unit), act: ['m90-go', 'dieu-phoi|', 'Mở việc'] });
@@ -1199,6 +1199,79 @@
     else return null;
     x.reads[uid] = now; return x; }
 
+  // ---------- Sơ đồ vận hành căn hộ & Villa: lịch khóa bán, trạng thái căn theo ngày ----------
+  // Lịch khóa bán lưu trong hồ sơ căn: u.locks = [{ id, from, to (ngày cuối còn khóa, '' = chưa định), reason, staff, progress, status: 'Đang khóa' | 'Đã mở', by, at, openedBy, openedAt }]
+  // Căn đang để trạng thái 'Bảo trì' (cách cũ) được coi là khóa không thời hạn cho tới khi mở lại.
+  function unitLocks(u) { const L = ((u && u.locks) || []).filter(l => l && l.status !== 'Đã mở'); if (u && u.status === 'Bảo trì') L.push({ id: 'BT', from: '', to: '', reason: u.note || 'Bảo trì', legacy: 1, status: 'Đang khóa' }); return L; }
+  const lockOn = (u, from, to) => unitLocks(u).find(l => (!l.from || l.from < to) && (!l.to || from <= l.to)) || null; // booking [from, to) chạm đêm bị khóa
+  const lockAt = (u, d) => lockOn(u, d, addDays(d, 1));
+  // Hợp đồng khai thác (thuê / nhận vận hành): chỉ cảnh báo, không chặn
+  function contractIssue(db, u, from, to) {
+    const L = ((u && u.mode === 'Công ty thuê' ? db.contracts : db.ownerContracts) || []).filter(c => c.unit === u.id); if (!L.length || !from || !to) return '';
+    return L.some(c => (!c.start || c.start <= from) && (!c.end || c.end >= addDays(to, -1))) ? '' : 'Ngày ở nằm ngoài thời hạn hợp đồng ' + (u.mode === 'Công ty thuê' ? 'thuê căn' : 'nhận vận hành');
+  }
+  // Tiền hiển thị trên ô căn: booking 1 căn không dịch vụ khác → 4 dòng của booking; nhiều dòng → chỉ dùng phân bổ đã xác nhận khi thu, chưa phân bổ → thanh toán chung
+  function unitMoney(b, i) {
+    const act = b.items.filter(x => !['Hủy', 'Hoàn tiền'].includes(x.status)), m = bkMoney(b);
+    if (act.length <= 1) return { mode: 'bk', ...m };
+    const k = b.items.indexOf(i), key = lineKey(i, k < 0 ? 0 : k); let dep = 0, paid = 0, has = false;
+    const base = b.allocBase; if (base && base.map && base.map[key] != null) { paid += +base.map[key] || 0; has = true; }
+    for (const p of (b.payments || []).filter(p => (p.type || 'room') === 'room' && p.status !== 'Chờ xác nhận')) for (const a of p.alloc || []) if (String(a.uid) === key) { has = true; if (isDepositPay(p)) dep += +a.amount || 0; else paid += +a.amount || 0; }
+    if (!has) return { mode: 'chung', bk: b.id, ...m };
+    const total = +i.amount || 0; return { mode: 'line', total, dep, paid, due: Math.max(0, total - dep - paid), bkm: m };
+  }
+  // Trạng thái một căn trong một ngày: luôn đúng một ô / căn / ngày
+  function unitDay(db, u, d, now) {
+    now = now || vnNow(); const T = now.slice(0, 10), OP = db.opsSettings || {}, ciT = OP.checkinTime || '14:00', coT = OP.checkoutTime || '12:00', DN = ['Hoàn thành', 'Nghiệm thu'];
+    const jobs = (b, type) => (db.jobs || []).filter(j => j.booking === b.id && j.unit === u.id && j.type === type && j.status !== 'Hủy');
+    const L = []; for (const b of db.bookings || []) { if (!(occupies(b) || b.status === 'Hoàn thành')) continue; b.items.forEach(i => { if (i.kind === 'room' && i.unit === u.id && !['Hủy', 'Hoàn tiền'].includes(i.status)) L.push({ b, i }); }); }
+    const ln = x => { if (!x) return null; const cij = jobs(x.b, 'Check-in')[0], coj = jobs(x.b, 'Check-out')[0];
+      const ci = !!(cij && DN.includes(cij.status)) || ['Đang sử dụng', 'Hoàn thành'].includes(x.b.status), co = !!(coj && DN.includes(coj.status)) || x.b.status === 'Hoàn thành';
+      const hm = j => { const t = j && j.doneAt ? vnOf(j.doneAt) : ''; return t ? t.slice(11) : ''; };
+      return { ...x, ci, co, ciAt: ci ? hm(cij) : '', coAt: co ? hm(coj) : '', ciPlan: (cij && cij.time) || ciT, coPlan: (coj && coj.time) || coT, money: unitMoney(x.b, x.i) }; };
+    const hold = x => ['Giữ chỗ', 'Chờ thanh toán'].includes(x.b.status);
+    let cur = ln(L.find(x => x.i.from <= d && d < x.i.to)); if (cur && cur.co && !hold(cur) && d >= T) cur = null; // đã trả sớm: đêm còn lại trống
+    const out = ln(L.filter(x => x.i.to === d || (d === T && x.i.to < T && x.i.to >= addDays(T, -3))).sort((p, q) => p.i.to < q.i.to ? 1 : -1)[0]);
+    const outIn = out && !hold(out) && out.ci && !out.co && d <= T ? out : null; // khách cần trả hôm nay (hoặc trả muộn) vẫn đang ở
+    const lock = lockAt(u, d), res = { unit: u, d, lock, cur, out: out && out.i.to === d ? out : outIn, warn: [] };
+    let st = 'trong', who = null;
+    if (lock) st = 'khoa';
+    else if (outIn) { st = 'o'; who = outIn; }
+    else if (cur) { who = cur; st = hold(cur) ? 'giu' : cur.ci ? 'o' : 'dat'; }
+    res.st = st; res.who = who; res.past = d < T;
+    res.next = cur && who !== cur ? cur : null; // khách đến trong ngày đổi khách
+    res.turn = !!(res.out && (res.next || (cur && cur.i.from === d)) && res.out !== cur);
+    if (res.turn && !res.next && cur && cur.i.from === d) res.next = cur;
+    if (lock && cur) res.warn.push('Trùng lịch khóa với ' + cur.b.id);
+    // Dọn phòng: hiện trạng (hôm nay) tách với kế hoạch (ngày tương lai)
+    const cleanOf = x => { if (!x.co) return x.ci ? ['chua', 'Chờ khách trả căn'] : ['chua', 'Chưa dọn']; const cl = jobs(x.b, 'Dọn phòng')[0], insp = (db.inspections || []).filter(y => y.unit === u.id && y.date >= x.i.to).sort((p, q) => p.date < q.date ? 1 : -1)[0];
+      if (!cl || cl.status === 'Chờ') return ['chua', 'Chưa dọn']; if (cl.status === 'Đang làm') return ['dang', 'Đang dọn'];
+      if (cl.status === 'Nghiệm thu' || (cl.status === 'Hoàn thành' && insp && !(insp.fails || []).length && insp.status !== 'Không đạt – cần xử lý')) return ['san', 'Sẵn sàng']; return ['ktra', 'Chờ kiểm tra']; };
+    if (d === T && !(st === 'o' && !outIn) && st !== 'khoa') {
+      const last = L.map(ln).filter(x => !hold(x) && x.i.from < T && ((x.i.to <= T && x.i.to >= addDays(T, -2)) || (x.co && x.i.to > T))).sort((p, q) => p.i.to < q.i.to ? 1 : -1)[0];
+      let c = last ? cleanOf(last) : ['sach', 'Đã dọn'];
+      const man = (db.jobs || []).filter(j => j.unit === u.id && j.type === 'Dọn phòng' && !j.booking && j.date <= T && ['Chờ', 'Đang làm'].includes(j.status));
+      if (man.some(j => j.status === 'Đang làm')) c = ['dang', 'Đang dọn']; else if (man.length && ['sach', 'san'].includes(c[0])) c = ['chua', 'Chưa dọn'];
+      res.clean = { k: c[0], label: c[1] };
+    } else if (d > T && res.out && st !== 'khoa') res.clean = { k: 'plan', label: 'Dự kiến dọn sau ' + res.out.coPlan };
+    // Khai báo lưu trú, giấy tờ (chỉ khi có dữ liệu hồ sơ lưu trú theo quyền)
+    const regOf = x => { if (!db.guestRegs) return null; const g = (+x.i.adults || 0) + (+x.i.children || 0) || +x.b.pax || 0, regs = db.guestRegs.filter(r => r.booking === x.b.id && (!r.unit || r.unit === u.id));
+      const dec = regs.filter(r => ['Đã khai báo', 'Đã trả phòng'].includes(r.status)).length, doc = regs.filter(r => r.docNo || r.purgedAt || r.status !== 'Chưa khai báo').length, need = Math.max((+x.i.adults || g), 1);
+      return { g, dec, doc, need, k: dec < Math.max(g, 1) ? 'chua' : doc < need ? 'thieu' : 'ok' }; };
+    if (who) { const r = regOf(who); if (r) { res.reg = r; res.docOk = r.doc >= r.need; } }
+    if (res.next && res.next !== who) { const r = regOf(res.next); if (r) res.nextDocOk = r.doc >= r.need; }
+    // Cảnh báo trên ô
+    const arr = st === 'dat' && who.i.from === d ? who : res.next;
+    if (arr && d >= T && d <= addDays(T, 1)) { if (res.clean && !['san', 'sach'].includes(res.clean.k)) res.warn.push('Khách sắp đến, căn chưa sẵn sàng'); const r = regOf(arr); if (r && r.doc < r.need) res.warn.push('Khách sắp đến chưa đủ giấy tờ'); }
+    if (outIn && (outIn.i.to < T || (d === T && now.slice(11) > outIn.coPlan))) res.warn.push('Quá giờ trả căn');
+    if (st === 'o' && res.reg && res.reg.k === 'chua') res.warn.push('Khách đang ở chưa khai báo lưu trú');
+    if (st === 'giu' && who.b.holdUntil) { const h = vnOf(who.b.holdUntil); if (h && h <= tAdd(now, 120)) res.warn.push('Giữ chỗ sắp hết hạn ' + h.slice(11) + ' ' + fmtD(h.slice(0, 10)).slice(0, 5)); }
+    if (st === 'dat' && who.i.from < T) res.warn.push('Quá ngày nhận căn chưa check-in');
+    const ct = who && contractIssue(db, u, who.i.from, who.i.to); if (ct) res.warn.push(ct);
+    if (st === 'trong') res.quote = (db.bookings || []).find(b => b.status === 'Báo giá' && b.items.some(i => i.kind === 'room' && i.unit === u.id && i.from <= d && d < i.to)) || null;
+    return res;
+  }
+
   // Hệ thống thật: chạy tại erp.vinhtravel.vn (hoặc trang đặt cờ NESTAR_API)
   const API = !!W.NESTAR_API || (typeof location !== 'undefined' && /^erp\./.test(location.hostname));
   W.NESTAR = { API, D, S, addDays, diff, today, ym, daysInMonth, monthStart, monthEnd, addMonths, dow, fmtD, fmtM, money, vnd, tr, esc,
@@ -1207,6 +1280,7 @@
     bkTotal, bkPaid, holdExpired, occupies, dayKind, SVC_GROUPS, SERVICE_DEFAULT, servicesOf, svcById, svcPrice, COMBO_DEFAULT, combosOf, svcUsed, capacityIssue, PAY_MODES, PAY_DUE, PAYPOL_DEFAULT, payPoliciesOf, payPolicyFor, lineRequired, lineKey, lineAlloc, LINE_ST, lineStatus, rollupStatus, allocDiscount, CAP_TX, CAP_IN, OWN_EV, capContrib, memberLoan, ownershipAt, RIGHT_BASIS, rightsActive, econSplit, finRevenue, interestReceivable, depositBalance, expectedInterest, SUR_GROUPS, SUR_UNITS, SUR_FIELDS, SUR_BENEFIT, SUR_BEARER, surNorm, surFactor, surCalc, surCostOf, surOk, surLines, surTotal, surFor, surUnit, surTickets, paidOf, ptype, PTYPE, DEP_DEFAULT, depSettings, assetDepReq, roomDepReq, assetDeducted, assetCollected, assetRefunded, assetHeld, cancelsOf, cancelSum, legacyCancel, roomOwed, roomBalance, CANCEL_REASONS, CUSTOMER_FAULT, CANCEL_DEFAULT, cancelPoliciesOf, cancelPolicyFor, cancelCalc, itemStart,
     ASSET_GROUPS, MOVE_TYPES, ASSET_DEFAULT, TEMPLATE_DEFAULT, SURCHARGE_DEFAULT, assetsOf, surchargesOf, templatesOf, assetById, lostPriceOf, damagePriceOf, unitAssetState, claimTotal, claimOk, claimDeducted, claimCollected, claimDue, extrasForUnit, cancelTickets, cancelOwnerPct, isActive, ACTIVE, overlap, roomNights, ticketStock, pickLot,
     LPEND, lOk, APV_GROUPS, APV_TYPES, APV_LATER, apvRule, approvalSources, apvOutcome, apvExec, apvLevel, approvalSync, approvalAct,
+    unitLocks, lockOn, lockAt, contractIssue, unitMoney, unitDay,
     vnNow, vnOf, tAdd, tMin, ALERT_GROUPS, ALERT_ROLES, ALERT_DEPT, ALERT_ST, ALERT_DEFAULT, alertCfg, isDepositPay, bkMoney, bkDueDate, rentPaid, rentNext, tkcStat, accBalances, alertScore, alertLevel, alertsCompute, alertSync, alertAct,
     allotUsed, VIP, CHANNEL, CROLE, CGROUP, prodKind, commProfile, commAllowed, roleHolders, isDirector, COMM_PROFILE_DEFAULT,
     svcKey, teamCost, ownerFee, DONE, OPEX_CATS, opexOf, IGROUPS, DEPTS_ALL, COST_METHODS, itemNorm, itemOf, receiptLines, receiptOk, receiptTotal, lineUnitCost, stockAt, avgCost, GUEST_KINDS, KIT_BASIS, kitQty, suppliesAlloc, toolCost, toolAllocated, toolsCost, toolSched, toolLoss, toolsLoss, toolRemain, toolValueAt, toolHolder, toolAt, toolGain, toolNoAlloc, TOOL_OWNER, TOOL_END, FIRST_MONTH, stockAdjOf, payrollAlloc, PAY_DEFAULT, RATES_DEFAULT, paySettings, ratesOf, rateFor, pitTax, insActive, staffActive, payrollOf, payLine, payrollLines, staffCost, staffFixed, staffLine, insDue, LEAD, CMETHOD, CPRODUCT, COMM_DEFAULT, COMM_SET_DEFAULT, commSettings, policiesOf, leadOf, itemKind, policyFor, itemProfit, commCalc, commEligible, commReconcile, commOf, commApproved, nextOpen, payDue, laborForUnit, stock, issueValue, laundryValue, utilAmount, unitPL,
