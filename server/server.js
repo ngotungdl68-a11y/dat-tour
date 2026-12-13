@@ -24,7 +24,7 @@ const plain = x => JSON.parse(JSON.stringify(x));
 
 const ROLES = { gd: 'Giám đốc', kt: 'Kế toán', vh: 'Quản lý vận hành', sale: 'Sale / Admin booking', cn: 'Chủ nhà', ctv: 'CTV / đại lý', tv: 'Thành viên góp vốn' };
 const INTERNAL = ['gd', 'kt', 'vh', 'sale'];
-const COLLS = ['priceGroups', 'units', 'owners', 'contracts', 'ownerContracts', 'staff', 'teams', 'items', 'laundryPrices', 'ticketProducts', 'ticketContracts', 'ticketLots', 'customers', 'bookings', 'jobs', 'issues', 'laundry', 'stockIn', 'utilities', 'ledger', 'statements', 'payrolls', 'insuranceRates', 'commissionPolicies', 'commissions', 'assets', 'unitAssets', 'assetMoves', 'surchargeItems', 'cancelPolicies', 'claims', 'tools', 'riskAlerts', 'dividends', 'stocktakes', 'members', 'capitalAgreements', 'capitalTx', 'ownershipEvents', 'profitRights', 'bankDeposits', 'interestTx', 'memberReports', 'importBatches', 'docDrafts', 'services', 'combos', 'suppliers', 'allotments', 'partnerDeposits', 'commIncome', 'invoices', 'guestRegs', 'inspections', 'purchaseReqs', 'orgUnits', 'laborContracts', 'attendance', 'kpis', 'trainings', 'mktChannels', 'mktContents', 'mktCampaigns', 'leads', 'mktCosts', 'alertStates'];
+const COLLS = ['priceGroups', 'units', 'owners', 'contracts', 'ownerContracts', 'staff', 'teams', 'items', 'laundryPrices', 'ticketProducts', 'ticketContracts', 'ticketLots', 'customers', 'bookings', 'jobs', 'issues', 'laundry', 'stockIn', 'utilities', 'ledger', 'statements', 'payrolls', 'insuranceRates', 'commissionPolicies', 'commissions', 'assets', 'unitAssets', 'assetMoves', 'surchargeItems', 'cancelPolicies', 'claims', 'tools', 'riskAlerts', 'dividends', 'stocktakes', 'members', 'capitalAgreements', 'capitalTx', 'ownershipEvents', 'profitRights', 'bankDeposits', 'interestTx', 'memberReports', 'importBatches', 'docDrafts', 'services', 'combos', 'suppliers', 'allotments', 'partnerDeposits', 'commIncome', 'invoices', 'guestRegs', 'inspections', 'purchaseReqs', 'orgUnits', 'laborContracts', 'attendance', 'kpis', 'trainings', 'mktChannels', 'mktContents', 'mktCampaigns', 'leads', 'mktCosts', 'alertStates', 'approvals'];
 const CONFIG = ['kits', 'ownerPrices', 'capacity', 'seededAt', 'payrollSettings', 'commissionSettings', 'depositSettings', 'assetTemplates', 'kitBasis', 'riskSettings', 'cashSettings', 'checkAcks', 'accounts', 'history', 'distPolicy', 'salesSettings', 'migration', 'approvalSettings', 'opsSettings', 'docTemplates'];
 const PAY_ROLES = ['gd', 'kt'];
 // Vai trò con: quyền nền theo vai trò chính, giới hạn thêm bộ dữ liệu được ghi
@@ -98,6 +98,7 @@ const hit = key => { const a = fails.get(key) || []; a.push(Date.now()); fails.s
 
 // ---------- Phạm vi dữ liệu theo vai trò ----------
 // Cảnh báo: chỉ người có quyền theo vai trò mới thấy; dọn phòng chỉ thấy việc giao cho mình; marketing chỉ nhóm marketing
+const apvVisible = (r, u) => u.role === 'gd' || String(r.roles || '').split(' ').includes(u.role) || (!!r.staff && r.staff === u.link) || String(r.by || '').trim() === String(u.name).trim() || (r.sub && r.sub === u.link);
 const alertVisible = (a, u) => { if (u.role === 'gd') return true; if (!String(a.roles || '').split(' ').includes(u.role)) return false; if (u.sub === 'don') return !!u.link && (a.staff || []).includes(u.link); if (u.sub === 'mkt') return a.grp === 'mkt'; return true; };
 function projectDon(db, u) { // Nhân viên dọn phòng: chỉ việc được phân công và thông tin cần để làm việc
   const out = { v: 1, log: [], kits: db.kits, capacity: {}, seededAt: db.seededAt, priceGroups: db.priceGroups, opsSettings: db.opsSettings };
@@ -116,10 +117,10 @@ function projectDon(db, u) { // Nhân viên dọn phòng: chỉ việc được 
 function project(db, u) {
   if (u.sub === 'don') return projectDon(db, u);
   if (u.role === 'gd') return db;
-  if (PAY_ROLES.includes(u.role)) return { ...db, guestRegs: [], alertStates: (db.alertStates || []).filter(a => alertVisible(a, u)) }; // kế toán không xem hồ sơ lưu trú
+  if (PAY_ROLES.includes(u.role)) return { ...db, guestRegs: [], alertStates: (db.alertStates || []).filter(a => alertVisible(a, u)), approvals: (db.approvals || []).filter(r => apvVisible(r, u)) }; // kế toán không xem hồ sơ lưu trú
   if (INTERNAL.includes(u.role)) {
     // Vận hành, sale: không thấy lương, bảo hiểm, bảng lương, khoản chi lương
-    return { ...db, staff: db.staff.map(s => { const o = { ...s }; for (const k of STAFF_PRIVATE) delete o[k]; return o; }), payrolls: [], insuranceRates: [], payrollSettings: undefined, commissions: [], laborContracts: [], guestRegs: u.role === 'vh' ? db.guestRegs : [], alertStates: (db.alertStates || []).filter(a => alertVisible(a, u)),
+    return { ...db, staff: db.staff.map(s => { const o = { ...s }; for (const k of STAFF_PRIVATE) delete o[k]; return o; }), payrolls: [], insuranceRates: [], payrollSettings: undefined, commissions: [], laborContracts: [], guestRegs: u.role === 'vh' ? db.guestRegs : [], alertStates: (db.alertStates || []).filter(a => alertVisible(a, u)), approvals: (db.approvals || []).filter(r => apvVisible(r, u)),
       ledger: db.ledger.filter(l => !PAY_LEDGER.includes(l.cat) && !CAP_LEDGER.includes(l.cat)), ...Object.fromEntries(CAP_COLLS.map(k => [k, []])), dividends: [], distPolicy: undefined, history: db.history ? { lockedUntil: db.history.lockedUntil, method: db.history.method, cutoff: db.history.cutoff, startDate: db.history.startDate } : undefined };
   }
   const out = { v: 1, log: [], kits: db.kits, ownerPrices: db.ownerPrices, capacity: {}, seededAt: db.seededAt, priceGroups: db.priceGroups };
@@ -184,6 +185,10 @@ async function applyPatch(u, p) {
     const cur = {}; for (const r of seqRows) (cur[r.coll] = cur[r.coll] || {})[r.id] = r;
     const colls = p.colls || {}, remap = {};
     const internal = INTERNAL.includes(u.role);
+    // Không tự duyệt yêu cầu của mình; giám đốc được ngoại lệ khi nhập lý do (ghi nhật ký)
+    const apvSelf = (u2, requester, reason) => { if (!requester || String(requester).trim() !== String(u2.name).trim()) return; if (u2.role !== 'gd') throw new HttpErr(403, 'Không được tự phê duyệt yêu cầu do chính mình lập.'); if (!String(reason || '').trim()) throw new HttpErr(400, 'Giám đốc tự phê duyệt: nhập lý do ngoại lệ.'); };
+    // Có cấp 2: chỉ thực hiện duyệt nghiệp vụ khi đang ở cấp cuối
+    const apvGate = skey => { const r = (db.approvals || []).find(x => x.skey === skey && ['Chờ duyệt', 'Yêu cầu bổ sung'].includes(x.status)); if (r && r.levels === 2 && r.lv === 1) throw new HttpErr(409, 'Yêu cầu có 2 cấp duyệt: cần duyệt cấp 1 trước.'); if (r && r.status === 'Yêu cầu bổ sung') throw new HttpErr(409, 'Yêu cầu đang chờ người đề nghị bổ sung.'); };
     if (!internal && u.role !== 'ctv') throw new HttpErr(403, 'Tài khoản này chỉ được xem, không được sửa dữ liệu.');
     if (!internal) {
       for (const k of Object.keys(colls)) if (!['bookings', 'jobs'].includes(k) || (colls[k].del || []).length) throw new HttpErr(403, 'CTV chỉ được gửi yêu cầu giữ phòng.');
@@ -241,6 +246,7 @@ async function applyPatch(u, p) {
     // Danh mục dịch vụ, combo, chính sách thanh toán, lịch giá: giám đốc
     if (u.role !== 'gd' && (colls.services || colls.combos || (p.config && p.config.salesSettings))) throw new HttpErr(403, 'Chỉ giám đốc sửa danh mục dịch vụ, combo, chính sách bán.');
     if ((colls.services?.del || []).length || (colls.combos?.del || []).length) throw new HttpErr(403, 'Không xoá dịch vụ, combo; chuyển sang ngừng bán.');
+    if (colls.approvals) throw new HttpErr(403, 'Hồ sơ phê duyệt do hệ thống quản lý; dùng nút xử lý trên màn hình Phê duyệt.');
     if (colls.alertStates) throw new HttpErr(403, 'Cảnh báo do hệ thống quản lý; dùng nút xử lý trên màn hình Cảnh báo.');
     // Bộ dữ liệu đợt 2–5: quyền ghi theo vai trò; không xoá hồ sơ (chuyển trạng thái)
     for (const [k, r] of Object.entries(NEW_WRITE)) if (colls[k]) {
@@ -253,12 +259,20 @@ async function applyPatch(u, p) {
     { const lim = +((db.approvalSettings || {}).expenseLimit) || 0;
       for (const up of colls.ledger?.upsert || []) { const l = up.item, old = db.ledger.find(x => x.id === l.id);
         if (!old && lim > 0 && u.role !== 'gd' && l.type === 'chi' && +l.amount > lim && l.cat !== 'Chuyển tiền nội bộ' && !l.mktRef && l.cat !== 'Thanh toán nhà cung cấp' && l.status !== 'Chờ duyệt') throw new HttpErr(403, 'Phiếu chi vượt hạn mức phải chờ giám đốc duyệt.');
-        if (old && old.status === 'Chờ duyệt' && l.status !== 'Chờ duyệt' && u.role !== 'gd') throw new HttpErr(403, 'Chỉ giám đốc duyệt phiếu chi vượt hạn mức.'); } }
+        if (old && old.status === 'Chờ duyệt' && l.status !== 'Chờ duyệt' && u.role !== 'gd') throw new HttpErr(403, 'Chỉ giám đốc duyệt phiếu chi vượt hạn mức.');
+        if (!old && l.status === 'Chờ thanh toán') throw new HttpErr(400, 'Phiếu chi phải qua phê duyệt trước khi chờ thanh toán.');
+        if (old && old.status === 'Chờ duyệt' && ['Chờ thanh toán', '', undefined, null].includes(l.status)) { apvSelf(u, old.by || old.enteredBy, l.selfReason); apvGate('ledger:' + l.id); if (!l.status) throw new HttpErr(400, 'Phê duyệt không đồng nghĩa đã chi: chuyển sang Chờ thanh toán, kế toán xác nhận khi chi thật.'); }
+        if (old && old.status === 'Chờ thanh toán') { const key = ['amount', 'party', 'cat', 'ref', 'type'].some(k => stable(old[k] ?? null) !== stable(l[k] ?? null)); if (key && l.status !== 'Chờ duyệt') throw new HttpErr(409, 'Nội dung, số tiền thay đổi sau khi duyệt: phải trình duyệt lại.'); if (!l.status && !PAY_ROLES.includes(u.role)) throw new HttpErr(403, 'Chỉ kế toán, giám đốc xác nhận đã thanh toán.'); if (!l.status && !l.paidAt) throw new HttpErr(400, 'Nhập ngày, tài khoản thực chi khi xác nhận thanh toán.'); } } }
     { const pl = +((db.approvalSettings || {}).purchaseLimit ?? 5000000);
       for (const up of colls.purchaseReqs?.upsert || []) { const r = up.item, old = (db.purchaseReqs || []).find(x => x.id === r.id);
         if (!old) { if (r.status !== 'Chờ duyệt') throw new HttpErr(400, 'Đề nghị mua hàng mới phải ở trạng thái chờ duyệt.'); continue; }
-        if (old.status !== r.status) { if (!PAY_ROLES.includes(u.role)) throw new HttpErr(403, 'Chỉ giám đốc, kế toán duyệt đề nghị mua hàng.'); if (old.status === 'Chờ duyệt' && r.status === 'Đã duyệt' && +r.total > pl && u.role !== 'gd') throw new HttpErr(403, 'Đề nghị vượt hạn mức: giám đốc duyệt.'); }
+        if (old.status !== r.status) { if (!PAY_ROLES.includes(u.role)) throw new HttpErr(403, 'Chỉ giám đốc, kế toán duyệt đề nghị mua hàng.'); if (old.status === 'Chờ duyệt' && r.status === 'Đã duyệt') { apvSelf(u, old.createdBy, r.selfReason); apvGate('buy:' + r.id); } if (old.status === 'Chờ duyệt' && r.status === 'Từ chối' && !r.rejectReason) throw new HttpErr(400, 'Nhập lý do từ chối.'); if (old.status === 'Chờ duyệt' && r.status === 'Đã duyệt' && +r.total > pl && u.role !== 'gd') throw new HttpErr(403, 'Đề nghị vượt hạn mức: giám đốc duyệt.'); }
         else if (old.status !== 'Chờ duyệt' && stable({ ...old, hist: 0 }) !== stable({ ...r, hist: 0 })) throw new HttpErr(409, 'Đề nghị đã xử lý không sửa được.'); } }
+    // Duyệt giá, công nợ trên dòng booking: đúng người duyệt, không tự duyệt, đủ cấp
+    for (const up of colls.bookings?.upsert || []) { const nb = up.item, ob = db.bookings.find(x => x.id === nb.id); if (!ob) continue;
+      (nb.items || []).forEach((i, k) => { const key = N.lineKey(i, k), oi = ob.items.find((x, kk) => N.lineKey(x, kk) === key); if (!oi) return;
+        if (oi.priceApproval === 'Chờ duyệt' && ['Đã duyệt', 'Từ chối'].includes(i.priceApproval)) { if (u.role !== 'gd') throw new HttpErr(403, 'Chỉ giám đốc duyệt giá bán dưới giá sale.'); if (i.priceApproval === 'Từ chối' && !i.priceRejectReason) throw new HttpErr(400, 'Nhập lý do từ chối.'); if (i.priceApproval === 'Đã duyệt') { apvSelf(u, ob.createdBy, i.selfReason); apvGate('price:' + ob.id + ':' + key); } }
+        const op = oi.pay || {}, np = i.pay || {}; if (op.mode === 'Công nợ được duyệt' && !op.approvedBy && !op.rejectedBy && (np.approvedBy || np.rejectedBy)) { if (!PAY_ROLES.includes(u.role)) throw new HttpErr(403, 'Chỉ giám đốc, kế toán duyệt bán công nợ.'); if (np.rejectedBy && !np.rejectReason) throw new HttpErr(400, 'Nhập lý do từ chối.'); if (np.approvedBy) { apvSelf(u, ob.createdBy, i.selfReason); apvGate('debt:' + ob.id + ':' + key); } } }); }
     // Khóa kỳ: không thêm chứng từ có ngày nghiệp vụ thuộc kỳ đã khóa; chỉ giám đốc khóa / mở kỳ
     const LK = (db.history || {}).lockedUntil, inLock = d => LK && d && String(d).slice(0, 7) <= LK;
     if (p.config && p.config.history && u.role !== 'gd' && stable((p.config.history || {}).lockedUntil ?? '') !== stable((db.history || {}).lockedUntil ?? '')) throw new HttpErr(403, 'Chỉ giám đốc khóa / mở kỳ.');
@@ -444,10 +458,31 @@ async function alertRun() {
   if (alertBusy) { alertAgain = true; return; } alertBusy = true; const c = await pool.connect();
   try { await c.query('begin'); await c.query('select pg_advisory_xact_lock(4242)'); const { db } = await loadAll(c); const now = N.vnNow();
     const { rows: users } = await c.query('select username, role, link, active from users');
+    const pa = N.approvalSync(db, now); for (const r of pa) { await putDoc(c, 'approvals', r.id, plain(r), 'Hệ thống'); const k = (db.approvals = db.approvals || []).findIndex(x => x.id === r.id); if (k < 0) db.approvals.push(r); else db.approvals[k] = r; }
     const ch = N.alertSync(db, now, serverAlerts(db, users, now)); for (const s of ch) await putDoc(c, 'alertStates', s.id, plain(s), 'Hệ thống'); await c.query('commit');
   } catch (e) { await c.query('rollback').catch(() => {}); console.error('Cảnh báo:', e.message); } finally { c.release(); alertBusy = false; if (alertAgain) { alertAgain = false; alertSoon(); } }
 }
 function alertSoon() { clearTimeout(alertTimer); alertTimer = setTimeout(alertRun, 1500); }
+async function apvAction(u, b) {
+  if (!INTERNAL.includes(u.role)) throw new HttpErr(403, 'Không có quyền.');
+  const c = await pool.connect();
+  try { await c.query('begin'); await c.query('select pg_advisory_xact_lock(4242)');
+    const ids = b.act === 'read' && Array.isArray(b.ids) ? b.ids.slice(0, 100).map(String) : [String(b.id || '')];
+    const { rows } = await c.query("select data from docs where coll='approvals' and id = any($1) and not deleted", [ids]); if (!rows.length) throw new HttpErr(404, 'Không có yêu cầu này.');
+    const { db } = await loadAll(c);
+    for (const { data: r } of rows) { if (!apvVisible(r, u)) { if (b.act === 'read') continue; throw new HttpErr(403, 'Yêu cầu không thuộc phạm vi của bạn.'); }
+      const act = String(b.act || ''), R = N.apvRule(db, r.type), lvr = r.lv === 2 ? R.l2 : R.l1, today = N.vnNow().slice(0, 10), sub = R.sub && R.sub.staff && (!R.sub.from || R.sub.from <= today) && (!R.sub.to || R.sub.to >= today) ? R.sub.staff : '';
+      const isApprover = u.role === 'gd' || (lvr && lvr.staff ? u.link === lvr.staff : String(r.roles || '').split(' ').includes(u.role)) || (!!sub && u.link === sub);
+      const isReq = String(r.by || '').trim() === String(u.name).trim();
+      if (['more', 'l1ok'].includes(act) && !isApprover) throw new HttpErr(403, 'Bạn không có thẩm quyền duyệt yêu cầu này.');
+      if (act === 'resubmit' && !isReq && !PAY_ROLES.includes(u.role)) throw new HttpErr(403, 'Chỉ người đề nghị gửi lại.');
+      if (act === 'l1ok' && isReq) { if (u.role !== 'gd') throw new HttpErr(403, 'Không được tự phê duyệt yêu cầu do chính mình lập.'); if (!String(b.self || '').trim()) throw new HttpErr(400, 'Giám đốc tự phê duyệt: nhập lý do ngoại lệ.'); }
+      const x = N.approvalAct(r, act, u.name + ' (' + (ROLES[u.role] || u.role) + ')', String(u.id), N.vnNow(), { note: b.note, self: b.self }); if (!x) throw new HttpErr(409, 'Yêu cầu đã được xử lý hoặc thiếu nội dung (lý do).');
+      await putDoc(c, 'approvals', r.id, x, u.username);
+      if (act !== 'read') await c.query('insert into audit(user_id,username,role,coll,item_id,action,note) values($1,$2,$3,$4,$5,$6,$7)', [u.id, u.username, u.role, 'approvals', r.id, 'Phê duyệt: ' + act, String(b.note || b.self || '').slice(0, 300)]); }
+    await c.query('commit'); alertSoon(); return { ok: true, version: await maxSeq() };
+  } catch (e) { await c.query('rollback').catch(() => {}); throw e; } finally { c.release(); }
+}
 async function alertAction(u, b) {
   if (!INTERNAL.includes(u.role)) throw new HttpErr(403, 'Không có quyền.');
   if (b.act === 'read' && Array.isArray(b.ids)) { const c = await pool.connect(); // đánh dấu đã đọc nhiều thông báo (không đổi trạng thái xử lý)
@@ -520,6 +555,7 @@ const routes = {
   'GET /api/state': async (req, res, u) => { const { db, meta, version } = await loadAll(); send(res, 200, { db: project(db, u), meta: INTERNAL.includes(u.role) ? meta : {}, version, me: pubUser(u) }); },
   'POST /api/patch': async (req, res, u) => send(res, 200, await applyPatch(u, await body(req))),
   'POST /api/alerts': async (req, res, u) => send(res, 200, await alertAction(u, await body(req, 1e4))),
+  'POST /api/approvals': async (req, res, u) => send(res, 200, await apvAction(u, await body(req, 1e4))),
   'POST /api/password': async (req, res, u) => {
     const { old, password } = await body(req, 1e4);
     if (!u.must_change && !checkPass(String(old || ''), u.pass)) throw new HttpErr(400, 'Mật khẩu hiện tại không đúng.');
