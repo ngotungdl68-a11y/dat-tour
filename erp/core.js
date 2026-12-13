@@ -179,7 +179,10 @@
   const PTYPE = { room: 'Tiền phòng / cọc giữ phòng', asset: 'Cọc đảm bảo tài sản', claim: 'Thu đền bù, phụ thu' };
   const DEP_DEFAULT = { roomPct: 30, asset: { Studio: 1000000, '1PN': 1000000, '2PN': 1500000, '3PN': 2000000, Villa: 3000000 } };
   const depSettings = db => { const d = db.depositSettings || {}; return { roomPct: d.roomPct != null ? +d.roomPct : DEP_DEFAULT.roomPct, asset: { ...DEP_DEFAULT.asset, ...(d.asset || {}) } }; };
-  const assetDepReq = (db, b) => b.assetDepReq != null ? +b.assetDepReq : b.items.filter(i => i.kind === 'room').reduce((t, i) => t + (depSettings(db).asset[(db.units.find(u => u.id === i.unit) || {}).type] || 0), 0);
+  // Cọc tài sản theo căn: mức riêng của căn > chính sách chủ nhà (căn nhận vận hành) > mức theo loại căn; booking có thể điều chỉnh riêng (b.assetDepReq)
+  const unitAssetDep = (db, uid) => { const D = db.depositSettings || {}, u = (db.units || []).find(x => x.id === uid) || {}, U = D.unit || {}, O = D.owner || {};
+    if (U[uid] != null && U[uid] !== '') return +U[uid]; if (u.owner && u.mode !== 'Công ty thuê' && O[u.owner] != null && O[u.owner] !== '') return +O[u.owner]; return +(depSettings(db).asset[u.type] || 0); };
+  const assetDepReq = (db, b) => b.assetDepReq != null ? +b.assetDepReq : b.items.filter(i => i.kind === 'room' && !['Hủy', 'Hoàn tiền'].includes(i.status)).reduce((t, i) => t + unitAssetDep(db, i.unit), 0);
   const roomDepReq = (db, b) => b.roomDepReq != null ? +b.roomDepReq : Math.round(bkTotal(b) * depSettings(db).roomPct / 100 / 1000) * 1000;
   const assetDeducted = b => (b.assetDeductions || []).reduce((t, x) => t + x.amount, 0);
   const assetCollected = b => (b.payments || []).filter(p => ptype(p) === 'asset' && p.amount > 0).reduce((t, p) => t + p.amount, 0);
@@ -1224,6 +1227,15 @@
     const total = +i.amount || 0; return { mode: 'line', total, dep, paid, due: Math.max(0, total - dep - paid), bkm: m };
   }
   // Trạng thái một căn trong một ngày: luôn đúng một ô / căn / ngày
+  // Tình trạng thanh toán hiển thị trên ô căn: tổng hợp từ booking và chứng từ thu, không phải trường dữ liệu riêng
+  function roomPayState(db, b, i, m) {
+    if (!m) return null; const rooms = b.items.filter(x => x.kind === 'room' && !['Hủy', 'Hoàn tiền'].includes(x.status)), credit = x => (x.pay || {}).mode === 'Công nợ được duyệt' && !!(x.pay || {}).approvedBy;
+    const line = m.mode === 'line', total = m.total, rec = (m.dep || 0) + (m.paid || 0), isCredit = line ? credit(i) : rooms.length > 0 && rooms.every(credit);
+    const req = line ? (i.pay ? lineRequired(i) : Math.round(total * depSettings(db).roomPct / 100 / 1000) * 1000) : (b.items.some(x => x.pay) ? b.items.filter(x => !['Hủy', 'Hoàn tiền'].includes(x.status)).reduce((t, x) => t + lineRequired(x), 0) : roomDepReq(db, b));
+    let k, label; if (total > 0 && m.due <= 0) { k = 'full'; label = 'Đã thanh toán hết'; } else if (isCredit) { k = 'cn'; label = 'Đã xác nhận – Công nợ'; } else if (rec > 0 && rec >= req) { k = 'coc'; label = 'Đã đặt cọc giữ căn'; } else if (req > 0) { k = 'thieu'; label = 'Đã xác nhận – chưa đủ cọc'; } else { k = 'xn'; label = 'Đã xác nhận'; }
+    return { k, label, req, rec, due: m.due, chung: m.mode === 'chung' };
+  }
+  const assetDepState = (db, b) => { const req = assetDepReq(db, b), got = assetCollected(b), ded = assetDeducted(b), ref = assetRefunded(b), held = assetHeld(b); return { req, got, short: Math.max(0, req - got), ded, ref, held }; };
   function unitDay(db, u, d, now) {
     now = now || vnNow(); const T = now.slice(0, 10), OP = db.opsSettings || {}, ciT = OP.checkinTime || '14:00', coT = OP.checkoutTime || '12:00', DN = ['Hoàn thành', 'Nghiệm thu'];
     const jobs = (b, type) => (db.jobs || []).filter(j => j.booking === b.id && j.unit === u.id && j.type === type && j.status !== 'Hủy');
@@ -1241,7 +1253,7 @@
     if (lock) st = 'khoa';
     else if (outIn) { st = 'o'; who = outIn; }
     else if (cur) { who = cur; st = hold(cur) ? 'giu' : cur.ci ? 'o' : 'dat'; }
-    res.st = st; res.who = who; res.past = d < T;
+    res.st = st; res.who = who; res.past = d < T; res.pay = who && st !== 'giu' ? roomPayState(db, who.b, who.i, who.money) : null; res.asset = who ? assetDepState(db, who.b) : null;
     res.next = cur && who !== cur ? cur : null; // khách đến trong ngày đổi khách
     res.turn = !!(res.out && (res.next || (cur && cur.i.from === d)) && res.out !== cur);
     if (res.turn && !res.next && cur && cur.i.from === d) res.next = cur;
@@ -1292,7 +1304,7 @@
   W.NESTAR = { API, D, S, addDays, diff, today, ym, daysInMonth, monthStart, monthEnd, addMonths, dow, fmtD, fmtM, money, vnd, tr, esc,
     TYPE_MULT, COEF, isPeak, isWeekend, nightPrice, floorPrice, quoteStay, ticketPrice,
     allocate, contractValue, allocByMonth, allocUpTo, allocInMonth,
-    concActive, concAllow, bkTotal, bkPaid, holdExpired, occupies, dayKind, SVC_GROUPS, SERVICE_DEFAULT, servicesOf, svcById, svcPrice, COMBO_DEFAULT, combosOf, svcUsed, capacityIssue, PAY_MODES, PAY_DUE, PAYPOL_DEFAULT, payPoliciesOf, payPolicyFor, lineRequired, lineKey, lineAlloc, LINE_ST, lineStatus, rollupStatus, allocDiscount, CAP_TX, CAP_IN, OWN_EV, capContrib, memberLoan, ownershipAt, RIGHT_BASIS, rightsActive, econSplit, finRevenue, interestReceivable, depositBalance, expectedInterest, SUR_GROUPS, SUR_UNITS, SUR_FIELDS, SUR_BENEFIT, SUR_BEARER, surNorm, surFactor, surCalc, surCostOf, surOk, surLines, surTotal, surFor, surUnit, surTickets, paidOf, ptype, PTYPE, DEP_DEFAULT, depSettings, assetDepReq, roomDepReq, assetDeducted, assetCollected, assetRefunded, assetHeld, cancelsOf, cancelSum, legacyCancel, roomOwed, roomBalance, CANCEL_REASONS, CUSTOMER_FAULT, CANCEL_DEFAULT, cancelPoliciesOf, cancelPolicyFor, cancelCalc, itemStart,
+    concActive, concAllow, unitAssetDep, roomPayState, assetDepState, bkTotal, bkPaid, holdExpired, occupies, dayKind, SVC_GROUPS, SERVICE_DEFAULT, servicesOf, svcById, svcPrice, COMBO_DEFAULT, combosOf, svcUsed, capacityIssue, PAY_MODES, PAY_DUE, PAYPOL_DEFAULT, payPoliciesOf, payPolicyFor, lineRequired, lineKey, lineAlloc, LINE_ST, lineStatus, rollupStatus, allocDiscount, CAP_TX, CAP_IN, OWN_EV, capContrib, memberLoan, ownershipAt, RIGHT_BASIS, rightsActive, econSplit, finRevenue, interestReceivable, depositBalance, expectedInterest, SUR_GROUPS, SUR_UNITS, SUR_FIELDS, SUR_BENEFIT, SUR_BEARER, surNorm, surFactor, surCalc, surCostOf, surOk, surLines, surTotal, surFor, surUnit, surTickets, paidOf, ptype, PTYPE, DEP_DEFAULT, depSettings, assetDepReq, roomDepReq, assetDeducted, assetCollected, assetRefunded, assetHeld, cancelsOf, cancelSum, legacyCancel, roomOwed, roomBalance, CANCEL_REASONS, CUSTOMER_FAULT, CANCEL_DEFAULT, cancelPoliciesOf, cancelPolicyFor, cancelCalc, itemStart,
     ASSET_GROUPS, MOVE_TYPES, ASSET_DEFAULT, TEMPLATE_DEFAULT, SURCHARGE_DEFAULT, assetsOf, surchargesOf, templatesOf, assetById, lostPriceOf, damagePriceOf, unitAssetState, claimTotal, claimOk, claimDeducted, claimCollected, claimDue, extrasForUnit, cancelTickets, cancelOwnerPct, isActive, ACTIVE, overlap, roomNights, ticketStock, pickLot,
     LPEND, lOk, APV_GROUPS, APV_TYPES, APV_LATER, apvRule, approvalSources, apvOutcome, apvExec, apvLevel, approvalSync, approvalAct,
     PS_REASONS, psWithin, unitLocks, lockOn, lockAt, contractIssue, unitMoney, unitDay,

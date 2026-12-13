@@ -815,8 +815,12 @@ function cancelPolicyForm(id) {
 }
 function depSetForm() {
   const D = N.depSettings(db);
-  modal('Mức tiền cọc mặc định', `<div class="fg">${field('roomPct', 'Cọc giữ phòng (% giá trị booking)', 'number', D.roomPct, { min: 0 })}${Object.entries(D.asset).map(([k, v]) => field('a_' + k, 'Cọc tài sản ' + k, 'number', v, { min: 0, step: 100000 })).join('')}</div>`, f => {
-    db.depositSettings = { roomPct: num(f.roomPct), asset: Object.fromEntries(Object.keys(D.asset).map(k => [k, num(f['a_' + k])])) }; log('Sửa mức cọc', JSON.stringify(db.depositSettings)); commit('Đã lưu mức cọc');
+  const DS = db.depositSettings || {}, UO = DS.unit || {}, OO = DS.owner || {}, owners = db.owners.filter(o => db.units.some(u => u.owner === o.id && u.mode !== 'Công ty thuê'));
+  modal('Mức tiền cọc mặc định', `<div class="fg">${field('roomPct', 'Cọc giữ phòng (% giá trị booking)', 'number', D.roomPct, { min: 0 })}${Object.entries(D.asset).map(([k, v]) => field('a_' + k, 'Cọc tài sản ' + k, 'number', v, { min: 0, step: 100000 })).join('')}</div>
+    <h4 style="margin:12px 0 4px">Cọc tài sản theo chính sách chủ nhà</h4><p class="mute" style="font-size:12px;margin:0 0 6px">Áp cho căn nhận vận hành của chủ nhà; để trống = theo loại căn.</p><div class="fg">${owners.map(o => field('o_' + o.id, o.name, 'number', OO[o.id] ?? '', { min: 0, step: 100000 })).join('') || '<p class="mute">Không có căn nhận vận hành.</p>'}</div>
+    <h4 style="margin:12px 0 4px">Cọc tài sản riêng từng căn, Villa</h4><p class="mute" style="font-size:12px;margin:0 0 6px">Ưu tiên cao nhất; để trống = theo chính sách chủ nhà hoặc loại căn. Mức cọc trên từng booking vẫn điều chỉnh được theo quyền.</p><div class="fg">${db.units.map(u => field('u_' + u.id, u.id + ' · ' + u.type + ' (hiện ' + money(N.unitAssetDep(db, u.id)) + ')', 'number', UO[u.id] ?? '', { min: 0, step: 100000 })).join('')}</div>`, f => {
+    const pick = (pre, ids) => Object.fromEntries(ids.filter(id => String(f[pre + id] ?? '').trim() !== '').map(id => [id, num(f[pre + id])]));
+    db.depositSettings = { roomPct: num(f.roomPct), asset: Object.fromEntries(Object.keys(D.asset).map(k => [k, num(f['a_' + k])])), unit: pick('u_', db.units.map(u => u.id)), owner: pick('o_', owners.map(o => o.id)) }; log('Sửa mức cọc', JSON.stringify(db.depositSettings)); commit('Đã lưu mức cọc');
   });
 }
 function tcReport() {
@@ -3480,9 +3484,10 @@ function unlockForm(uid, lid) {
   }, 'Mở khóa');
 }
 // ---------- Sơ đồ vận hành căn hộ & Villa: Ngày = lưới ô căn (mỗi căn một ô), Tuần / Tháng = lịch ----------
-const SD_ST = { trong: ['TRỐNG', 'e'], giu: ['ĐANG GIỮ', 'h'], dat: ['ĐÃ ĐẶT', 'bk'], o: ['ĐANG Ở', 'o'], khoa: ['BẢO TRÌ / KHÓA BÁN', 'mt'] };
+const SD_ST = { trong: ['TRỐNG', 'e'], giu: ['BLOCK TẠM GIỮ CĂN', 'h'], dat: ['ĐÃ ĐẶT', 'bk'], o: ['ĐANG Ở', 'o'], khoa: ['BẢO TRÌ / KHÓA BÁN', 'mt'] };
+const sdStL = s => s.st === 'dat' && s.pay ? [s.pay.label.toUpperCase(), SD_ST.dat[1]] : SD_ST[s.st];
 const SD_CL = { sach: 'g', san: 'g', chua: 'or', dang: 'dor', ktra: 'y', cho: 'gr', nd: 'gr', plan: 'pl' };
-const SD_K = [['tong', 'Tổng số căn', 'Tổng căn', 'all', 'building', () => true], ['trong', 'Trống', 'Trống', 'e', 'home', s => s.st === 'trong'], ['giu', 'Đang giữ', 'Đang giữ', 'h', 'clock', s => s.st === 'giu'], ['dat', 'Đã đặt', 'Đã đặt', 'bk', 'cal', s => s.st === 'dat'], ['o', 'Đang ở', 'Đang ở', 'o', 'user', s => s.st === 'o'], ['khoa', 'Bảo trì / Khóa bán', 'Bảo trì / Khóa', 'mt', 'wrench', s => s.st === 'khoa'],
+const SD_K = [['tong', 'Tổng số căn', 'Tổng căn', 'all', 'building', () => true], ['trong', 'Trống', 'Trống', 'e', 'home', s => s.st === 'trong'], ['giu', 'Block tạm giữ căn', 'Block', 'h', 'clock', s => s.st === 'giu'], ['dat', 'Đã đặt', 'Đã đặt', 'bk', 'cal', s => s.st === 'dat'], ['coc', 'Đã đặt cọc giữ căn', 'Đã cọc', 'bk', 'cal', s => !!s.pay && s.pay.k === 'coc'], ['tt', 'Đã thanh toán hết', 'Đã TT hết', 'g', 'check', s => !!s.pay && s.pay.k === 'full'], ['tcts', 'Thiếu cọc tài sản', 'Thiếu cọc TS', 'r', 'bell', s => ['dat', 'o'].includes(s.st) && !!s.asset && s.asset.short > 0], ['o', 'Đang ở', 'Đang ở', 'o', 'user', s => s.st === 'o'], ['khoa', 'Bảo trì / Khóa bán', 'Bảo trì / Khóa', 'mt', 'wrench', s => s.st === 'khoa'],
   ['cdon', 'Cần dọn', 'Cần dọn', 'or', 'spark', s => s.clean && s.clean.k === 'chua'], ['ddon', 'Đang dọn', 'Đang dọn', 'dor', 'spark', s => s.clean && s.clean.k === 'dang'], ['san', 'Đã sẵn sàng', 'Sẵn sàng', 'g', 'check', s => s.clean && ['san', 'sach'].includes(s.clean.k)], ['ckb', 'Khách đang ở chưa khai báo lưu trú', 'Chưa khai báo', 'r', 'idcard', s => s.st === 'o' && s.reg && s.reg.k === 'chua']];
 const SD_CLF = [['chua', 'Chưa dọn', k => k === 'chua'], ['dang', 'Đang dọn', k => k === 'dang'], ['ktra', 'Chờ kiểm tra', k => k === 'ktra'], ['san', 'Đã dọn / Sẵn sàng', k => k === 'san' || k === 'sach'], ['cho', 'Chờ khách trả căn', k => k === 'cho'], ['nd', 'Chưa xác nhận vệ sinh', k => k === 'nd']];
 const SD_LTF = [['chua', 'Đang ở chưa khai báo', s => s.st === 'o' && s.reg && s.reg.k === 'chua'], ['thieu', 'Thiếu giấy tờ', s => ['o', 'dat', 'giu'].includes(s.st) && s.reg && s.reg.doc < s.reg.need], ['ok', 'Đã khai báo đầy đủ', s => s.st === 'o' && s.reg && s.reg.k !== 'chua'], ['sl', 'Chưa cập nhật số khách', s => ['o', 'dat', 'giu'].includes(s.st) && s.reg && !s.reg.known]];
@@ -3496,7 +3501,8 @@ const sdLockLbl = l => l.kind ? l.kind.toUpperCase() : l.legacy ? 'BẢO TRÌ' :
 const sdLine = (s) => s.who && s.who.i;
 // Tiền: 1 căn / đã phân bổ → 4 dòng theo nghiệp vụ thanh toán; thanh toán chung → giá trị căn + mã booking + nút xem
 const sdMoney = (m, b, i, full) => m.mode === 'chung' ? `<div class="mny chung"><div><span>Tổng tiền căn</span><b>${money(i.amount)}</b></div><p>Thanh toán chung Booking <b>${esc(b.id)}</b></p>${full ? `<div><span>Tổng Booking</span><b>${money(m.total)}</b></div><div><span>Đặt cọc giữ căn đã nhận</span><b>${money(m.dep)}</b></div><div><span>Đã thanh toán ngoài tiền cọc</span><b>${money(m.paid)}</b></div><div class="dq ${m.due ? 'red' : 'grn'}"><span>Còn phải thu (cả Booking)</span><b>${money(m.due)}</b></div>` : `<button class="lnk" data-act="b2-open" data-id="${esc(b.id)}">Xem chi tiết thanh toán Booking</button>`}</div>`
-  : `<div class="mny">${m.mode === 'line' ? '<small>Phân bổ thanh toán thực tế cho căn này</small>' : ''}<div><span>Tổng tiền dịch vụ căn</span><b>${money(m.total)}</b></div><div><span>Đặt cọc giữ căn</span><b>${money(m.dep)}</b></div><div><span>Đã thanh toán ngoài cọc</span><b>${money(m.paid)}</b></div><div class="dq ${m.due ? 'red' : 'grn'}"><span>Còn phải thu</span><b>${money(m.due)}</b></div></div>`;
+  : `<div class="mny">${m.mode === 'line' ? '<small>Phân bổ thanh toán thực tế cho căn này</small>' : ''}<div><span>Tổng tiền dịch vụ căn</span><b>${money(m.total)}</b></div><div><span>Đặt cọc giữ căn đã nhận</span><b>${money(m.dep)}</b></div><div><span>Đã thanh toán ngoài tiền cọc</span><b>${money(m.paid)}</b></div><div class="dq ${m.due ? 'red' : 'grn'}"><span>Còn phải thu</span><b>${money(m.due)}</b></div></div>`;
+const sdAsset = (A, full) => !A || !A.req && !A.got ? '' : full ? `<div class="mny"><small>Đặt cọc tài sản (tách riêng, không tính vào tiền dịch vụ căn)</small><div><span>Yêu cầu</span><b>${money(A.req)}</b></div><div><span>Đã nhận</span><b>${money(A.got)}</b></div><div class="dq ${A.short ? 'red' : 'grn'}"><span>Còn thiếu</span><b>${money(A.short)}</b></div>${A.ded || A.ref ? `<div><span>Đã khấu trừ</span><b>${money(A.ded)}</b></div><div><span>Đã hoàn</span><b>${money(A.ref)}</b></div>` : ''}<div><span>Đang giữ</span><b>${money(A.held)}</b></div></div>` : `<div class="r ${A.short ? 'red' : ''}"><span>Cọc tài sản</span><b>${money(A.got)} / ${money(A.req)}${A.short ? ' · thiếu ' + money(A.short) : ''}</b></div>`;
 // Khai báo lưu trú theo giai đoạn: sắp đến (giấy tờ) / đang ở (khai báo)
 function sdRegChip(s, V, big) {
   if (!V.reg || !s.reg || !s.who) return ''; const r = s.reg, i = s.who.i, b = s.who.b, T0 = N.vnNow().slice(0, 10); let t, c;
@@ -3507,7 +3513,7 @@ function sdRegChip(s, V, big) {
 }
 const sdClean = s => s.clean ? `<em class="cl ${SD_CL[s.clean.k]}">${svgI(s.clean.k === 'san' || s.clean.k === 'sach' ? 'check' : 'spark')}${esc(s.clean.label)}</em>` : '';
 function sdTile(s, sel) {
-  const u = s.unit, V = sdV(), w = s.who, b = w && w.b, i = w && w.i, [sl0, sc] = SD_ST[s.st], sl = s.st === 'khoa' ? sdLockLbl(s.lock) : s.past && s.st === 'o' ? 'ĐÃ Ở' : sl0, R = [];
+  const u = s.unit, V = sdV(), w = s.who, b = w && w.b, i = w && w.i, [sl0, sc] = sdStL(s), sl = s.st === 'khoa' ? sdLockLbl(s.lock) : s.past && s.st === 'o' ? 'ĐÃ Ở' : sl0, R = [];
   const L = (t, v, c = '') => R.push(`<div class="r ${c}"><span>${t}</span><b>${v}</b></div>`);
   const open = `<div class="sdt ${V.biz ? sc : 'dn'}${sel ? ' sel' : ''}${s.warn.length ? ' wn' : ''}" role="button" tabindex="0" data-act="sd-pick" data-id="${esc(u.id)}"><div class="sdh"><b>${esc(u.id)}</b>${V.biz ? `<em class="sdb">${sl}</em>` : ''}</div><small class="sub">${esc(u.building)} · ${esc(u.type)}${u.mode === 'Nhận vận hành' ? ' · chủ nhà' : ''}</small>`;
   if (!V.biz) { const J = (db.jobs || []).filter(j => j.unit === u.id && j.date === s.d && j.status !== 'Hủy');
@@ -3518,7 +3524,8 @@ function sdTile(s, sel) {
     if (V.guest) { R.push(`<p class="gn">${svgI('user')}${esc(b.guest || cust(b.customer).name)}</p>`); if (b.customer && b.customer !== 'KH001' && b.group !== 'le') R.push(`<small class="who">${esc(TXG(b))}</small>`); }
     L('Booking', esc(b.id)); L(s.st === 'giu' ? 'Ngày ở' : 'Nhận → trả', s.st === 'giu' ? sdD5(i.from) + ' → ' + sdD5(i.to) : sdD5(i.from) + ' ' + (w.ciAt || w.ciPlan) + ' → ' + sdD5(i.to) + ' ' + (w.coAt || w.coPlan));
     if (s.st === 'giu' && b.holdUntil) L('Hạn giữ căn', sdHm(b.holdUntil), s.warn.some(x => /Giữ chỗ/.test(x)) ? 'red' : '');
-    if (V.money) R.push(sdMoney(w.money, b, i));
+    if (V.money) { if (s.st === 'o' && s.pay) L('Thanh toán', esc(s.pay.label), s.pay.k === 'full' || s.pay.k === 'cn' ? '' : 'red'); R.push(sdMoney(w.money, b, i)); R.push(sdAsset(s.asset)); }
+    if (s.st === 'giu' && V.guest) L('Lý do giữ', esc(b.holdReason || 'Chưa ghi lý do'));
     if (V.money || V.ops) { const P = psTotals(b, u.id); if (P.n) R.push(`<div class="r${P.wait ? ' red' : ''}"><span>Phụ thu & phát sinh</span><b>${money(P.ok)}${P.wait ? ' · ' + P.wait + ' chờ duyệt' : ''}</b></div>`); }
   }
   let turn = '';
@@ -3530,13 +3537,13 @@ function sdTile(s, sel) {
 }
 // Dạng danh sách (tùy chọn): mỗi căn một dòng gọn, vẫn mở cùng khung chi tiết
 function sdRow(s, sel) {
-  const u = s.unit, V = sdV(), w = s.who, b = w && w.b, i = w && w.i, [sl0, sc] = SD_ST[s.st], sl = s.st === 'khoa' ? sdLockLbl(s.lock) : sl0, m = w && w.money;
+  const u = s.unit, V = sdV(), w = s.who, b = w && w.b, i = w && w.i, [sl0, sc] = sdStL(s), sl = s.st === 'khoa' ? sdLockLbl(s.lock) : sl0, m = w && w.money;
   const mon = !V.money || !w ? '' : m.mode === 'chung' ? `<span class="c5">Thanh toán chung ${esc(b.id)}</span>` : `<span class="c5"><small>Tổng</small>${money(m.total)}</span><span class="c6"><small>Cọc</small>${money(m.dep)}</span><span class="c7"><small>Đã TT</small>${money(m.paid)}</span><span class="c8 ${m.due ? 'red' : 'grn'}"><small>Còn thu</small><b>${money(m.due)}</b></span>`;
   return `<div class="sdr ${V.biz ? sc : 'dn'}${sel ? ' sel' : ''}" role="button" tabindex="0" data-act="sd-pick" data-id="${esc(u.id)}"><span class="c1"><b>${esc(u.id)}</b><small>${esc(u.type)} · ${esc(u.building)}</small></span><span class="c2">${V.biz ? `<em class="sdb">${sl}</em>` : ''}</span>
     <span class="c3">${s.st === 'khoa' ? esc(s.lock.reason || '') : w ? (V.guest ? esc(b.guest || '') + ' · ' : '') + esc(b.id) : V.price && V.biz ? 'Giá ' + money(N.quoteStay(db, u, s.d, addDays(s.d, 1), 'le').total) : ''}</span><span class="c4">${w ? sdD5(i.from) + ' → ' + sdD5(i.to) : s.st === 'khoa' && s.lock.to ? 'Mở bán ' + sdD5(addDays(s.lock.to, 1)) : ''}</span>${mon}<span class="c9">${sdClean(s)}${sdRegChip(s, V)}</span>${s.warn.length ? `<span class="c10 wl">${svgI('bell')}${esc(s.warn[0])}</span>` : ''}</div>`;
 }
 function sdPanel(s) {
-  const u = s.unit, V = sdV(), w = s.who, b = w && w.b, i = w && w.i, [sl0, sc] = SD_ST[s.st], sl = s.st === 'khoa' ? sdLockLbl(s.lock) : sl0, now = N.vnNow(), T0 = now.slice(0, 10), sec = st.filter.sdSec || '';
+  const u = s.unit, V = sdV(), w = s.who, b = w && w.b, i = w && w.i, [sl0, sc] = sdStL(s), sl = s.st === 'khoa' ? sdLockLbl(s.lock) : sl0, now = N.vnNow(), T0 = now.slice(0, 10), sec = st.filter.sdSec || '';
   const kv = rows => `<div class="kv3">${rows.filter(Boolean).map(([k, v, c]) => `<div class="${c || ''}"><span>${k}</span><b>${v}</b></div>`).join('')}</div>`;
   const B = (l, a, id, extra = '', cls = 'ghost') => `<button class="btn ${cls}" data-act="${a}" data-id="${esc(id)}" data-u="${esc(u.id)}" data-d="${esc(s.d)}"${extra}>${l}</button>`;
   const acts = []; let body = '';
@@ -3545,22 +3552,22 @@ function sdPanel(s) {
   else if (s.st === 'trong' || !V.biz) {
     body += `<h4>Thông tin căn</h4>${kv([['Tòa nhà / khu', esc(u.building)], ['Loại căn', esc(sdCat(u) + ' · ' + u.type)], ['Sức chứa', (u.guests || '—') + ' khách'], ['Hình thức', esc(u.mode || '—')], ['Vệ sinh', s.clean ? esc(s.clean.label) : '—'], V.price && V.biz ? ['Giá bán lẻ / đêm', money(N.quoteStay(db, u, s.d, addDays(s.d, 1), 'le').total)] : null, s.quote && V.guest ? ['Báo giá đang mở', esc(s.quote.id)] : null])}`;
     if (V.biz && s.clean && !['san', 'sach'].includes(s.clean.k) && s.d === T0) body += `<p class="sdwarn">${svgI('bell')} Căn chưa sẵn sàng bàn giao (${esc(s.clean.label)}). Vẫn có thể tạo booking, cần hoàn tất dọn và kiểm tra trước giờ nhận căn.</p>`;
-    if (V.biz) { if (V.sell) acts.push(B('+ Tạo Booking', 'sd-new', u.id, '', '')); acts.push(B('Kiểm tra giá và quỹ căn', 'sd-sec', 'quy', sec === 'quy' ? ' aria-pressed="true"' : ''), B('Xem lịch sử dụng', 'sd-sec', 'ls', sec === 'ls' ? ' aria-pressed="true"' : '')); }
+    if (V.biz) { if (V.sell) acts.push(B('+ Tạo Booking', 'sd-new', u.id, '', ''), B('Block tạm giữ căn', 'sd-block', u.id)); acts.push(B('Kiểm tra giá và quỹ căn', 'sd-sec', 'quy', sec === 'quy' ? ' aria-pressed="true"' : ''), B('Xem lịch sử dụng', 'sd-sec', 'ls', sec === 'ls' ? ' aria-pressed="true"' : '')); }
     if (V.lock) acts.push(B('Khóa bán / bảo trì', 'sd-lock', u.id));
     if (!V.biz) { const J = (db.jobs || []).filter(j => j.unit === u.id && j.date === s.d && j.status !== 'Hủy'); body += `<h4>Việc được giao ngày ${fmtD(s.d)}</h4>${J.length ? kv(J.map(j => [esc(j.type), esc((j.time || '') + ' · ' + j.status)])) : '<p class="mute">Không có việc.</p>'}`; }
   } else {
     const g = (+i.adults || 0) + (+i.children || 0), nights = N.diff(i.from, i.to), k = b.items.indexOf(i);
     body += `<h4>${s.st === 'o' ? 'Khách đang ở' : s.st === 'giu' ? 'Booking đang giữ' : 'Booking đã đặt'}</h4>${kv([V.guest ? ['Khách', esc(b.guest || cust(b.customer).name), 'full'] : null, V.guest ? ['Khách hàng / CTV / đại lý', esc(TXG(b))] : null, ['Mã booking', esc(b.id)], ['Ngày ở', fmtD(i.from) + ' → ' + fmtD(i.to) + ' · ' + nights + ' đêm', 'full'], ['Người lớn / trẻ em', g ? (+i.adults || 0) + ' / ' + (+i.children || 0) : 'Chưa cập nhật số khách'],
-      s.st === 'giu' && b.holdUntil ? ['Hạn giữ căn', sdHm(b.holdUntil), s.warn.some(x => /Giữ chỗ/.test(x)) ? 'red' : ''] : null, ['Giờ nhận căn', w.ciAt ? 'Đã nhận ' + w.ciAt : 'Dự kiến ' + w.ciPlan], ['Giờ trả căn', w.co ? 'Đã trả ' + (w.coAt || '') : 'Dự kiến ' + w.coPlan + ' ' + sdD5(i.to)],
+      s.st === 'giu' && b.holdUntil ? ['Hạn giữ căn', sdHm(b.holdUntil), s.warn.some(x => /Giữ chỗ/.test(x)) ? 'red' : ''] : null, s.st === 'giu' ? ['Người giữ', esc(b.holdBy || b.createdBy || '—')] : null, s.st === 'giu' ? ['Lý do giữ', esc(b.holdReason || 'Chưa ghi lý do'), 'full'] : null, s.pay && s.st !== 'giu' ? ['Tình trạng thanh toán', esc(s.pay.label), ['thieu'].includes(s.pay.k) ? 'red' : ''] : null, ['Giờ nhận căn', w.ciAt ? 'Đã nhận ' + w.ciAt : 'Dự kiến ' + w.ciPlan], ['Giờ trả căn', w.co ? 'Đã trả ' + (w.coAt || '') : 'Dự kiến ' + w.coPlan + ' ' + sdD5(i.to)],
       ['Vệ sinh', s.clean ? esc(s.clean.label) : '—'], V.reg && s.reg ? ['Khai báo lưu trú', s.reg.known ? s.reg.dec + '/' + s.reg.g + ' khách' : 'Chưa cập nhật số khách', s.st === 'o' && s.reg.k === 'chua' ? 'red' : ''] : null, V.reg && s.reg ? ['Giấy tờ tùy thân', s.reg.doc + '/' + s.reg.need + (s.docOk ? ' · đủ' : ' · còn thiếu'), s.docOk ? '' : 'red'] : null])}`;
     if (V.reg && s.reg) body += `<p>${sdRegChip(s, V) || `<button class="rg n" data-act="sd-reg" data-id="${esc(b.id)}" data-u="${esc(u.id)}">${svgI('idcard')}Mở hồ sơ lưu trú</button>`}</p>`;
     { const P = psTotals(b, u.id); if (P.n && (V.money || V.ops)) body += `<h4>Phụ thu & phát sinh</h4><div class="kv3"><div><span>Đã xác nhận</span><b>${money(P.ok)}</b></div><div><span>Miễn giảm đã duyệt</span><b>${money(P.disc)}</b></div>${P.wait ? `<div class="red"><span>Chờ duyệt</span><b>${P.wait} khoản</b></div>` : ''}</div>`; }
-    if (V.money) body += `<h4>Thanh toán</h4>${sdMoney(w.money, b, i, true)}${w.money.mode === 'line' ? `<p class="mute">Cả booking: tổng ${money(w.money.bkm.total)} · còn phải thu ${money(w.money.bkm.due)}</p>` : ''}`;
+    if (V.money) body += `<h4>Thanh toán</h4>${sdMoney(w.money, b, i, true)}${w.money.mode === 'line' ? `<p class="mute">Cả booking: tổng ${money(w.money.bkm.total)} · còn phải thu ${money(w.money.bkm.due)}</p>` : ''}${sdAsset(s.asset, true)}${s.asset && b.items.filter(x => x.kind === 'room').length > 1 ? '<p class="mute">Cọc tài sản tính chung cho Booking nhiều căn.</p>' : ''}`;
     const can = ` data-k="${k}"`;
     acts.push(B('Xem Booking', 'b2-open', b.id, '', ''));
     if ((V.ops || V.sell || V.pay) && st.role !== 'ctv') acts.push(B('Phụ thu & phát sinh', 'ps-open', b.id));
     if (s.st === 'giu' || s.st === 'dat') {
-      if (s.st === 'giu' && V.sell) acts.push(B('Xác nhận Booking', 'ct-confirm', b.id));
+      if (s.st === 'giu' && V.sell) acts.push(B('Xác nhận Booking', 'ct-confirm', b.id), B('Gia hạn Block', 'sd-hext', b.id));
       if (s.st === 'dat' && V.ops && i.from <= T0) acts.push(B('Check-in', 'ct-in', b.id));
       if (V.pay) acts.push(B('Thu tiền', 'bk-pay', b.id));
       if (V.sell) acts.push(B('Đổi căn', 'sd-move', b.id, ' data-f="unit"'), B('Đổi ngày', 'sd-move', b.id, ' data-f="from"'), B('Gia hạn', 'sd-move', b.id, ' data-f="to"'), B('Hủy dịch vụ căn', 'sd-cancel', b.id, can), B('Thêm dịch vụ', 'bk-addsvc', b.id));
@@ -5064,6 +5071,32 @@ GUIDE.push(
   ['gd', 'Sổ tay Giám đốc', ['Mỗi ngày: Phê duyệt, Cảnh báo, khối Kiểm soát dữ liệu.', 'Duyệt: kế hoạch Marketing, đề xuất bổ nhiệm, thử nghiệm, miễn giảm ngoài hạn mức.', 'Rê chuột hoặc chạm vào ⓘ cạnh chỉ số để xem cách tính.']]
 );
 { const _hd = V['huong-dan']; V['huong-dan'] = () => `<p class="mute" style="font-size:12px;margin:0 0 8px">Phiên bản hướng dẫn: ${esc(GUIDE_VER)}</p>` + _hd() + sec('Từ điển chỉ số & báo cáo', 'Cách tính các chỉ số chính. Biểu tượng ⓘ cạnh chỉ số hiện cùng nội dung.', table([{ h: 'Chỉ số' }, { h: 'Ý nghĩa, cách tính' }], Object.entries(KDICT).map(([k, v]) => [esc(k), esc(v)]))); }
+
+
+// ================= BLOCK TẠM GIỮ CĂN & CỌC TÀI SẢN THEO CĂN =================
+// Block = booking trạng thái "Giữ chỗ" có hạn giữ, người giữ, lý do; dùng chung kiểm tra trùng lịch, giải phóng quỹ khi hết hạn và cảnh báo sắp hết hạn hiện có.
+const holdMaxH = () => +(SS().holdHours || 24);
+const dtLocal = iso => { const d = new Date(new Date(iso).getTime() + 7 * 3600e3); return d.toISOString().slice(0, 16); };
+const fromLocal = v => v ? new Date(v + ':00+07:00').toISOString() : '';
+const HOLD_REASONS = ['Khách hỏi giá, chờ chuyển cọc', 'Chờ khách xác nhận lịch', 'Đại lý / CTV giữ cho đoàn', 'Chờ duyệt giá', 'Khác'];
+M17ACT['sd-block'] = (id, el) => { const u = U(id), d0 = (el && el.dataset.d) || T; if (!u.id) return;
+  modal('Block tạm giữ căn ' + u.id, `<p class="mute" style="font-size:12px;margin:0 0 8px">Giữ căn cho khách trong thời hạn. Hết hạn mà chưa xác nhận, căn tự mở bán lại; khoản tiền đã nhận (nếu có) xử lý theo booking. Máy chủ chặn trùng lịch.</p><div class="fg">${field('from', 'Nhận căn', 'date', d0)}${field('to', 'Trả căn', 'date', addDays(d0, 1))}${field('guest', 'Tên khách', 'text', '', { req: 1 })}${field('phone', 'Điện thoại', 'text', '')}${field('until', 'Giữ đến (ngày giờ)', 'datetime-local', dtLocal(Date.now() + holdMaxH() * 3600e3))}${field('reason', 'Lý do giữ căn', 'select', '', { options: HOLD_REASONS.map(x => opt(x, x)).join('') })}${field('note', 'Ghi chú lý do', 'text', '')}</div><p class="mute" id="blkQ" style="font-size:12px"></p>`, f => {
+    if (!f.guest.trim()) return 'Nhập tên khách.'; if (!f.from || !f.to || f.to <= f.from) return 'Ngày trả căn phải sau ngày nhận.'; const until = fromLocal(f.until); if (!until || until <= new Date().toISOString()) return 'Hạn giữ phải sau thời điểm hiện tại.';
+    if (st.role !== 'gd' && new Date(until) - Date.now() > holdMaxH() * 3600e3 + 60e3) return 'Hạn giữ tối đa ' + holdMaxH() + ' giờ; dài hơn cần giám đốc.'; if (f.reason === 'Khác' && !f.note.trim()) return 'Ghi lý do giữ căn.';
+    const lk = N.lockOn(u, f.from, f.to); if (lk) return 'Căn đang khóa bán / bảo trì trong thời gian này.'; const ov = N.overlap(db, u.id, f.from, f.to); if (ov) return 'Trùng lịch với ' + ov.id + ' (' + ov.status + ').';
+    const it = { ...mkRoomLine({ unit: u.id, from: f.from, to: f.to, adults: 2 }, 'le'), uid: 0 }; it.amount = it.gross; const by = who() || ROLES[st.role];
+    const b = { id: nextId('BK-', db.bookings, 6), customer: 'KH001', guest: f.guest.trim(), phone: f.phone.trim(), group: 'le', source: 'Trực tiếp', channel: 'Block từ Quản lý phòng, căn & vé', items: [it], payments: [], status: 'Giữ chỗ', createdAt: T, createdBy: by, surcharge: 0, surcharges: [], holdUntil: until, holdBy: by, holdReason: f.reason + (f.note.trim() ? ': ' + f.note.trim() : ''), holdLog: [{ at: new Date().toISOString(), by, until, what: 'Block' }] };
+    db.bookings.push(b); log('Block tạm giữ căn', b.id + ' · ' + u.id + ' · ' + f.from + '→' + f.to + ' · đến ' + sdHm(until)); commit('Đã Block ' + u.id + ' đến ' + sdHm(until) + ' (' + b.id + ')'); }, 'Block căn');
+  const q = () => { const f = Object.fromEntries(new FormData($('sheet'))); if (!f.from || !f.to || f.to <= f.from) return; const ov = N.overlap(db, u.id, f.from, f.to); $('blkQ').innerHTML = ov ? `<span class="neg">Trùng lịch ${esc(ov.id)}</span>` : 'Giá bán lẻ tạm tính: ' + money(N.quoteStay(db, u, f.from, f.to, 'le').total); }; $('sheet').oninput = q; q(); };
+GUIDE.push(['Chung', 'Trạng thái căn & tiền cọc', ['Ô căn hiển thị: Trống · Block tạm giữ căn · Đã đặt cọc giữ căn · Đã thanh toán hết · Đã xác nhận – Công nợ (CTV, đại lý được duyệt công nợ) · Đã xác nhận – chưa đủ cọc · Đang ở · Bảo trì / Khóa bán. Đây là tên hiển thị tổng hợp từ booking và chứng từ thu; trạng thái booking và thanh toán vẫn lưu riêng.', 'Block tạm giữ căn: bấm ô trống → “Block tạm giữ căn”, nhập khách, hạn giữ (ngày giờ), lý do. Hết hạn chưa xác nhận thì căn tự mở bán lại. Kinh doanh gia hạn 1 lần, thêm tối đa số giờ giữ chỗ cấu hình; lần tiếp theo cần giám đốc.', 'Đang ở: ô vẫn ghi tình trạng thanh toán. Cọc tài sản hiển thị riêng (yêu cầu, đã nhận, còn thiếu, đã khấu trừ, đã hoàn, đang giữ), không cộng vào tiền dịch vụ căn.', 'Mức cọc tài sản: Tiền cọc → mức cọc mặc định; ưu tiên mức riêng của căn, rồi chính sách chủ nhà, rồi theo loại căn.']]);
+M17ACT['sd-hext'] = id => { const b = db.bookings.find(x => x.id === id); if (!b) return; if (!['gd', 'sale'].includes(st.role)) return toast('Chỉ giám đốc, kinh doanh được gia hạn Block.');
+  const ext = (b.holdLog || []).filter(x => x.what === 'Gia hạn').length, base = b.holdUntil && b.holdUntil > new Date().toISOString() ? b.holdUntil : new Date().toISOString();
+  modal('Gia hạn Block ' + b.id, `<div class="kv"><span>Hạn hiện tại</span><b>${b.holdUntil ? sdHm(b.holdUntil) : '—'}</b><span>Đã gia hạn</span><b>${ext} lần</b></div><div class="fg">${field('until', 'Giữ đến (ngày giờ)', 'datetime-local', dtLocal(new Date(base).getTime() + holdMaxH() * 3600e3))}${field('why', 'Lý do gia hạn', 'text', '', { req: 1 })}</div><p class="mute" style="font-size:12px">Kinh doanh gia hạn 1 lần, thêm tối đa ${holdMaxH()} giờ so với hạn hiện tại; lần tiếp theo hoặc dài hơn cần giám đốc.</p>`, f => {
+    const until = fromLocal(f.until); if (!f.why.trim()) return 'Nhập lý do gia hạn.'; if (!until || until <= (b.holdUntil || '')) return 'Hạn mới phải sau hạn hiện tại.';
+    if (st.role !== 'gd' && (ext >= 1 || new Date(until) - new Date(base) > holdMaxH() * 3600e3 + 60e3)) return 'Vượt quyền gia hạn của bạn; đề nghị giám đốc gia hạn.';
+    const ov = b.items.filter(i => i.kind === 'room').map(i => N.overlap(db, i.unit, i.from, i.to, b.id)).find(Boolean); if (ov) return 'Căn đã có ' + ov.id + ' trong thời gian này; không gia hạn được.';
+    const by = who() || ROLES[st.role]; b.holdLog = (b.holdLog || []).concat([{ at: new Date().toISOString(), by, from: b.holdUntil || '', until, what: 'Gia hạn', why: f.why.trim() }]); b.holdUntil = until;
+    log('Gia hạn Block', b.id + ' → ' + sdHm(until) + ' · ' + f.why.trim()); commit('Đã gia hạn ' + b.id + ' đến ' + sdHm(until)); }, 'Gia hạn'); };
 
 document.addEventListener('click', e => {
   const m9 = e.target.closest('[data-m90]'); if (m9) { const [gi, k] = m9.dataset.m90.split('.'), x0 = MENU90[gi][2][k], x = [x0[0], ...rt90(x0)]; st._m90 = m9.dataset.m90; if (x[1] === 'cho-bo-sung') st.filter.cbs = x[2]; else if (x[2] && TABKEY[x[1]]) st.filter[TABKEY[x[1]]] = x[2]; if (location.hash === '#' + x[1]) render(); return; }
