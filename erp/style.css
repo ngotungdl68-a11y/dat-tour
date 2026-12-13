@@ -593,3 +593,13 @@ main{min-width:0}.cbsec,.cbgrp,.cbkpi{max-width:100%}
 .pssheet .mute{color:#5b6f76;font-size:13px}.pssheet .tot{background:#EAF4F6;font-weight:700}.pssheet .pdue{background:#FEF3F2;color:#B42318;font-weight:800}
 .psnote{margin:8px 0 0;padding:8px 10px;border-radius:8px;background:#F3F6F8;font-size:13px}.psnote.w{background:#FFF4E5;color:#8A4B00}
 .psreps{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;margin:10px 0}.psrep{border:1px solid #e1e8eb;border-radius:10px;padding:8px 10px;background:#fff}.psrep h4{margin:0 0 6px;font-size:13px;color:#0D5969}.psrep div{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;padding:2px 0}.psrep div span{min-width:0;overflow-wrap:anywhere}
+/* Master 17: ⓘ giải thích chỉ số, khối Kiểm soát dữ liệu */
+.kpi{position:relative}
+.ii{display:inline-block;cursor:help;font-style:normal;font-size:12px;opacity:.75;outline:none}
+.ii:hover,.ii:focus{opacity:1}
+.ii:hover::after,.ii:focus::after{content:attr(data-tip);position:absolute;left:8px;right:8px;top:calc(100% - 6px);z-index:30;background:#103D50;color:#fff;font-size:12px;font-weight:400;line-height:1.45;padding:8px 10px;border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.18);white-space:normal;text-transform:none;letter-spacing:0}
+.m17ccl{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:6px}
+.m17cci{display:flex;align-items:center;gap:10px;justify-content:space-between;text-align:left;background:#fff;border:1px solid var(--line);border-left:4px solid #c9a227;border-radius:8px;padding:8px 10px;font:inherit;font-size:13px;color:var(--ink);cursor:pointer}
+.m17cci.l3{border-left-color:var(--bad)}.m17cci.l1{border-left-color:#8aa4b0}
+.m17cci b{font-size:15px}
+.wrn{color:var(--warn)}

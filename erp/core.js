@@ -462,6 +462,9 @@
   const hasProfile = s => s.baseSalary != null;
   const num0 = v => (v === '' || v == null || isNaN(+v)) ? 0 : +v;
   // Tính một dòng bảng lương. Kỳ đã chốt trả về số đã lưu, không tính lại theo hồ sơ mới.
+  // Phụ cấp kiêm nhiệm: hồ sơ kiêm nhiệm có hiệu lực trong tháng (đã giám đốc/kế toán lập), cộng vào phụ cấp bảng lương nháp
+  const concActive = (r, m) => { const a = m + '-01', z = m + '-31'; return r.status !== 'Hủy' && r.from && r.from <= z && (!r.to || r.to >= a); };
+  const concAllow = (db, sid, m) => (db.staffRoles || []).filter(r => r.staff === sid && concActive(r, m)).reduce((t, r) => t + num0(r.allowance), 0);
   function payLine(db, s, m, P) {
     if (P && P.status === 'Đã chốt' && P.snapshot && P.snapshot[s.id]) return P.snapshot[s.id];
     const S = paySettings(db), R = rateFor(db, m), L = (P && P.lines && P.lines[s.id]) || {};
@@ -469,7 +472,7 @@
     const base = hasProfile(s) ? num0(s.baseSalary) : num0(s.salary);
     const actual = Math.round(base * days / std);
     const meal = L.meal != null && L.meal !== '' ? +L.meal : num0(s.allowMeal), travel = L.travel != null && L.travel !== '' ? +L.travel : num0(s.allowTravel), phone = L.phone != null && L.phone !== '' ? +L.phone : num0(s.allowPhone);
-    const CA = commOf(db, s.id, m), commManual = num0(L.commission), allow = meal + travel + phone, commission = commManual + CA.total, kpi = num0(L.kpi), bonus = num0(L.bonus), ot = num0(L.ot);
+    const CA = commOf(db, s.id, m), commManual = num0(L.commission), conc = concAllow(db, s.id, m), allow = meal + travel + phone + conc, commission = commManual + CA.total, kpi = num0(L.kpi), bonus = num0(L.bonus), ot = num0(L.ot);
     const gross = actual + allow + commission + kpi + bonus + ot;
     const on = insActive(s, m), sal = num0(s.insSalary);
     const ib = on ? Math.min(sal, num0(R.capBase) || sal) : 0, iu = on ? Math.min(sal, num0(R.capUnemp) || sal) : 0;
@@ -480,7 +483,7 @@
     const taxable = Math.max(0, gross - taxFree - eIns - num0(S.personal) - deps * num0(S.dependent));
     const tax = L.pitManual != null && L.pitManual !== '' ? +L.pitManual : pitTax(taxable, S);
     const deduct = num0(L.deduct), net = gross - eIns - tax - deduct, otherCost = num0(L.otherCost);
-    return { staff: s.id, name: s.name, dept: s.dept, days, std, base, actual, meal, travel, phone, allow, commission, commManual, commRoom: CA.room, commTicket: CA.ticket, commOther: CA.other, commAuto: CA.total, kpi, bonus, ot, gross,
+    return { staff: s.id, name: s.name, dept: s.dept, days, std, base, actual, meal, travel, phone, conc, allow, commission, commManual, commRoom: CA.room, commTicket: CA.ticket, commOther: CA.other, commAuto: CA.total, kpi, bonus, ot, gross,
       insOn: on, insBase: ib, insBaseU: iu, eBhxh, eBhyt, eBhtn, eIns, cBhxh, cBhyt, cBhtn, cOther, cIns, taxFree, deps, taxable, tax, deduct, net, otherCost,
       cost: gross + cIns + otherCost, rateId: R.id, note: L.note || '' };
   }
@@ -1289,7 +1292,7 @@
   W.NESTAR = { API, D, S, addDays, diff, today, ym, daysInMonth, monthStart, monthEnd, addMonths, dow, fmtD, fmtM, money, vnd, tr, esc,
     TYPE_MULT, COEF, isPeak, isWeekend, nightPrice, floorPrice, quoteStay, ticketPrice,
     allocate, contractValue, allocByMonth, allocUpTo, allocInMonth,
-    bkTotal, bkPaid, holdExpired, occupies, dayKind, SVC_GROUPS, SERVICE_DEFAULT, servicesOf, svcById, svcPrice, COMBO_DEFAULT, combosOf, svcUsed, capacityIssue, PAY_MODES, PAY_DUE, PAYPOL_DEFAULT, payPoliciesOf, payPolicyFor, lineRequired, lineKey, lineAlloc, LINE_ST, lineStatus, rollupStatus, allocDiscount, CAP_TX, CAP_IN, OWN_EV, capContrib, memberLoan, ownershipAt, RIGHT_BASIS, rightsActive, econSplit, finRevenue, interestReceivable, depositBalance, expectedInterest, SUR_GROUPS, SUR_UNITS, SUR_FIELDS, SUR_BENEFIT, SUR_BEARER, surNorm, surFactor, surCalc, surCostOf, surOk, surLines, surTotal, surFor, surUnit, surTickets, paidOf, ptype, PTYPE, DEP_DEFAULT, depSettings, assetDepReq, roomDepReq, assetDeducted, assetCollected, assetRefunded, assetHeld, cancelsOf, cancelSum, legacyCancel, roomOwed, roomBalance, CANCEL_REASONS, CUSTOMER_FAULT, CANCEL_DEFAULT, cancelPoliciesOf, cancelPolicyFor, cancelCalc, itemStart,
+    concActive, concAllow, bkTotal, bkPaid, holdExpired, occupies, dayKind, SVC_GROUPS, SERVICE_DEFAULT, servicesOf, svcById, svcPrice, COMBO_DEFAULT, combosOf, svcUsed, capacityIssue, PAY_MODES, PAY_DUE, PAYPOL_DEFAULT, payPoliciesOf, payPolicyFor, lineRequired, lineKey, lineAlloc, LINE_ST, lineStatus, rollupStatus, allocDiscount, CAP_TX, CAP_IN, OWN_EV, capContrib, memberLoan, ownershipAt, RIGHT_BASIS, rightsActive, econSplit, finRevenue, interestReceivable, depositBalance, expectedInterest, SUR_GROUPS, SUR_UNITS, SUR_FIELDS, SUR_BENEFIT, SUR_BEARER, surNorm, surFactor, surCalc, surCostOf, surOk, surLines, surTotal, surFor, surUnit, surTickets, paidOf, ptype, PTYPE, DEP_DEFAULT, depSettings, assetDepReq, roomDepReq, assetDeducted, assetCollected, assetRefunded, assetHeld, cancelsOf, cancelSum, legacyCancel, roomOwed, roomBalance, CANCEL_REASONS, CUSTOMER_FAULT, CANCEL_DEFAULT, cancelPoliciesOf, cancelPolicyFor, cancelCalc, itemStart,
     ASSET_GROUPS, MOVE_TYPES, ASSET_DEFAULT, TEMPLATE_DEFAULT, SURCHARGE_DEFAULT, assetsOf, surchargesOf, templatesOf, assetById, lostPriceOf, damagePriceOf, unitAssetState, claimTotal, claimOk, claimDeducted, claimCollected, claimDue, extrasForUnit, cancelTickets, cancelOwnerPct, isActive, ACTIVE, overlap, roomNights, ticketStock, pickLot,
     LPEND, lOk, APV_GROUPS, APV_TYPES, APV_LATER, apvRule, approvalSources, apvOutcome, apvExec, apvLevel, approvalSync, approvalAct,
     PS_REASONS, psWithin, unitLocks, lockOn, lockAt, contractIssue, unitMoney, unitDay,
