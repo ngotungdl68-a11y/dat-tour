@@ -208,7 +208,8 @@ async function applyPatch(u, p) {
     for (const up of colls.unitAssets?.upsert || []) { const old = db.unitAssets.find(x => x.id === up.item.id); if (old && u.role !== 'gd' && ['initialQty', 'lostPrice', 'damagePrice', 'unit', 'asset'].some(k => stable(old[k] ?? null) !== stable(up.item[k] ?? null))) throw new HttpErr(403, 'Số lượng bàn giao, giá đền bù riêng chỉ giám đốc sửa; số lượng thay đổi phải lập chứng từ.'); if (!old && up.item.lostPrice != null && up.item.lostPrice !== '' && u.role !== 'gd') throw new HttpErr(403, 'Giá đền bù riêng của căn chỉ giám đốc đặt.'); }
     for (const up of colls.claims?.upsert || []) {
       const c = up.item, old = db.claims.find(x => x.id === c.id), changed = (c.lines || []).some(l => +l.price !== +l.std) || (c.lines || []).some(l => l.pre);
-      if (!old) { if (c.status === 'Miễn' && u.role !== 'gd' || c.status === 'Đã duyệt' && changed && u.role !== 'gd' || !['Đã duyệt', 'Chờ duyệt', 'Tranh chấp', 'Miễn'].includes(c.status)) throw new HttpErr(403, 'Đổi mức đền bù so với bảng giá hoặc tính tài sản hỏng sẵn cần quản lý phê duyệt.'); continue; }
+      const cList = (c.lines || []).reduce((t, l) => t + (+l.std || 0) * (+l.qty || 0), 0), cAct = (c.lines || []).reduce((t, l) => t + (+l.amount || 0), 0), cIn = !(c.lines || []).some(l => l.pre) && N.psWithin((db.approvalSettings || {}).psLimit, u.role, cList, cAct);
+      if (!old) { if (c.status === 'Miễn' && u.role !== 'gd' || c.status === 'Đã duyệt' && changed && u.role !== 'gd' && !cIn || !['Đã duyệt', 'Chờ duyệt', 'Tranh chấp', 'Miễn'].includes(c.status)) throw new HttpErr(403, 'Đổi mức đền bù so với bảng giá hoặc tính tài sản hỏng sẵn cần quản lý phê duyệt.'); continue; }
       if (old.status !== c.status && u.role !== 'gd') throw new HttpErr(403, 'Chỉ giám đốc duyệt, miễn giảm hoặc xử lý tranh chấp phiếu bồi thường.');
       if (old.status === 'Đã duyệt' && u.role !== 'gd' && stable({ l: old.lines, s: old.surcharges }) !== stable({ l: c.lines, s: c.surcharges })) throw new HttpErr(409, 'Phiếu đã duyệt không sửa được.');
       if (old.status === 'Chờ duyệt' && u.role !== 'gd' && (c.lines || []).some((l, k) => +l.price !== +((old.lines || [])[k] || {}).price)) throw new HttpErr(403, 'Không tự sửa mức đền bù.');
@@ -333,7 +334,8 @@ async function applyPatch(u, p) {
         if ((n.status || 'Hiệu lực') === 'Hủy') throw new HttpErr(409, 'Không lập khoản phụ thu ở trạng thái hủy.');
         const s = n.code ? cat.find(x => x.id === n.code) : null; if (n.code && !s) throw new HttpErr(400, 'Mã phụ thu không có trong danh mục.');
         const outPolicy = !s || +n.price !== grpPrice(s, nw.group);
-        if ((n.status || 'Hiệu lực') === 'Hiệu lực' && outPolicy && u.role !== 'gd') throw new HttpErr(403, 'Phụ thu ngoài danh mục hoặc khác bảng giá cần giám đốc duyệt.'); }
+        const lim = (db.approvalSettings || {}).psLimit, inLim = s && N.psWithin(lim, u.role, N.surCalc({ ...n, price: grpPrice(s, nw.group), discount: 0 }), +n.amount); // trong hạn mức miễn giảm do công ty cấu hình
+        if ((n.status || 'Hiệu lực') === 'Hiệu lực' && outPolicy && u.role !== 'gd' && !inLim) throw new HttpErr(403, 'Phụ thu ngoài danh mục hoặc khác bảng giá cần giám đốc duyệt.'); }
     }
     // Sổ hoa hồng: bút toán không xoá, không sửa số tiền; chỉ chuyển Chờ duyệt → Đã duyệt / Từ chối; khoản tăng chỉ giám đốc duyệt
     if ((colls.commissions?.del || []).length) throw new HttpErr(403, 'Không xoá bút toán hoa hồng; điều chỉnh bằng bút toán mới.');
