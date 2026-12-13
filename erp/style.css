@@ -620,3 +620,13 @@ main{min-width:0}.cbsec,.cbgrp,.cbkpi{max-width:100%}
 .sdkw .sdkpi.b7{grid-template-columns:repeat(4,minmax(0,1fr))}.sdkw .sdkpi.o5{grid-template-columns:repeat(5,minmax(0,1fr))}
 @container (min-width:900px){.sdkw .sdkpi.b7{grid-template-columns:repeat(7,minmax(0,1fr))}}
 .sdrc{font-size:12.5px;color:#475569;margin:-4px 0 12px;line-height:1.5}.sdrc .lnk{background:none;border:0;padding:0;color:#0D5969;font:inherit;font-weight:700;text-decoration:underline;cursor:pointer}
+/* Tạo Booking: thông tin thêm thu gọn + khối thanh toán */
+details.cmore{margin:4px 0 8px;border:1px solid #e1e8eb;border-radius:10px;padding:8px 10px;background:#fafcfc}
+details.cmore>summary{cursor:pointer;font-weight:600;font-size:13.5px}details.cmore>summary .mute{font-weight:400;font-size:12px}
+details.cmore[open]>summary{margin-bottom:6px}
+.cpay{border:1px solid #cfe3e6;border-radius:12px;padding:10px 12px;margin:10px 0;background:#f3f9fa}
+.cpay h3{font-size:14px;margin:0 0 6px}
+.cpay .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.cpay .chip{border:1px solid #b9d3d9;background:#fff;color:#0D5969;border-radius:999px;padding:4px 10px;font:inherit;font-size:12px;cursor:pointer}
+.cpay .chip:hover{background:#e6f2f4}
+details.lmore{margin-top:6px}details.lmore>summary{cursor:pointer;font-size:12.5px;color:#475569}details.lmore>summary b{color:#0D5969}
