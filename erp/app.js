@@ -3513,27 +3513,23 @@ function sdRegChip(s, V, big) {
 }
 const sdClean = s => s.clean ? `<em class="cl ${SD_CL[s.clean.k]}">${svgI(s.clean.k === 'san' || s.clean.k === 'sach' ? 'check' : 'spark')}${esc(s.clean.label)}</em>` : '';
 function sdTile(s, sel) {
+  // Ô căn dạng gọn: chỉ thông tin cần nhìn nhanh; bấm vào ô để mở khung chi tiết (tiền, cọc tài sản, lượt khách, thao tác)
   const u = s.unit, V = sdV(), w = s.who, b = w && w.b, i = w && w.i, [sl0, sc] = sdStL(s), sl = s.st === 'khoa' ? sdLockLbl(s.lock) : s.past && s.st === 'o' ? 'ĐÃ Ở' : sl0, R = [];
   const L = (t, v, c = '') => R.push(`<div class="r ${c}"><span>${t}</span><b>${v}</b></div>`);
-  const open = `<div class="sdt ${V.biz ? sc : 'dn'}${sel ? ' sel' : ''}${s.warn.length ? ' wn' : ''}" role="button" tabindex="0" data-act="sd-pick" data-id="${esc(u.id)}"><div class="sdh"><b>${esc(u.id)}</b>${V.biz ? `<em class="sdb">${sl}</em>` : ''}</div><small class="sub">${esc(u.building)} · ${esc(u.type)}${u.mode === 'Nhận vận hành' ? ' · chủ nhà' : ''}</small>`;
+  const open = `<div class="sdt sdc ${V.biz ? sc : 'dn'}${sel ? ' sel' : ''}${s.warn.length ? ' wn' : ''}" role="button" tabindex="0" data-act="sd-pick" data-id="${esc(u.id)}" title="Bấm để xem chi tiết"><div class="sdh"><b>${esc(u.id)}</b>${V.biz ? `<em class="sdb">${sl}</em>` : ''}</div><small class="sub">${esc(u.type)}${u.mode === 'Nhận vận hành' ? ' · chủ nhà' : ''}</small>`;
   if (!V.biz) { const J = (db.jobs || []).filter(j => j.unit === u.id && j.date === s.d && j.status !== 'Hủy');
     return open + (J.map(j => `<div class="r"><span>${esc(j.type)}</span><b>${esc(j.time || '')} · ${esc(j.status)}</b></div>`).join('') || '<div class="r"><span>Không có việc được giao</span></div>') + `<div class="sdf">${sdClean(s)}</div></div>`; }
-  if (s.st === 'khoa') { const l = s.lock; R.push(`<p class="why">${svgI('wrench')}${esc(l.reason || 'Khóa bán')}</p>`); L('Dự kiến mở bán', l.to ? sdD5(addDays(l.to, 1)) : 'Chưa xác định'); L('Người phụ trách', esc(l.staff ? staffName(l.staff) : '—')); R.push(`<button class="sdbtn ghost" data-act="sd-pick" data-id="${esc(u.id)}">Xem chi tiết</button>`); }
-  else if (s.st === 'trong') { if (V.price) L('Giá bán lẻ / đêm', money(N.quoteStay(db, u, s.d, addDays(s.d, 1), 'le').total)); L('Sức chứa', (u.guests || '—') + ' khách'); if (s.quote && V.guest) L('Có báo giá', esc(s.quote.id)); }
+  if (s.st === 'khoa') { const l = s.lock; R.push(`<p class="why">${svgI('wrench')}${esc(l.reason || 'Khóa bán')}</p>`); L('Mở bán', l.to ? sdD5(addDays(l.to, 1)) : 'Chưa xác định'); }
+  else if (s.st === 'trong') { if (V.price) L('Giá lẻ / đêm', money(N.quoteStay(db, u, s.d, addDays(s.d, 1), 'le').total)); }
   else {
-    if (V.guest) { R.push(`<p class="gn">${svgI('user')}${esc(b.guest || cust(b.customer).name)}</p>`); if (b.customer && b.customer !== 'KH001' && b.group !== 'le') R.push(`<small class="who">${esc(TXG(b))}</small>`); }
-    L('Booking', esc(b.id)); L(s.st === 'giu' ? 'Ngày ở' : 'Nhận → trả', s.st === 'giu' ? sdD5(i.from) + ' → ' + sdD5(i.to) : sdD5(i.from) + ' ' + (w.ciAt || w.ciPlan) + ' → ' + sdD5(i.to) + ' ' + (w.coAt || w.coPlan));
-    if (s.st === 'giu' && b.holdUntil) L('Hạn giữ căn', sdHm(b.holdUntil), s.warn.some(x => /Giữ chỗ/.test(x)) ? 'red' : '');
-    if (V.money) { if (s.st === 'o' && s.pay) L('Thanh toán', esc(s.pay.label), s.pay.k === 'full' || s.pay.k === 'cn' ? '' : 'red'); R.push(sdMoney(w.money, b, i)); R.push(sdAsset(s.asset)); }
-    if (s.st === 'giu' && V.guest) L('Lý do giữ', esc(b.holdReason || 'Chưa ghi lý do'));
-    if (V.money || V.ops) { const P = psTotals(b, u.id); if (P.n) R.push(`<div class="r${P.wait ? ' red' : ''}"><span>Phụ thu & phát sinh</span><b>${money(P.ok)}${P.wait ? ' · ' + P.wait + ' chờ duyệt' : ''}</b></div>`); }
+    if (V.guest) R.push(`<p class="gn">${svgI('user')}${esc(b.guest || cust(b.customer).name)}</p>`);
+    L(sdD5(i.from) + ' → ' + sdD5(i.to), s.st === 'giu' && b.holdUntil ? 'giữ đến ' + sdHm(b.holdUntil) : esc(b.id), s.st === 'giu' && s.warn.some(x => /Giữ chỗ/.test(x)) ? 'red' : '');
+    if (V.money && s.st !== 'giu') { const m = w.money; if (s.pay && s.pay.k === 'full') L('Thanh toán', 'Đã thanh toán hết'); else if (s.pay && s.pay.k === 'cn') L('Thanh toán', 'Công nợ'); else L(m.mode === 'chung' ? 'Còn thu (cả Booking)' : 'Còn phải thu', money(m.due), m.due ? 'red' : '');
+      if (s.asset && s.asset.short) L('Thiếu cọc tài sản', money(s.asset.short), 'red'); }
   }
-  let turn = '';
-  if (s.turn) { const gap = s.next ? Math.round((Date.parse('2000-01-01T' + s.next.ciPlan + ':00Z') - Date.parse('2000-01-01T' + (s.out.co ? s.out.coAt || s.out.coPlan : s.out.coPlan) + ':00Z')) / 60000) : null;
-    turn = `<div class="turn"><div><i>↗</i><span>Trả: ${V.guest ? esc(s.out.b.guest || s.out.b.id) : esc(s.out.b.id)}</span><b>${s.out.co ? 'đã trả ' + (s.out.coAt || '') : s.out.coPlan}</b></div>${s.next ? `<div><i>↘</i><span>Nhận: ${V.guest ? esc(s.next.b.guest || s.next.b.id) : esc(s.next.b.id)}</span><b>${s.next.ciPlan}</b></div>` : ''}${gap != null ? `<div class="gap"><span>Thời gian chuẩn bị</span><b>${gap > 0 ? Math.floor(gap / 60) + 'g' + (gap % 60 ? String(gap % 60).padStart(2, '0') : '') : 'không có'}</b></div>` : ''}</div>`; }
-  else if (s.out && s.st !== 'o' && !s.past) turn = `<div class="turn"><div><i>↗</i><span>Trả căn ${esc(s.out.b.id)}</span><b>${s.out.co ? 'đã trả' : s.out.coPlan}</b></div></div>`;
+  const turn = s.turn && s.next ? `<div class="r"><span>Đổi khách</span><b>trả ${s.out.co ? 'xong' : s.out.coPlan} · nhận ${s.next.ciPlan}</b></div>` : s.out && s.st !== 'o' && !s.past ? `<div class="r"><span>Trả căn</span><b>${s.out.co ? 'đã trả' : s.out.coPlan}</b></div>` : '';
   const add = s.st === 'trong' && V.sell ? `<button class="sdbtn" data-act="sd-new" data-id="${esc(u.id)}" data-u="${esc(u.id)}" data-d="${esc(s.d)}">+ Tạo Booking</button>` : '';
-  return open + R.join('') + turn + `<div class="sdf">${sdClean(s)}${sdRegChip(s, V)}</div>` + (s.warn.length ? `<div class="wl">${svgI('bell')}<span>${esc(s.warn[0])}${s.warn.length > 1 ? ' +' + (s.warn.length - 1) : ''}</span></div>` : '') + add + '</div>';
+  return open + R.join('') + turn + `<div class="sdf">${sdClean(s)}${sdRegChip(s, V)}</div>` + (s.warn.length ? `<div class="wl">${svgI('bell')}<span>${s.warn.length} cảnh báo</span></div>` : '') + add + '</div>';
 }
 // Dạng danh sách (tùy chọn): mỗi căn một dòng gọn, vẫn mở cùng khung chi tiết
 function sdRow(s, sel) {
