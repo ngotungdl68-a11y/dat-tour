@@ -97,7 +97,7 @@
   }
 
   // ---------- Danh mục dịch vụ (khách sạn, vé vui chơi, Onsen, đưa đón, ăn uống…) & combo ----------
-  const SVC_GROUPS = ['Khách sạn', 'Vé vui chơi, Onsen', 'Đưa đón', 'Ăn uống', 'Dịch vụ khác'];
+  const SVC_GROUPS = ['Khách sạn', 'Vé vui chơi, Onsen', 'Vé thăm vịnh', 'Vé vào cảng', 'Đưa đón', 'Ăn uống', 'Dịch vụ khác'];
   const SERVICE_DEFAULT = [
     { id: 'SV-ONSEN', name: 'Onsen Yoko (mẫu)', group: 'Vé vui chơi, Onsen', supplier: 'Yoko Onsen (mẫu)', unit: 'vé', cond: 'Dùng trong ngày đã đặt', kids: 'Trẻ dưới 1m miễn phí', cancel: 'Không hoàn sau khi phát vé', tax: 8, capacity: 0, needPartner: false, slots: '', types: [{ t: 'Người lớn', list: 550000, le: 500000, ctv: 470000, dt: 450000, cost: 400000 }, { t: 'Trẻ em', list: 350000, le: 300000, ctv: 280000, dt: 270000, cost: 230000 }], active: true },
     { id: 'SV-SUNW', name: 'Sun World Hạ Long — vé cổng (mẫu)', group: 'Vé vui chơi, Onsen', supplier: 'Sun World (mẫu)', unit: 'vé', cond: '', kids: 'Theo chiều cao', cancel: 'Không hoàn', tax: 8, capacity: 0, needPartner: false, slots: '', types: [{ t: 'Người lớn', list: 350000, le: 330000, ctv: 310000, dt: 300000, cost: 280000 }, { t: 'Trẻ em', list: 250000, le: 230000, ctv: 220000, dt: 210000, cost: 190000 }], active: true },
