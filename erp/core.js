@@ -1233,7 +1233,9 @@
     const line = m.mode === 'line', total = m.total, rec = (m.dep || 0) + (m.paid || 0), isCredit = line ? credit(i) : rooms.length > 0 && rooms.every(credit);
     const req = line ? (i.pay ? lineRequired(i) : Math.round(total * depSettings(db).roomPct / 100 / 1000) * 1000) : (b.items.some(x => x.pay) ? b.items.filter(x => !['Hủy', 'Hoàn tiền'].includes(x.status)).reduce((t, x) => t + lineRequired(x), 0) : roomDepReq(db, b));
     let k, label; if (total > 0 && m.due <= 0) { k = 'full'; label = 'Đã thanh toán hết'; } else if (isCredit) { k = 'cn'; label = 'Đã xác nhận – Công nợ'; } else if (m.mode === 'chung') { k = 'chung'; label = 'Thanh toán chung Booking ' + b.id; } else if (rec > 0 && rec >= req) { k = 'coc'; label = 'Đã đặt cọc giữ căn'; } else if (req > 0) { k = 'thieu'; label = 'Đã xác nhận – chưa đủ cọc'; } else { k = 'xn'; label = 'Đã xác nhận'; }
-    return { k, label, req, rec, due: m.due, chung: m.mode === 'chung' };
+    // cnt: nhóm thống kê; thanh toán chung xét điều kiện cọc theo cả Booking đoàn (không nhân bản tiền sang từng căn)
+    const cnt = k !== 'chung' ? k : rec > 0 && rec >= req ? 'coc' : 'thieu';
+    return { k, label, req, rec, due: m.due, chung: m.mode === 'chung', cnt };
   }
   const assetDepState = (db, b) => { const req = assetDepReq(db, b), got = assetCollected(b), ded = assetDeducted(b), ref = assetRefunded(b), held = assetHeld(b); return { req, got, short: Math.max(0, req - got), ded, ref, held }; };
   function unitDay(db, u, d, now) {
