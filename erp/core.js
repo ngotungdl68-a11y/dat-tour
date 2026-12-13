@@ -315,11 +315,12 @@
 
   // ---------- Hoa hồng bán hàng ----------
   // Mức, cách tính, điều kiện đều lấy từ dữ liệu (cài đặt được); dưới đây chỉ là mặc định ban đầu.
-  const LEAD = { 'tu-tim': 'Khách lẻ do nhân viên tự tìm, chốt', 'phan-giao': 'Khách lẻ công ty phân giao', ctv: 'CTV, đại lý đang hợp tác', buon: 'Bán buôn, đối tác', 'phat-trien': 'Nhân viên phát triển đối tác mới', 'khach-cu': 'Khách cũ quay lại', khac: 'Khác' };
-  const CHANNEL = ['Zalo cá nhân', 'Nhóm Zalo', 'Zalo công ty', 'Điện thoại', 'Điện thoại công ty', 'Điện thoại nhân viên', 'Facebook', 'Facebook Messenger', 'Tin nhắn TikTok', 'Trực tiếp', 'Website', 'Cổng CTV', 'Khác']; // giữ giá trị cũ, chỉ bổ sung
+  const LEAD = { 'tu-tim': 'Khách lẻ do nhân viên tự tìm, chốt', 'phan-giao': 'Khách công ty bán lẻ', ctv: 'CTV, đại lý đang hợp tác', buon: 'Bán buôn, đối tác', 'phat-trien': 'Nhân viên phát triển đối tác mới', 'khach-cu': 'Khách cũ quay lại', khac: 'Khác' };
+  const CHANNEL = ['Nhóm Zalo', 'Zalo công ty', 'Điện thoại công ty', 'Facebook', 'TikTok', 'Cổng CTV', 'Khác']; // kênh dùng cho Booking mới
+  const CHANNEL_OLD = ['Zalo cá nhân', 'Điện thoại', 'Điện thoại nhân viên', 'Facebook Messenger', 'Tin nhắn TikTok', 'Trực tiếp', 'Website']; // ngừng dùng, giữ để xem / báo cáo dữ liệu cũ
   const CMETHOD = { unit: 'Theo căn (phòng khách sạn)', night: 'Theo đêm phòng', booking: 'Theo booking', ticket: 'Theo số vé', pctRevenue: '% doanh thu ròng', pctProfit: '% lợi nhuận gộp (trước hoa hồng)' };
   const CROLE = { pool: 'Quỹ chung chia theo tỷ lệ', closer: 'Người chốt khách', finder: 'Người giới thiệu / tìm khách', admin: 'Sale Admin xử lý đơn', partner: 'Phát triển / phụ trách đối tác' };
-  const CGROUP = { '*': 'Mọi nhóm khách', le: 'Khách lẻ công ty', ctv: 'Khách lẻ CTV giới thiệu', dt: 'Đại lý – Công ty du lịch' };
+  const CGROUP = { '*': 'Mọi nhóm khách', le: 'Khách công ty bán lẻ', ctv: 'Khách CTV giới thiệu', dt: 'Đại lý – Công ty du lịch' };
   const CPRODUCT = { '*': 'Mọi sản phẩm', room: 'Phòng, căn hộ', villa: 'Villa', hotel: 'Khách sạn', ticket: 'Vé du thuyền', combo: 'Combo', other: 'Dịch vụ khác' };
   const COMM_DEFAULT = [
     { id: 'CS-01', name: 'Đơn đối tác, bán buôn: quỹ chung (chưa đặt mức — giám đốc cấu hình)', lead: 'buon', product: '*', staff: '*', method: 'unit', rate: 0, from: '2026-01-01', to: '', active: true },
@@ -1311,7 +1312,7 @@
     LPEND, lOk, APV_GROUPS, APV_TYPES, APV_LATER, apvRule, approvalSources, apvOutcome, apvExec, apvLevel, approvalSync, approvalAct,
     PS_REASONS, psWithin, unitLocks, lockOn, lockAt, contractIssue, unitMoney, unitDay,
     vnNow, vnOf, tAdd, tMin, ALERT_GROUPS, ALERT_ROLES, ALERT_DEPT, ALERT_ST, ALERT_DEFAULT, alertCfg, isDepositPay, bkMoney, bkDueDate, rentPaid, rentNext, tkcStat, accBalances, alertScore, alertLevel, alertsCompute, alertSync, alertAct,
-    allotUsed, VIP, CHANNEL, CROLE, CGROUP, prodKind, commProfile, commAllowed, roleHolders, isDirector, COMM_PROFILE_DEFAULT,
+    allotUsed, VIP, CHANNEL, CHANNEL_OLD, CROLE, CGROUP, prodKind, commProfile, commAllowed, roleHolders, isDirector, COMM_PROFILE_DEFAULT,
     svcKey, teamCost, ownerFee, DONE, OPEX_CATS, opexOf, IGROUPS, DEPTS_ALL, COST_METHODS, itemNorm, itemOf, receiptLines, receiptOk, receiptTotal, lineUnitCost, stockAt, avgCost, GUEST_KINDS, KIT_BASIS, kitQty, suppliesAlloc, toolCost, toolAllocated, toolsCost, toolSched, toolLoss, toolsLoss, toolRemain, toolValueAt, toolHolder, toolAt, toolGain, toolNoAlloc, TOOL_OWNER, TOOL_END, FIRST_MONTH, stockAdjOf, payrollAlloc, PAY_DEFAULT, RATES_DEFAULT, paySettings, ratesOf, rateFor, pitTax, insActive, staffActive, payrollOf, payLine, payrollLines, staffCost, staffFixed, staffLine, insDue, LEAD, CMETHOD, CPRODUCT, COMM_DEFAULT, COMM_SET_DEFAULT, commSettings, policiesOf, leadOf, itemKind, policyFor, itemProfit, commCalc, commEligible, commReconcile, commOf, commApproved, nextOpen, payDue, laborForUnit, stock, issueValue, laundryValue, utilAmount, unitPL,
     seed, load, save, reset, webQueue, pushWeb, clearWeb };
 })(window);
