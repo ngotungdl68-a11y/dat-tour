@@ -30,6 +30,20 @@ Môi trường: cụm 1 đã gộp vào `main` theo yêu cầu chủ doanh nghi�
 | V5-05 | Tên 3 nhóm khách; trạng thái "Đã thanh toán 100% phí căn" | core / app | Đạt | tblk | |
 | V5-14.6 | Kênh tiếp nhận, nhân sự, ghi chú… thu gọn | cartForm | Đạt (đợt trước) | tpay | |
 
+## Cụm 2 – Phần 16: Hủy / đổi ngày / hoàn tiền (tái sử dụng chức năng hủy hiện có)
+| ID | Yêu cầu | Nơi sửa | Trạng thái | Test |
+|---|---|---|---|---|
+| P16-0 | Một cơ chế hủy duy nhất: mở rộng cancelForm (“Hủy dịch vụ”, “Hủy dịch vụ căn”), không tạo hệ thống mới | app.js cancelForm | Đạt | tcx, tdep.js, trecon.js |
+| P16-2 | 6 phương án: theo chính sách / hoàn toàn bộ / hoàn một phần / không hoàn / chuyển ngày / bảo lưu; chọn từng dòng, hủy một phần số lượng | cancelForm, cxSplit, cxMove | Đạt | tcx |
+| P16-3 | Đối soát NCC: giá vốn tự lấy, đã trả NCC, NCC chấp nhận (số tiền / %), không thu hồi, NCC phải hoàn, giảm công nợ phải trả, hạn, hình thức, chứng từ; ghi nhận NCC đã hoàn bằng phiếu thu riêng | ev.sup, cxSupForm | Đạt | tcx |
+| P16-4 | Hoàn khách nhiều lần, chặn vượt số còn phải hoàn, hạn hoàn, hoàn trước khi NCC hoàn | payForm2 + cancelRef | Đạt | tcx |
+| P16-5 | Dòng đi kèm (vé vịnh, cảng, phụ thu) tự chọn theo chuyến, số hoàn riêng từng dòng | cancelForm | Đạt | tcx |
+| P16-6 | Quỹ Voucher/Commit, quỹ phòng đối tác chỉ trả lại khi NCC xác nhận (có chứng từ); hủy cũ giữ cách tính cũ | core ticketStock / allotUsed | Đạt | tcx |
+| P16-7 | Kết quả hủy (phí công ty hưởng − không thu hồi − bồi thường); tổn thất do người không phải GĐ lập → trung tâm Phê duyệt; máy chủ ép “Chờ duyệt” và chặn tự duyệt | core approvalSources cxl, server | Đạt | tcx, tcxapi |
+| P16-8 | Hàng loạt do thời tiết: lọc ngày / hãng tàu / tàu / xác nhận, xử lý lần lượt, bỏ qua được, không tự chi hoàn | cxBatch, cxNext | Đạt | tcx |
+| P16-4b | Căn vận hành hộ: phần hủy chia chủ nhà | core extrasForUnit (có sẵn) | Giữ nguyên | trecon |
+| P16-10 | Cảnh báo quá hạn hoàn khách / NCC chưa hoàn | — | Chưa làm | Hiện theo dõi ở tab Hủy & hoàn tiền |
+
 ## Chưa làm trong cụm này (để cụm sau)
 | ID | Yêu cầu | Trạng thái | Ghi chú |
 |---|---|---|---|
