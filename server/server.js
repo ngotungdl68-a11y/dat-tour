@@ -252,7 +252,10 @@ async function applyPatch(u, p) {
     if (p.config && p.config.checkAcks && !PAY_ROLES.includes(u.role)) throw new HttpErr(403, 'Chỉ giám đốc, kế toán xác nhận xử lý sai lệch.');
     if (p.config && p.config.migration && !PAY_ROLES.includes(u.role)) throw new HttpErr(403, 'Chỉ giám đốc, kế toán chuyển đổi booking cũ.');
     // Danh mục dịch vụ, combo, chính sách thanh toán, lịch giá: giám đốc
-    if (u.role !== 'gd' && (colls.services || colls.combos || (p.config && p.config.salesSettings))) throw new HttpErr(403, 'Chỉ giám đốc sửa danh mục dịch vụ, combo, chính sách bán.');
+    // Kế toán chỉ được đổi phân loại hạch toán (econ*) của dịch vụ; các trường khác do giám đốc
+    const ktEconOnly = u.role === 'kt' && colls.services && !colls.combos && !(p.config && p.config.salesSettings) && !(colls.services.del || []).length && (colls.services.upsert || []).every(up => { const old = (db.services || []).find(x => x.id === up.item.id); if (!old) return false; const strip = o2 => { const c2 = { ...o2 }; for (const k of ['econ', 'econNote', 'econBy']) delete c2[k]; return stable(c2); }; return strip(old) === strip(up.item) && ['resale', 'pass', 'fee', 'review'].includes(up.item.econ); });
+    if (u.role !== 'gd' && !ktEconOnly && (colls.services || colls.combos || (p.config && p.config.salesSettings))) throw new HttpErr(403, 'Chỉ giám đốc sửa danh mục dịch vụ, combo, chính sách bán (kế toán được xác nhận phân loại hạch toán).');
+    if (u.role !== 'gd' && colls.ticketProducts) throw new HttpErr(403, 'Chỉ giám đốc sửa sản phẩm du thuyền và cấu hình vé đi kèm.');
     if ((colls.services?.del || []).length || (colls.combos?.del || []).length) throw new HttpErr(403, 'Không xoá dịch vụ, combo; chuyển sang ngừng bán.');
     if (colls.approvals) throw new HttpErr(403, 'Hồ sơ phê duyệt do hệ thống quản lý; dùng nút xử lý trên màn hình Phê duyệt.');
     if (colls.alertStates) throw new HttpErr(403, 'Cảnh báo do hệ thống quản lý; dùng nút xử lý trên màn hình Cảnh báo.');
@@ -412,6 +415,9 @@ async function applyPatch(u, p) {
     let P = { colls, config: p.config || {}, log: p.log || [] };
     for (const [a, b] of Object.entries(remap)) P = deepReplace(P, a, b);
     // CTV: chỉ booking của mình, trạng thái giữ chỗ, giá tính lại theo bảng giá CTV
+    // Phân loại hạch toán dòng dịch vụ: chỉ giám đốc / kế toán được đặt khác cấu hình danh mục; dòng cũ giữ phân loại đã ghi (không hồi tố)
+    if (internal && !PAY_ROLES.includes(u.role)) for (const up of P.colls.bookings?.upsert || []) { const old = db.bookings.find(x => x.id === up.item.id), oi = new Map(((old || {}).items || []).map(x => [String(x.uid), x]));
+      for (const i of up.item.items || []) if (i.kind === 'service') { const prev = oi.get(String(i.uid)); if (prev && prev.product === i.product) { if ((prev.econ || 'resale') !== (i.econ || 'resale')) i.econ = prev.econ; } else i.econ = N.econDefault(N.svcById(db, i.product)); } }
     if (!internal) {
       const newB = new Set();
       for (const up of P.colls.bookings?.upsert || []) {
@@ -420,7 +426,7 @@ async function applyPatch(u, p) {
         for (const i of b.items) {
           if (i.kind === 'room') { const unit = db.units.find(x => x.id === i.unit); if (!unit) throw new HttpErr(400, 'Căn không tồn tại.'); const q = N.quoteStay(db, unit, i.from, i.to, b.group); i.nights = plain(q.nights); i.amount = q.total; }
           if (i.kind === 'ticket') { const tp = db.ticketProducts.find(x => x.id === i.product) || {}; i.price = i.ptype === 'Trẻ em' && (tp.childPrices || {})[N.VIP(b.group)] ? +tp.childPrices[N.VIP(b.group)] : N.ticketPrice(db, i.product, b.group); i.amount = i.qty * i.price; }
-          if (i.kind === 'service') { const s = N.svcById(db, i.product); if (!s || s.active === false) throw new HttpErr(400, 'Dịch vụ không tồn tại.'); const pr = N.svcPrice(s, i.type, b.group); i.price = pr.sale; i.cost = pr.cost; i.amount = Math.round(pr.sale * (+i.qty || 1) * (+i.rooms || 1)); i.costTotal = Math.round(pr.cost * (+i.qty || 1) * (+i.rooms || 1)); }
+          if (i.kind === 'service') { const s = N.svcById(db, i.product); if (!s || s.active === false) throw new HttpErr(400, 'Dịch vụ không tồn tại.'); const pr = N.svcPrice(s, i.type, b.group); i.price = pr.sale; i.cost = pr.cost; i.amount = Math.round(pr.sale * (+i.qty || 1) * (+i.rooms || 1)); i.costTotal = Math.round(pr.cost * (+i.qty || 1) * (+i.rooms || 1)); i.econ = N.econDefault(s); }
           i.discount = 0; i.status = 'Giữ chỗ'; if (i.pay) i.pay.approvedBy = ''; i.priceApproval = '';
         }
         b.discount = 0; b.combos = []; b.holdUntil = new Date(Date.now() + (+(db.salesSettings || {}).holdHours || 24) * 3600e3).toISOString();
