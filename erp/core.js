@@ -94,8 +94,10 @@
     for (const b of db.bookings) for (const c of (b.cancels || [])) if (c.quota && c.quota !== 'return') for (const i of c.items || []) if (i.kind === 'ticket' && i.lot) sold[i.lot] = (sold[i.lot] || 0) + (+i.qty || 0);
     return db.ticketLots.map(l => ({ ...l, sold: sold[l.id] || 0, avail: l.received - (sold[l.id] || 0) }));
   }
-  function pickLot(db, product, qty, date) {
-    return ticketStock(db).filter(l => l.product === product && l.avail >= qty && l.expiry >= (date || today())).sort((a, b) => a.expiry.localeCompare(b.expiry))[0];
+  // Gói quỹ vé của lô: theo hợp đồng Voucher / Commit; lô không có hợp đồng = Mua lẻ
+  const lotKind = (db, l) => { const c = (db.ticketContracts || []).find(x => x.id === l.contract); return c ? (/^commit/i.test(c.kind || '') ? 'Commit' : 'Voucher') : 'Mua lẻ'; };
+  function pickLot(db, product, qty, date, kind) {
+    return ticketStock(db).filter(l => l.product === product && l.avail >= qty && l.expiry >= (date || today()) && (!kind || lotKind(db, l) === kind)).sort((a, b) => a.expiry.localeCompare(b.expiry))[0];
   }
 
   // ---------- Danh mục dịch vụ (khách sạn, vé vui chơi, Onsen, đưa đón, ăn uống…) & combo ----------
@@ -1323,7 +1325,7 @@
   W.NESTAR = { API, D, S, addDays, diff, today, ym, daysInMonth, monthStart, monthEnd, addMonths, dow, fmtD, fmtM, money, vnd, tr, esc,
     TYPE_MULT, COEF, isPeak, isWeekend, nightPrice, floorPrice, quoteStay, ticketPrice,
     allocate, contractValue, allocByMonth, allocUpTo, allocInMonth,
-    concActive, concAllow, unitAssetDep, roomPayState, assetDepState, cxRefunded, cxRefundLeft, cxSupGot, bkTotal, bkPaid, holdExpired, occupies, dayKind, SVC_GROUPS, SERVICE_DEFAULT, ECON, econDefault, econOfItem, itemEconSplit, servicesOf, svcById, svcPrice, COMBO_DEFAULT, combosOf, svcUsed, capacityIssue, PAY_MODES, PAY_DUE, PAYPOL_DEFAULT, payPoliciesOf, payPolicyFor, lineRequired, lineKey, lineAlloc, LINE_ST, lineStatus, rollupStatus, allocDiscount, CAP_TX, CAP_IN, OWN_EV, capContrib, memberLoan, ownershipAt, RIGHT_BASIS, rightsActive, econSplit, finRevenue, interestReceivable, depositBalance, expectedInterest, SUR_GROUPS, SUR_UNITS, SUR_FIELDS, SUR_BENEFIT, SUR_BEARER, surNorm, surFactor, surCalc, surCostOf, surOk, surLines, surTotal, surFor, surUnit, surTickets, paidOf, ptype, PTYPE, DEP_DEFAULT, depSettings, assetDepReq, roomDepReq, assetDeducted, assetCollected, assetRefunded, assetHeld, cancelsOf, cancelSum, legacyCancel, roomOwed, roomBalance, CANCEL_REASONS, CUSTOMER_FAULT, CANCEL_DEFAULT, cancelPoliciesOf, cancelPolicyFor, cancelCalc, itemStart,
+    concActive, concAllow, lotKind, unitAssetDep, roomPayState, assetDepState, cxRefunded, cxRefundLeft, cxSupGot, bkTotal, bkPaid, holdExpired, occupies, dayKind, SVC_GROUPS, SERVICE_DEFAULT, ECON, econDefault, econOfItem, itemEconSplit, servicesOf, svcById, svcPrice, COMBO_DEFAULT, combosOf, svcUsed, capacityIssue, PAY_MODES, PAY_DUE, PAYPOL_DEFAULT, payPoliciesOf, payPolicyFor, lineRequired, lineKey, lineAlloc, LINE_ST, lineStatus, rollupStatus, allocDiscount, CAP_TX, CAP_IN, OWN_EV, capContrib, memberLoan, ownershipAt, RIGHT_BASIS, rightsActive, econSplit, finRevenue, interestReceivable, depositBalance, expectedInterest, SUR_GROUPS, SUR_UNITS, SUR_FIELDS, SUR_BENEFIT, SUR_BEARER, surNorm, surFactor, surCalc, surCostOf, surOk, surLines, surTotal, surFor, surUnit, surTickets, paidOf, ptype, PTYPE, DEP_DEFAULT, depSettings, assetDepReq, roomDepReq, assetDeducted, assetCollected, assetRefunded, assetHeld, cancelsOf, cancelSum, legacyCancel, roomOwed, roomBalance, CANCEL_REASONS, CUSTOMER_FAULT, CANCEL_DEFAULT, cancelPoliciesOf, cancelPolicyFor, cancelCalc, itemStart,
     ASSET_GROUPS, MOVE_TYPES, ASSET_DEFAULT, TEMPLATE_DEFAULT, SURCHARGE_DEFAULT, assetsOf, surchargesOf, templatesOf, assetById, lostPriceOf, damagePriceOf, unitAssetState, claimTotal, claimOk, claimDeducted, claimCollected, claimDue, extrasForUnit, cancelTickets, cancelOwnerPct, isActive, ACTIVE, overlap, roomNights, ticketStock, pickLot,
     LPEND, lOk, APV_GROUPS, APV_TYPES, APV_LATER, apvRule, approvalSources, apvOutcome, apvExec, apvLevel, approvalSync, approvalAct,
     PS_REASONS, psWithin, unitLocks, lockOn, lockAt, contractIssue, unitMoney, unitDay,

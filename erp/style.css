@@ -709,3 +709,38 @@ details.lmore{margin-top:6px}details.lmore>summary{cursor:pointer;font-size:12.5
 .sdfg .sdfa{grid-column:-3/-1;grid-row:1;justify-self:end;align-self:end;flex-wrap:nowrap;margin-left:0}
 .sdfg .sdfa .btn,.sdfg .sdfa .p9btn{height:40px;min-height:40px;padding:0 14px;white-space:nowrap;display:inline-flex;align-items:center;font-size:14px}
 @media (max-width:760px){.sdfg .sdfa{grid-column:1/-1;grid-row:auto;justify-self:stretch}}
+/* ===== Tạo Booking dịch vụ – bố cục máy tính 2 thẻ (mẫu V6) ===== */
+.sheet:has(.cb2){width:min(1240px,100%)}
+.sheet:has(.cb2) .sh{background:#0C3D47;color:#fff;border-radius:14px 14px 0 0;border-bottom:0}
+.sheet:has(.cb2) .sh h2{color:#fff}.sheet:has(.cb2) .sh .iconbtn{color:#fff;background:transparent;border-color:#ffffff40}
+.sheet:has(.cb2) .sb{background:#f2f6f7}
+.cb2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:14px;align-items:start}
+.cbx{border:1px solid #dfe7ea;border-radius:12px;padding:14px 16px;background:#fff;min-width:0}
+.cbh{margin:0 0 12px;font-size:17px;font-weight:800;color:#0C3D47}
+.cb2 .ctabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:0 0 14px;border:0;overflow:visible;flex-wrap:nowrap}
+.cb2 .ctabs button{border:0;border-radius:8px;background:#e9eff1;color:#24363c;padding:9px 4px;font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0;min-height:38px}
+.cb2 .ctabs button.on{background:#0C3D47;color:#fff;font-weight:700;box-shadow:none}
+.cb2 .ctabs button::after{display:none}
+.cb2 .cbadd{width:100%;margin-top:12px;min-height:46px;font-size:15px}
+.cb2 .cbf{grid-template-columns:repeat(2,minmax(0,1fr))}
+.cb2 .vtab{border:0;padding:0;background:transparent;display:flex;flex-direction:column;gap:6px}
+.cb2 .vrow.vmain{background:#f1f5f6;border-radius:8px;padding:8px 12px;border:0}
+.cb2 .vrow.vad{background:#fafcfc;border:1px solid #edf2f3;border-radius:8px;padding:8px 12px}
+.cbsum{margin-top:12px}
+.cbband{margin:0 0 6px;background:#e3eef0;color:#0C3D47;padding:9px 12px;border-radius:8px;font-size:15px;font-weight:800}
+.cbsum .cart-line{background:#fff}
+.cbtot{margin-top:8px;padding:6px 4px 2px;border-top:1px solid #e3eaed}
+.cbr2{display:flex;justify-content:space-between;gap:12px;padding:4px 8px;font-size:14px}.cbr2 b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.cbr2.neg b{color:#B42318}.cbr2.pos b{color:#1B7F4B}.cbr2.mute{color:#5b6f76;font-size:12.5px}.cbr2.mute b{font-weight:500}
+.cbgrand{display:flex;justify-content:space-between;align-items:center;gap:12px;background:#e3eef0;border-radius:8px;padding:10px 12px;margin:6px 0;font-weight:800;color:#0C3D47;font-size:15px}
+.cbgrand b{font-size:22px;font-variant-numeric:tabular-nums}
+.cb2 .cpay{margin-top:12px;background:#fff;border:1px solid #e3eaed}
+.cb2 .cpay h3{font-size:15px;font-weight:800;color:#0C3D47}
+#mFoot #cartFoot{flex:1 1 auto;border:0;margin:0;padding:0;align-items:center;gap:4px 14px}
+#mFoot #cartFoot .k{font-size:16px}#mFoot #cartFoot .k b{font-size:19px}
+.btn.bhold{background:#FCEBC4;color:#6B4500;border:1px solid #EDCB7B}.btn.bhold:hover{background:#F8DE9F}
+@media(max-width:900px){.cb2{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){.cb2 .ctabs button{font-size:12px;padding:8px 2px}.cbx{padding:12px}.cbgrand b{font-size:19px}#mFoot #cartFoot{grid-column:1/-1}#mFoot #cartFoot>span:not(.k){display:inline}}
+.cb2 .fg.ve3{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:760px){.cb2 .fg.ve3{grid-template-columns:minmax(0,1fr)}.cb2 .ctabs button{white-space:normal;line-height:1.15;font-size:11.5px;text-overflow:clip}}
+.cbr2.mute b{white-space:normal;text-align:right;min-width:0}.cbr2>span{min-width:0}
