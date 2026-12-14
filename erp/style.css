@@ -804,3 +804,4 @@ details.lmore{margin-top:6px}details.lmore>summary{cursor:pointer;font-size:12.5
 .mz .mzv{flex:1;width:100%;min-width:0;padding-right:52px!important;text-align:right;font-variant-numeric:tabular-nums}
 .mz .mzs{position:absolute;right:8px;top:50%;transform:translateY(-50%);color:#344054;font-size:.95em;pointer-events:none;white-space:nowrap}
 .redt .mz .mzv{min-width:110px}
+.sheet:has([data-red=rw]){width:min(1280px,100%)}

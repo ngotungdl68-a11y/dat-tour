@@ -155,11 +155,19 @@
   const unitPView = (db, u) => projSyn(db, u.building, 'view', u.pview || '');
   const plSeason = (l, d) => (l.seasons || []).find(s => plInRange(d, s.ranges)) || null;
   const plHoliday = (l, d) => (l.holidays || []).find(h => plInRange(d, h.ranges)) || null;
-  const plRowCan = (l, rt, vw, ss) => { const R = (l.rows || []).filter(r => r.rtype === rt && (r.view || '') === (vw || '')); return R.find(r => (r.season || '') === (ss || '')) || R.find(r => !r.season) || null; };
+  // Chọn dòng giá cho một căn: dòng theo MÃ CĂN ưu tiên nhất, rồi theo TÒA, rồi dòng chung theo loại căn; view trùng đúng ưu tiên hơn “tất cả view”;
+  // trong cùng mức, dòng đúng mùa hơn dòng mọi ngày. Không lấy giá căn / loại khác.
+  const plRowScore = (r, u, rt, vw) => { const tw = String((u && u.tower) || '').trim();
+    if (r.unit) { if (!u || r.unit !== u.id) return -1; return 300 + ((r.view || '') === (vw || '') && r.view ? 1 : 0); }
+    if (r.rtype !== rt) return -1; if (r.view && r.view !== (vw || '')) return -1;
+    if (r.tower) { if (r.tower !== tw) return -1; return 200 + (r.view ? 1 : 0); }
+    return 100 + (r.view ? 1 : 0); };
+  const plPick = (L, u, rt, vw, ss) => { let best = null, bs = -1; for (const r of L) { const sc0 = plRowScore(r, u, rt, vw); if (sc0 < 0) continue; const se = r.season || ''; if (se && se !== (ss || '')) continue; const sc = sc0 * 10 + (se ? 1 : 0); if (sc > bs) { bs = sc; best = r; } } return best; };
+  const plRowCan = (l, rt, vw, ss, u) => plPick(l.rows || [], u, rt, vw, ss);
   const plCanList = (db, u, d, group) => plActive(db, unitPCat(u), group, d, l => !l.partner || l.partner === u.building);
   function plNightCan(db, l, u, d) {
-    const ss = plSeason(l, d), hol = plHoliday(l, d), rt = unitRType(db, u), vw = unitPView(db, u), r = plRowCan(l, rt, vw, ss ? ss.name : ''), w = dow(d);
-    const lbl = rt + (vw ? ' · ' + vw : '') + (ss ? ' · ' + ss.name : '');
+    const ss = plSeason(l, d), hol = plHoliday(l, d), rt = unitRType(db, u), vw = unitPView(db, u), r = plRowCan(l, rt, vw, ss ? ss.name : '', u), w = dow(d);
+    const lbl = u.id + ' · ' + rt + (vw ? ' · ' + vw : '') + (ss ? ' · ' + ss.name : '');
     if (!r) return { d, p: 0, missing: 'Bảng giá ' + l.name + ' chưa có dòng ' + lbl };
     if (hol) return +r.hol ? { d, p: +r.hol, kind: hol.name || 'Ngày lễ' } : { d, p: 0, missing: 'Thiếu giá ngày lễ (' + (hol.name || d) + ') cho ' + lbl };
     const p = w === 5 && +r.fri ? +r.fri : w === 6 && +r.sat ? +r.sat : w === 0 && +r.sun ? +r.sun : +r.wd; // T6, T7, CN để trống = dùng giá ngày thường
@@ -170,8 +178,9 @@
     const N = []; for (let d = from; d < to; d = addDays(d, 1)) N.push(l.to && d > l.to ? { d, p: 0, missing: 'Ngoài thời gian hiệu lực của bảng giá ' + l.name } : plNightCan(db, l, u, d));
     const rt = unitRType(db, u), vw = unitPView(db, u);
     for (let i = 0; i < N.length - 1; i++) { const a = N[i], b = N[i + 1], wa = dow(a.d), wb = dow(b.d), pair = wa === 5 && wb === 6 ? 'T6-T7' : wa === 6 && wb === 0 ? 'T7-CN' : '';
-      if (!pair || plHoliday(l, a.d) || plHoliday(l, b.d) || (l.to && b.d > l.to)) continue; const ss = plSeason(l, a.d), P = (l.packs || []).filter(x => x.pair === pair && x.rtype === rt && (x.view || '') === (vw || ''));
-      const pk = P.find(x => (x.season || '') === (ss ? ss.name : '') && (!ss || plSeason(l, b.d) === ss)); if (!pk || !(+pk.price > 0)) continue; // gói để trống mùa chỉ áp ngày không thuộc mùa nào
+      if (!pair || plHoliday(l, a.d) || plHoliday(l, b.d) || (l.to && b.d > l.to)) continue; const ss = plSeason(l, a.d); if (ss && plSeason(l, b.d) !== ss) continue;
+      const P = (l.packs || []).filter(x => x.pair === pair && (x.season || '') === (ss ? ss.name : '')); // gói để trống mùa chỉ áp ngày không thuộc mùa nào
+      const pk = plPick(P.map(x => ({ ...x, season: '' })), u, rt, vw, ''); if (!pk || !(+pk.price > 0)) continue;
       const h = Math.round(+pk.price / 2 / 1000) * 1000; Object.assign(a, { p: h, pk: pair, missing: '', kind: 'Gói ' + pair }); Object.assign(b, { p: +pk.price - h, pk: pair, missing: '', kind: 'Gói ' + pair }); i++; }
     return N;
   }
