@@ -87,3 +87,14 @@ Môi trường: cụm 1 đã gộp vào `main` theo yêu cầu chủ doanh nghi�
 ## Rollback
 - Staging dùng CSDL riêng `nestar_staging`, không ảnh hưởng dữ liệu thật.
 - Production: đã gộp vào `main`; triển khai bằng `nestar-update`. Quay lại: `git revert` commit gộp + `nestar-update`; dữ liệu mới chỉ thêm trường (area, addons, econ…) nên bản cũ vẫn đọc được.
+
+## Tối giản bộ lọc Quản lý phòng, căn & vé (14/12)
+| Hạng mục | Trạng thái | Ghi chú |
+|---|---|---|
+| Bỏ Hiển thị, Sắp xếp, Khu vực, nhóm Nhóm/Chi tiết | Xong | Mặc định theo dự án/tòa, thứ tự mã căn |
+| Bộ lọc nhanh 4 ô + Xóa lọc | Xong | Villa: Kiểu villa thay Loại căn |
+| Danh mục loại căn chuẩn Studio/1PN/2PN/3PN × View biển/phố | Xong (sơ đồ, Tạo Booking, hồ sơ căn, danh sách nguồn cung) | Bảng giá vẫn tính theo loại căn, chưa tách theo view — chờ chủ doanh nghiệp duyệt |
+| Bộ lọc nâng cao thu gọn | Xong | Hình thức, vệ sinh, khai báo, phụ trách (+ số phòng ngủ, bể bơi cho villa) |
+| Bấm ô thống kê để lọc; Tổng bỏ lọc trạng thái, giữ dự án/loại/ngày | Xong | Ô thống kê tính theo phạm vi, không về 0 khi lọc trạng thái |
+| Tạo Booking: bỏ tìm mã thủ công | Xong | |
+| Vé tàu: chỉ Voucher / Commit | Đã đúng từ trước | |
