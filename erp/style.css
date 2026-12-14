@@ -611,10 +611,6 @@ main{min-width:0}.cbsec,.cbgrp,.cbkpi{max-width:100%}
 /* Mô tả ngắn dưới tên nhóm menu */
 .g90h .t .gd90{display:block;font-size:11.5px;font-weight:400;line-height:1.3;color:#b9d3d9;margin-top:2px;letter-spacing:0}
 @media(max-width:900px){.g90h .t .gd90{font-size:13px}}
-/* Thu gọn: vẫn hiện mô tả nhỏ dưới mỗi mục con */
-.n90.gon .g90b a .mt > small{display:block;font-size:11.5px;font-weight:400;line-height:1.3;opacity:.72;margin-top:1px;white-space:normal}
-.n90.gon .g90b a[aria-current=page] .mt > small{opacity:.8}
-@media(max-width:900px){.n90.gon .g90b a .mt > small{font-size:13px}}
 /* Quản lý phòng: 2 nhóm ô thống kê */
 .sdkg{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#5b6b73;margin:2px 0 6px}
 .sdkw .sdkpi.b7{grid-template-columns:repeat(4,minmax(0,1fr))}.sdkw .sdkpi.o5{grid-template-columns:repeat(5,minmax(0,1fr))}
@@ -662,3 +658,17 @@ details.lmore{margin-top:6px}details.lmore>summary{cursor:pointer;font-size:12.5
   #mFoot .cfx-more{display:inline;margin-left:auto}
 }
 @media(max-width:760px){#mFoot .hm{display:none}}
+
+/* V6 mục 17: tiêu đề phân khu không tương tác; Thu gọn ẩn mô tả, Đầy đủ hiện mô tả */
+.s90{margin:14px 6px 4px;padding-top:10px;border-top:1px solid #ffffff1f;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#8fc0c8;cursor:default;user-select:none;pointer-events:none}
+.n90>.s90:first-child{margin-top:4px;border-top:0;padding-top:0}
+.n90.gon .g90h .t .gd90{display:none}
+.g90h .t .gd90{color:#B5D3D8}
+.g90.cn90 a.g90h{text-decoration:none}.g90.cn90 a.g90h[aria-current=page]{background:#fff;color:#0C3943}.g90.cn90 a.g90h[aria-current=page] .gd90{color:#3b6b74}
+/* V6 mục 19: dải Booking liên tục trên Timeline tuần/tháng */
+.p9cal .tlb{width:100%;min-height:64px;text-align:left;display:flex;flex-direction:column;gap:2px;justify-content:center}
+.p9cal .tlb.cont{border-top-left-radius:2px;border-bottom-left-radius:2px;border-left-style:dashed}
+.p9cal .tlb.more{border-top-right-radius:2px;border-bottom-right-radius:2px}
+.p9cal .tlb small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.p9cal .sc.tq{background:#d4f1ec;border-color:#14b8a6;color:#0f5b53}
+.p9cal .sc{min-height:66px!important;height:auto!important}.p9cal .sc.e{flex-direction:row;gap:6px;align-items:center;justify-content:center}.p9cal .sc.e span{font-size:16px}
