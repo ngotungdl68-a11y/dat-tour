@@ -697,3 +697,11 @@ details.lmore{margin-top:6px}details.lmore>summary{cursor:pointer;font-size:12.5
 @media (max-width:760px){.sdqf .sdqg.v6{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .sdqf .sdqa{margin-top:6px}.sdqf .sdadv{border-top:0;padding-top:0;margin-top:8px}
 .sdqf .sdadvb{border:0;background:none;padding:4px 2px;color:#0D5C63;font-weight:600;font-size:13px}.sdqf .sdadvb.on{border:0}
+/* Khu tạo linh hoạt: hạng phòng khách sạn, chuyến du thuyền */
+.sdfi + .sdfa,.sdfa{display:flex;gap:8px;align-items:flex-end;margin-left:auto;flex-wrap:wrap}
+.sdedit{display:block;margin:6px auto 0;font-size:12.5px}
+.redw{overflow-x:auto;margin-top:6px}.redt{min-width:640px}.redt th{font-size:12px;color:#5b6f76;font-weight:600;white-space:nowrap}
+.redt td{padding:4px 4px}.redt input,.redt select{width:100%;min-width:0;height:36px;border:1px solid #cfd8dc;border-radius:8px;padding:0 8px;font:inherit;background:#fff}
+.redt td:last-child{width:34px;text-align:center}.redw>.btn{margin-top:6px}
+@media (max-width:760px){.sdfa{margin-left:0;width:100%}.sdfa .btn,.sdfa .p9btn{flex:1}}
+.sheet:has(.redw){width:min(1000px,100%)}.redt input[type=number]{min-width:96px}
