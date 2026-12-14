@@ -190,7 +190,10 @@ function closeModal() { $('modal').hidden = true; onOk = null; if (stale) reload
 $('sheet').addEventListener('submit', async e => { e.preventDefault(); if (!onOk) return closeModal(); const f = Object.fromEntries(new FormData($('sheet'))); $('sheet').querySelectorAll('input[type=checkbox]').forEach(c => f[c.name] = c.checked); const ok = $('mOk'); ok.disabled = true; let r; try { r = await onOk(f); } finally { ok.disabled = false; } if (typeof r === 'string') $('mErr').textContent = r; else { $('modal').dataset.lock = ''; closeModal(); } });
 $('modal').addEventListener('click', e => { if (e.target.id === 'modal' && !$('modal').dataset.lock) closeModal(); });
 // Tắt gợi ý tự điền của trình duyệt (chữ từng gõ ở trang khác) trên mọi ô nhập của ERP, trừ ô đăng nhập; danh sách gợi ý của ERP (datalist) vẫn giữ
-const noAuto = e => { const t = e.target; if (!t || !t.matches || !t.matches('input, textarea') || t.closest('#lf') || t.type === 'password' || t.hasAttribute('data-ac')) return; if (t.getAttribute('autocomplete') !== 'off') t.setAttribute('autocomplete', 'off'); };
+// Ô thường gặp ở mọi màn hình: gợi ý lấy từ danh mục của ERP
+const SUGG_BY_NAME = { supplier: () => N.servicesOf(db).map(x => x.supplier).concat((db.suppliers || []).map(x => x.name), db.ticketProducts.map(x => x.supplier)), ship: () => db.ticketProducts.map(shipOf), port: () => db.ticketProducts.map(x => x.port), route: () => db.ticketProducts.map(x => x.route), building: () => db.units.map(u => u.building), c_nat: () => NATS, nat: () => NATS };
+const noAuto = e => { const t = e.target; if (!t || !t.matches || !t.matches('input, textarea') || t.closest('#lf') || t.type === 'password' || t.hasAttribute('data-ac')) return; if (t.getAttribute('autocomplete') !== 'off') t.setAttribute('autocomplete', 'off');
+  if (t.tagName === 'INPUT' && !t.getAttribute('list') && SUGG_BY_NAME[t.name] && typeof db !== 'undefined' && db) try { sugg(t, SUGG_BY_NAME[t.name], 'sg_' + t.name); } catch (er) { /* bỏ qua */ } };
 document.addEventListener('pointerdown', noAuto, true); document.addEventListener('focusin', noAuto, true);
 document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[role=button][data-act]')) { e.preventDefault(); e.target.click(); } });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('modal').hidden && !$('modal').dataset.lock) closeModal(); if (e.key === 'Enter' && e.target.matches('tr.click')) e.target.click(); });
@@ -2352,7 +2355,7 @@ function surchargeForm(id, copyOf) {
     n.changes = (old && old.changes || []).concat([{ at: n.updatedAt, user: n.updatedBy, diff }]).slice(-50);
     const k = arr.findIndex(x => x.id === n.id); if (k >= 0) arr[k] = n; else arr.push(n); db.surchargeItems = arr; log('Sửa danh mục phụ thu', n.id + ' · ' + n.name + ' · ' + diff.join('; ')); commit('Đã lưu ' + n.id + ' (Booking đã xác nhận giữ nguyên giá cũ)');
   });
-  const sh = $('sheet'); sh.kind.onchange = () => { $('scTime').hidden = sh.kind.value !== 'Theo thời gian'; $('scGuest').hidden = sh.kind.value !== 'Theo số khách'; };
+  const sh = $('sheet'); sugg(sh.name, () => (N.SUR_STD || []).map(x => x[1]).concat(surCat().map(x => x.name)), 'scNameL'); sugg(sh.supplier, () => [...new Set(N.servicesOf(db).map(x => x.supplier).concat((db.suppliers || []).map(x => x.name)))], 'scSupL'); sh.kind.onchange = () => { $('scTime').hidden = sh.kind.value !== 'Theo thời gian'; $('scGuest').hidden = sh.kind.value !== 'Theo số khách'; };
   sh.scopeType.onchange = () => { $('scHint').innerHTML = surScopeHints(sh.scopeType.value).map(x => `<option value="${esc(x)}">`).join(''); };
 }
 function surStdAdd() { if (st.role !== 'gd') return; const miss = N.surStdMissing(db); if (!miss.length) return;
@@ -3596,6 +3599,13 @@ function projForm(b) { if (st.role !== 'gd') return; const P = ((db.salesSetting
     for (const ln of String(f.syn || '').split('\n').map(x => x.trim()).filter(Boolean)) { const m = ln.match(/^(loại|loai|view)\s*:\s*(.+?)\s*=\s*(.+)$/i); if (!m) return 'Dòng đồng nghĩa sai dạng: ' + ln; const k = /view/i.test(m[1]) ? 'view' : 'type', L = k === 'type' ? types : views; if (L.length && !L.includes(m[3].trim())) return '“' + m[3] + '” chưa có trong danh sách ' + (k === 'type' ? 'loại căn' : 'view') + '.'; sy[k][m[2].trim()] = m[3].trim(); }
     const old = JSON.stringify(c); db.salesSettings = { ...(db.salesSettings || {}), projects: { ...P, [b]: { types, views, syn: sy } } }; log('Khai báo loại căn & view theo dự án', b + ': ' + old + ' → ' + JSON.stringify(db.salesSettings.projects[b])); commit('Đã lưu ' + b); }); }
 // Bảng giá: một form, phần cài đặt theo nhóm sản phẩm
+// Gợi ý cho ô nhập: lấy từ dữ liệu du lịch của ERP (không dùng chữ trình duyệt tự nhớ)
+const sugg = (inp, vals, id) => { if (!inp) return; let dl = document.getElementById(id); if (!dl) { dl = document.createElement('datalist'); dl.id = id; (inp.form || document.body).appendChild(dl); }
+  const set = () => { const L = [...new Set((typeof vals === 'function' ? vals() : vals).map(x => String(x || '').trim()).filter(Boolean))].slice(0, 40); dl.innerHTML = L.map(x => `<option value="${esc(x)}">`).join(''); };
+  set(); inp.setAttribute('list', id); if (typeof vals === 'function') inp.addEventListener('focus', set); };
+const VN_HOLIDAYS = ['Tết Dương lịch', 'Tết Nguyên đán', 'Giỗ Tổ Hùng Vương', '30/4 – 1/5', 'Quốc khánh 2/9', 'Giáng sinh', 'Đêm giao thừa'];
+const VN_SEASONS = ['Thấp điểm', 'Cao điểm', 'Cao điểm hè', 'Hè', 'Tết', 'Lễ hội', 'Mùa thu', 'Mùa đông'];
+const NATS = ['Việt Nam', 'Trung Quốc', 'Hàn Quốc', 'Nhật Bản', 'Đài Loan', 'Hồng Kông', 'Ấn Độ', 'Thái Lan', 'Singapore', 'Malaysia', 'Philippines', 'Mỹ', 'Úc', 'Anh', 'Pháp', 'Đức', 'Nga'];
 // Mùa / ngày lễ: nhập bằng lịch (Từ ngày, Đến ngày, lặp hằng năm); lưu như cũ: "mm-dd → mm-dd" (hằng năm) hoặc "yyyy-mm-dd → yyyy-mm-dd"
 function plDateRows(list, from) { const Y = +(String(from || T).slice(0, 4)) || +T.slice(0, 4), out = [];
   for (const s of list || []) for (const part of String(s.ranges || '').split(/[;\n]+/).map(x => x.trim()).filter(Boolean)) { const [a, b0] = part.split(/\s*(?:→|->)\s*/), b = b0 || a;
@@ -3618,8 +3628,8 @@ function plForm(id, cat0, copyOf, preset) {
   let body = '';
   if (isCan) {
     const dCols = [{ k: 'from', h: 'Từ ngày', type: 'date', w: '22%' }, { k: 'to', h: 'Đến ngày (trống = 1 ngày)', type: 'date', w: '22%' }, { k: 'yearly', h: 'Áp dụng', type: 'select', opts: [['1', 'Lặp lại hằng năm'], ['', 'Chỉ đúng các ngày này']], w: '22%' }];
-    body = `<h4 class="ufh">Mùa</h4><p class="mute" style="margin:0;font-size:12px">Chọn ngày trên lịch. Mùa đi qua năm mới (VD 15/09 → 20/05): chọn ngày kết thúc ở năm sau. Một mùa có nhiều khoảng ngày: thêm dòng cùng tên.</p>${redTable('ss', [{ k: 'name', h: 'Tên mùa', ph: 'Cao điểm hè' }].concat(dCols), plDateRows(l.seasons, l.from), '+ Thêm mùa')}
-      <h4 class="ufh">Ngày lễ (được ưu tiên hơn mọi quy tắc khác)</h4>${redTable('hl', [{ k: 'name', h: 'Tên ngày lễ', ph: 'Giỗ Tổ Hùng Vương' }].concat(dCols), plDateRows(l.holidays, l.from), '+ Thêm ngày lễ')}
+    body = `<datalist id="plSeasonL">${[...new Set(VN_SEASONS.concat(N.priceListsOf(db).flatMap(x => (x.seasons || []).map(s => s.name))))].map(x => `<option value="${esc(x)}">`).join('')}</datalist><datalist id="plHolL">${[...new Set(VN_HOLIDAYS.concat(N.priceListsOf(db).flatMap(x => (x.holidays || []).map(s => s.name))))].map(x => `<option value="${esc(x)}">`).join('')}</datalist><h4 class="ufh">Mùa</h4><p class="mute" style="margin:0;font-size:12px">Chọn ngày trên lịch. Mùa đi qua năm mới (VD 15/09 → 20/05): chọn ngày kết thúc ở năm sau. Một mùa có nhiều khoảng ngày: thêm dòng cùng tên.</p>${redTable('ss', [{ k: 'name', h: 'Tên mùa', ph: 'Cao điểm hè', list: 'plSeasonL' }].concat(dCols), plDateRows(l.seasons, l.from), '+ Thêm mùa')}
+      <h4 class="ufh">Ngày lễ (được ưu tiên hơn mọi quy tắc khác)</h4>${redTable('hl', [{ k: 'name', h: 'Tên ngày lễ', ph: 'Giỗ Tổ Hùng Vương', list: 'plHolL' }].concat(dCols), plDateRows(l.holidays, l.from), '+ Thêm ngày lễ')}
       <h4 class="ufh">Giá mỗi đêm theo loại căn · view · mùa</h4><p class="mute" style="margin:0;font-size:12px">T6/T7/CN để trống = dùng giá ngày thường. Ngày lễ để trống = thiếu giá (không bán). Dòng “mọi ngày” dùng khi đêm không thuộc mùa nào hoặc mùa chưa có dòng riêng.</p>
       ${redTable('rw', [{ k: 'rtype', h: 'Loại căn', list: 'plT', w: '14%' }, { k: 'view', h: 'View (trống = không phân view)', list: 'plV', w: '13%' }, { k: 'season', h: 'Mùa', type: 'select', opts: sOpts, w: '14%' }, { k: 'wd', h: 'Ngày thường', type: 'number' }, { k: 'fri', h: 'Đêm T6', type: 'number' }, { k: 'sat', h: 'Đêm T7', type: 'number' }, { k: 'sun', h: 'Đêm CN', type: 'number' }, { k: 'hol', h: 'Ngày lễ', type: 'number' }], (l.rows || []).map(r => ({ ...r })), '+ Thêm dòng giá')}
       <h4 class="ufh">Gói cuối tuần 2 đêm (tổng giá 2 đêm, không lấy giá 1 đêm × 2)</h4><p class="mute" style="margin:0;font-size:12px">Áp cho cặp T6–T7 hoặc T7–CN liền nhau, không chồng lấn; đêm lẻ không ghép cặp dùng giá lẻ; cặp có ngày lễ không áp gói. Gói để trống mùa chỉ áp ngày không thuộc mùa nào.</p>
@@ -3660,6 +3670,9 @@ function plForm(id, cat0, copyOf, preset) {
     db.priceLists = (db.priceLists || []).filter(x => x.id !== n.id).concat([n]); log('Thiết lập bảng giá', n.id + ' · ' + n.name + ' · ' + (ch.join('; ') || 'lưu')); commit('Đã lưu bảng giá ' + n.id + ' (' + n.status + ')');
   });
   redWire(); const sh = $('sheet'); if (ro) sh.querySelectorAll('input,select,textarea').forEach(x => x.disabled = true);
+  if (!ro) { const yr = () => String((sh.from && sh.from.value) || T).slice(0, 4), par = () => (sh.partner && sh.partner.value.trim()) || '', gl = () => plGroupLbl((sh.group && sh.group.value) || 'le').replace(/ \(.*\)$/, '');
+    sugg(sh.name, () => [par() + ' – ' + gl() + ' ' + yr(), (par() || N.pcatName(cat)) + ' – ' + gl(), ...plPartners(cat).map(x => x + ' – ' + gl() + ' ' + yr()), ...N.priceListsOf(db).filter(x => x.cat === cat).map(x => x.name)].filter(x => !/^ – /.test(x)), 'plNameL');
+    sugg(sh.note, () => ['Bảng giá theo mùa', gl() + ' năm ' + yr(), cat === 'dt' ? 'Bảng giá CTV theo bảng giá hãng tàu' : 'Theo hợp đồng với chủ đầu tư / đối tác', ...N.priceListsOf(db).map(x => x.note)], 'plNoteL'); }
 }
 // ===================== THU HỘ: vé cảng, vé vịnh — theo dõi tiền phải nộp cho đơn vị thu vé, tách khỏi doanh thu =====================
 const PASS_ST = ['Chưa nộp', 'Đã nộp', 'Đã đối soát'];
