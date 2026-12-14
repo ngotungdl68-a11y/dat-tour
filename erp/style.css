@@ -805,3 +805,10 @@ details.lmore{margin-top:6px}details.lmore>summary{cursor:pointer;font-size:12.5
 .mz .mzs{position:absolute;right:8px;top:50%;transform:translateY(-50%);color:#344054;font-size:.95em;pointer-events:none;white-space:nowrap}
 .redt .mz .mzv{min-width:110px}
 .sheet:has([data-red=rw]){width:min(1280px,100%)}
+.plxg{padding:10px 12px;border:1px dashed #9fc3cb;border-radius:10px;background:#F6FAFB;font-size:13px}
+.plxgr{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:8px}
+.plxgi{display:flex!important;flex-direction:row!important;align-items:center;gap:6px;font-size:14px;font-weight:600}
+.plxgi[hidden]{display:none!important}
+.plxgi input[type=checkbox]{width:18px;height:18px}
+.plxgi input[type=number]{width:72px;padding:6px 8px;border:1px solid #c9d6db;border-radius:8px;text-align:right}
+.plxgi i{font-style:normal;color:#475467}
