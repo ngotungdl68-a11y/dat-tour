@@ -672,3 +672,12 @@ details.lmore{margin-top:6px}details.lmore>summary{cursor:pointer;font-size:12.5
 .p9cal .tlb small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .p9cal .sc.tq{background:#d4f1ec;border-color:#14b8a6;color:#0f5b53}
 .p9cal .sc{min-height:66px!important;height:auto!important}.p9cal .sc.e{flex-direction:row;gap:6px;align-items:center;justify-content:center}.p9cal .sc.e span{font-size:16px}
+/* Tạo Booking: danh sách căn phù hợp, bấm để thêm / bỏ */
+.upk-h{margin:6px 0 4px;font-size:13px}
+.upk{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;max-height:420px;overflow:auto;padding:2px}
+.upc{display:flex;flex-direction:column;gap:3px;text-align:left;border:1px solid #cfe0e4;border-radius:10px;background:#fff;padding:8px 10px;font:inherit;cursor:pointer;min-height:44px}
+.upc:hover:not([disabled]){border-color:#0C5360;box-shadow:0 1px 4px #0c536033}
+.upc.on{border:2px solid #0C5360;background:#eef7f8}
+.upc.blk,.upc[disabled]{cursor:not-allowed;background:#fbf7ea;opacity:.9}
+.upc .upt{display:flex;justify-content:space-between;align-items:center;gap:6px}.upc small{font-size:12px;color:#475569}.upc .b{font-style:normal;font-size:11px}
+.uflt{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px 10px!important}.uflt>label{margin:0}
