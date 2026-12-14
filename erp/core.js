@@ -31,12 +31,15 @@
   const inRanges = (d, R) => (R || []).some(r => d.slice(5) >= r[0] && d.slice(5) <= (r[1] || r[0]));
   const dayKind = (db, d) => { const C = ((db.salesSettings || {}).calendar) || {}; return inRanges(d, C.holidays) ? 'holiday' : isPeak(d) ? 'high' : inRanges(d, C.mid) ? 'mid' : 'low'; };
   function nightPrice(db, unit, date, group, raw) { // raw: dùng đúng nhóm giá đã lưu (giá sàn giữ nguyên như trước)
+    const pg = raw ? (group === 'dt' ? 'dt' : plGroupOfBk(group)) : plGroupOfBk(group), PL = db.priceLists && plCanList(db, unit, date, pg); if (PL) return plNightCan(db, PL, unit, date).p; // bảng giá phiên bản đang áp dụng; thiếu giá = 0 (chặn bán)
     const g = db.priceGroups.find(x => x.id === (raw ? group : VIP(group))) || db.priceGroups[0], k = dayKind(db, date), we = isWeekend(date) ? 1 : 0;
     const base = k === 'holiday' ? (+g.holiday || g.high[1]) : k === 'mid' ? (g.mid ? g.mid[we] : Math.round((g.low[we] + g.high[we]) / 2)) : (k === 'high' ? g.high : g.low)[we]; // ngày lễ ưu tiên hơn cuối tuần
     return Math.round(base * (TYPE_MULT[unit.type] || 1) / 10000) * 10000;
   }
   function floorPrice(db, unit, date) { return Math.round(nightPrice(db, unit, date, 'dt', true) * 0.9 / 10000) * 10000; }
   function quoteStay(db, unit, from, to, group) {
+    const PL = db.priceLists && plCanList(db, unit, from, plGroupOfBk(group));
+    if (PL) { const ns = plStayCan(db, PL, unit, from, to), miss = ns.find(n => n.missing); return { nights: ns.map(n => ({ d: n.d, p: n.p, pk: n.pk, kind: n.kind })), total: ns.reduce((s, n) => s + n.p, 0), src: { id: PL.id, name: PL.name, group: PL.group, ver: PL.updatedAt || PL.from }, missing: miss ? miss.missing : '' }; }
     const nights = []; for (let d = from; d < to; d = addDays(d, 1)) nights.push({ d, p: nightPrice(db, unit, d, group) });
     return { nights, total: nights.reduce((s, n) => s + n.p, 0) };
   }
@@ -117,7 +120,7 @@
     { id: 'SV-BBQ', name: 'Set BBQ tại căn (mẫu)', group: 'Ăn uống', supplier: 'Bếp đối tác (mẫu)', unit: 'suất', cond: 'Đặt trước 1 ngày', kids: '', cancel: '', tax: 8, capacity: 0, needPartner: false, slots: '', types: [{ t: 'Suất', list: 300000, le: 280000, ctv: 260000, dt: 250000, cost: 180000 }], active: true }];
   // Phân loại hạch toán dòng dịch vụ (V5 12.1–12.2): mặc định vé vịnh / vé cảng chờ kế toán xác minh, không tự coi là thu hộ
   const ECON = { resale: 'Công ty kinh doanh (mua – bán lại)', pass: 'Thu hộ (đã xác minh)', fee: 'Phí công ty được hưởng', review: 'Chờ kế toán xác minh' };
-  const econDefault = s => (s && s.econ) || (s && ['Vé thăm vịnh', 'Vé vào cảng'].includes(s.group) ? 'review' : 'resale');
+  const econDefault = s => (s && s.econ) || (s && (['Vé thăm vịnh', 'Vé vào cảng'].includes(s.group) || s.cat === 'thuho') ? 'pass' : 'resale'); // chủ doanh nghiệp xác nhận 14/12: vé cảng, vé vịnh là khoản thu hộ
   const econOfItem = i => i.kind === 'service' ? (i.econ || 'resale') : 'resale';
   const itemEconSplit = items => { const o = { svc: 0, pass: 0, review: 0 }; for (const i of items) { if (['Hủy', 'Hoàn tiền'].includes(i.status)) continue; const v = +i.amount || 0, e = econOfItem(i); if (e === 'pass') o.pass += v; else { o.svc += v; if (e === 'review') o.review += v; } } return o; };
   const servicesOf = db => (db.services && db.services.length ? db.services : SERVICE_DEFAULT);
@@ -125,6 +128,72 @@
   const svcPrice = (s, type, group) => { group = VIP(group); const t = (s.types || []).find(x => x.t === type) || (s.types || [])[0] || {}; return { list: +t.list || +t[group] || 0, sale: +t[group] || +t.le || 0, cost: +t.cost || 0 }; };
   const COMBO_DEFAULT = [{ id: 'CB-01', name: 'Combo Studio 2 đêm + du thuyền + Onsen (mẫu)', components: [{ kind: 'room', type: 'Studio', nights: 2 }, { kind: 'ticket', product: 'DOL', qty: 2, day: 1 }, { kind: 'service', product: 'SV-ONSEN', type: 'Người lớn', qty: 2, day: 2 }], price: 4800000, active: true }];
   const combosOf = db => (db.combos && db.combos.length ? db.combos : COMBO_DEFAULT);
+  // ===== DANH MỤC SẢN PHẨM CHUẨN (dùng chung: Booking, bảng giá, quỹ / tồn, đối tác, báo cáo) =====
+  // Mã nhóm ổn định; dữ liệu cũ giữ nguyên, được ánh xạ qua svcCat / unitPCat (không gộp, không đổi tên dữ liệu cũ)
+  const PCATS = [['can', 'Căn hộ'], ['villa', 'Villa'], ['ks', 'Khách sạn'], ['dt', 'Vé du thuyền'], ['vc', 'Vé vui chơi'], ['onsen', 'Onsen'], ['combo', 'Combo'], ['khac', 'Dịch vụ khác']];
+  const pcatName = k => k === 'thuho' ? 'Khoản thu hộ (vé cảng, vé vịnh)' : (PCATS.find(x => x[0] === k) || [k, k || ''])[1];
+  // Nhóm cũ "Vé vui chơi, Onsen" gộp chung → tách theo tên có chữ Onsen (người quản lý đổi được ở từng dịch vụ); vé vịnh / cảng là khoản thu hộ, không phải sản phẩm kinh doanh
+  const svcCat = s => !s ? 'khac' : s.cat || (s.group === 'Khách sạn' ? 'ks' : ['Vé thăm vịnh', 'Vé vào cảng'].includes(s.group) ? 'thuho' : s.group === 'Vé vui chơi, Onsen' ? (/onsen|osen/i.test(s.name + ' ' + s.id) ? 'onsen' : 'vc') : 'khac');
+  const unitPCat = u => /villa/i.test((u && u.type) || '') ? 'villa' : 'can';
+  const itemPCat = (db, i) => i.combo ? 'combo' : i.kind === 'room' ? unitPCat(db.units.find(u => u.id === i.unit)) : i.kind === 'ticket' ? 'dt' : i.kind === 'service' ? svcCat(svcById(db, i.product)) : 'khac';
+
+  // ===== BẢNG GIÁ PHIÊN BẢN: cơ chế chung (nhóm giá, trạng thái, hiệu lực, lịch sử); phần cài đặt riêng theo từng nhóm sản phẩm =====
+  const PL_GROUPS = [['le', 'Giá lẻ'], ['vip', 'Giá VIP (CTV & đại lý)'], ['dt', 'Đối tác chiến lược (nội bộ, tính giá sàn)'], ['ad', 'Giá quảng cáo công khai (không dùng để bán)']];
+  const PL_STATUS = ['Nháp', 'Áp dụng', 'Ngừng'];
+  const plGroupOfBk = g => g === 'le' ? 'le' : 'vip'; // nhóm khách của Booking → nhóm bảng giá (CTV, đại lý dùng VIP)
+  const priceListsOf = db => db.priceLists || [];
+  // Khoảng ngày: "yyyy-mm-dd → yyyy-mm-dd" (một lần) hoặc "mm-dd → mm-dd" (lặp hằng năm, được đi qua năm mới, VD 12-20 → 01-05)
+  const plRanges = txt => String(txt || '').split(/[\n;]+/).map(x => x.trim()).filter(Boolean).map(x => { const m = x.split(/\s*(?:→|->|đến|den)\s*/); return [m[0].trim(), (m[1] || m[0]).trim()]; });
+  const plRangeOk = txt => plRanges(txt).every(([a, b]) => (/^\d{4}-\d{2}-\d{2}$/.test(a) && /^\d{4}-\d{2}-\d{2}$/.test(b)) || (/^\d{2}-\d{2}$/.test(a) && /^\d{2}-\d{2}$/.test(b)));
+  const plInRange = (d, txt) => plRanges(txt).some(([a, b]) => { if (/^\d{4}-/.test(a)) return d >= a && d <= b; const m = d.slice(5); return a <= b ? (m >= a && m <= b) : (m >= a || m <= b); });
+  const plValid = (l, d) => l.status === 'Áp dụng' && !!l.from && d >= l.from && (!l.to || d <= l.to);
+  const plActive = (db, cat, group, d, pred) => priceListsOf(db).filter(l => l.cat === cat && l.group === group && plValid(l, d) && (!pred || pred(l))).sort((a, b) => String(b.from).localeCompare(String(a.from)) || String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))[0] || null;
+  // Loại căn & view theo dự án: mỗi dự án tự khai báo; tên đồng nghĩa chỉ khi người quản lý cấu hình
+  const projCfg = (db, b) => ((((db.salesSettings || {}).projects) || {})[b]) || null;
+  const projSyn = (db, b, kind, v) => { const c = projCfg(db, b), m = (c && c.syn && c.syn[kind]) || {}; return m[v] || v; };
+  const unitRType = (db, u) => projSyn(db, u.building, 'type', u.rtype || u.type || '');
+  const unitPView = (db, u) => projSyn(db, u.building, 'view', u.pview || '');
+  const plSeason = (l, d) => (l.seasons || []).find(s => plInRange(d, s.ranges)) || null;
+  const plHoliday = (l, d) => (l.holidays || []).find(h => plInRange(d, h.ranges)) || null;
+  const plRowCan = (l, rt, vw, ss) => { const R = (l.rows || []).filter(r => r.rtype === rt && (r.view || '') === (vw || '')); return R.find(r => (r.season || '') === (ss || '')) || R.find(r => !r.season) || null; };
+  const plCanList = (db, u, d, group) => plActive(db, unitPCat(u), group, d, l => !l.partner || l.partner === u.building);
+  function plNightCan(db, l, u, d) {
+    const ss = plSeason(l, d), hol = plHoliday(l, d), rt = unitRType(db, u), vw = unitPView(db, u), r = plRowCan(l, rt, vw, ss ? ss.name : ''), w = dow(d);
+    const lbl = rt + (vw ? ' · ' + vw : '') + (ss ? ' · ' + ss.name : '');
+    if (!r) return { d, p: 0, missing: 'Bảng giá ' + l.name + ' chưa có dòng ' + lbl };
+    if (hol) return +r.hol ? { d, p: +r.hol, kind: hol.name || 'Ngày lễ' } : { d, p: 0, missing: 'Thiếu giá ngày lễ (' + (hol.name || d) + ') cho ' + lbl };
+    const p = w === 5 && +r.fri ? +r.fri : w === 6 && +r.sat ? +r.sat : w === 0 && +r.sun ? +r.sun : +r.wd; // T6, T7, CN để trống = dùng giá ngày thường
+    return p > 0 ? { d, p, kind: w === 5 && +r.fri ? 'T6' : w === 6 && +r.sat ? 'T7' : w === 0 && +r.sun ? 'CN' : 'Ngày thường' } : { d, p: 0, missing: 'Thiếu giá ngày thường cho ' + lbl };
+  }
+  // Gói cuối tuần 2 đêm (T6–T7 hoặc T7–CN) = tổng giá 2 đêm; không chồng lấn; đêm không ghép cặp dùng giá lẻ; có ngày lễ trong cặp thì không áp gói
+  function plStayCan(db, l, u, from, to) {
+    const N = []; for (let d = from; d < to; d = addDays(d, 1)) N.push(l.to && d > l.to ? { d, p: 0, missing: 'Ngoài thời gian hiệu lực của bảng giá ' + l.name } : plNightCan(db, l, u, d));
+    const rt = unitRType(db, u), vw = unitPView(db, u);
+    for (let i = 0; i < N.length - 1; i++) { const a = N[i], b = N[i + 1], wa = dow(a.d), wb = dow(b.d), pair = wa === 5 && wb === 6 ? 'T6-T7' : wa === 6 && wb === 0 ? 'T7-CN' : '';
+      if (!pair || plHoliday(l, a.d) || plHoliday(l, b.d) || (l.to && b.d > l.to)) continue; const ss = plSeason(l, a.d), P = (l.packs || []).filter(x => x.pair === pair && x.rtype === rt && (x.view || '') === (vw || ''));
+      const pk = P.find(x => (x.season || '') === (ss ? ss.name : '') && (!ss || plSeason(l, b.d) === ss)); if (!pk || !(+pk.price > 0)) continue; // gói để trống mùa chỉ áp ngày không thuộc mùa nào
+      const h = Math.round(+pk.price / 2 / 1000) * 1000; Object.assign(a, { p: h, pk: pair, missing: '', kind: 'Gói ' + pair }); Object.assign(b, { p: +pk.price - h, pk: pair, missing: '', kind: 'Gói ' + pair }); i++; }
+    return N;
+  }
+  // Vé (du thuyền, vé vui chơi, Onsen): giá theo sản phẩm × nhóm tuổi / loại vé × nhóm giá × ngày hiệu lực
+  const plTicketList = (db, cat, product, group, d) => plActive(db, cat, group, d, l => (l.rows || []).some(r => r.product === product));
+  const plBands = l => (l && l.bands && l.bands.length ? l.bands : []);
+  const plTicketPrice = (l, product, band) => { const r = (l.rows || []).find(x => x.product === product && x.band === band); return r ? +r.price || 0 : 0; };
+  // Giá một dòng vé: bảng giá phiên bản đang áp dụng (theo nhóm tuổi) nếu có; không có thì giá cơ bản trên sản phẩm cùng nhóm khách. Không lấy giá nhóm khác.
+  function ticketLinePrice(db, i, group) { const L = plTicketList(db, 'dt', i.product, plGroupOfBk(group), i.date || today());
+    if (L) { const b = plBands(L).find(x => x.k === i.band); return { price: b ? plTicketPrice(L, i.product, i.band) : 0, src: { id: L.id, name: L.name, group: L.group, ver: L.updatedAt || L.from }, band: b ? b.label : '', missing: !b ? 'Bảng giá ' + L.name + ' không có nhóm khách này' : !(plTicketPrice(L, i.product, i.band) > 0) ? 'Bảng giá ' + L.name + ' chưa có giá ' + b.label : '' }; }
+    const tp = (db.ticketProducts || []).find(x => x.id === i.product) || {}, p = i.ptype === 'Trẻ em' && (tp.childPrices || {})[VIP(group)] ? +tp.childPrices[VIP(group)] : ticketPrice(db, i.product, group); return { price: p, src: null, missing: p > 0 ? '' : 'Sản phẩm chưa có giá ' + (group === 'le' ? 'lẻ' : 'VIP') }; }
+  // Vé vui chơi / Onsen: bảng giá phiên bản (sản phẩm × loại vé) nếu có
+  function svcListPrice(db, s, type, group, d) { const cat = svcCat(s); if (!['vc', 'onsen', 'khac'].includes(cat)) return null; const L = plActive(db, cat, plGroupOfBk(group), d || today(), l => (l.rows || []).some(r => r.product === s.id)); if (!L) return null;
+    const r = (L.rows || []).find(x => x.product === s.id && x.band === type); return { price: r ? +r.price || 0 : 0, src: { id: L.id, name: L.name, group: L.group, ver: L.updatedAt || L.from }, missing: r && +r.price > 0 ? '' : 'Bảng giá ' + L.name + ' chưa có giá ' + type }; }
+  // Kích hoạt: chỉ khi đủ điều kiện (ngày bắt đầu có năm, tuổi người lớn đã khai báo…)
+  function plCheck(db, l) { const E = [];
+    if (!l.from || !/^\d{4}-\d{2}-\d{2}$/.test(l.from)) E.push('Chưa có ngày bắt đầu hiệu lực (có năm).'); if (l.to && l.from && l.to < l.from) E.push('Ngày kết thúc trước ngày bắt đầu.');
+    for (const s of (l.seasons || []).concat(l.holidays || [])) if (!plRangeOk(s.ranges)) E.push('Khoảng ngày “' + (s.name || '') + '” sai dạng.');
+    if (['dt', 'vc', 'onsen', 'khac'].includes(l.cat)) { const B = plBands(l); if (!B.length) E.push('Chưa khai báo nhóm tuổi / loại khách.'); if (l.cat === 'dt' && B.some(b => b.adult && !(+b.from > 0))) E.push('Chưa khai báo tuổi bắt đầu tính người lớn.'); if (l.cat === 'dt' && !l.ageRule) E.push('Chưa chọn cách tính tuổi.'); if (!(l.rows || []).some(r => +r.price > 0)) E.push('Chưa nhập giá.'); }
+    if (['can', 'villa'].includes(l.cat) && !(l.rows || []).some(r => +r.wd > 0)) E.push('Chưa nhập giá căn.');
+    return E; }
+
   // Sức chứa dịch vụ theo ngày / khung giờ; 0 = không giới hạn (lấy theo yêu cầu, chờ nhà cung cấp xác nhận)
   const svcUsed = (db, product, date, time, exceptId) => db.bookings.filter(b => b.id !== exceptId && occupies(b)).reduce((t, b) => t + b.items.filter(i => i.kind === 'service' && i.product === product && (i.date || i.from) === date && (!time || !i.time || i.time === time)).reduce((x, i) => x + (+i.qty || 0) * (+i.rooms || 1), 0), 0);
   // Quỹ phòng khách sạn theo hạng / ngày: dòng bán trong quỹ mang mã quỹ (allot); đêm d tính khi from <= d < to
@@ -261,7 +330,7 @@
   TEMPLATE_DEFAULT.Villa = { ...TEMPLATE_DEFAULT['3PN'], 'TS-001': 10, 'TS-002': 10, 'TS-003': 10, 'TS-004': 5, 'TS-012': 5, 'TS-006': 10, 'TS-007': 10, 'TS-005': 10, 'TS-008': 20 };
   // Danh mục phụ thu & dịch vụ phát sinh (giá minh họa; công ty tự sửa, không lập trình cứng)
   const SUR_GROUPS = ['Lưu trú', 'Du thuyền'];
-  const SUR_UNITS = { 'Lần': ['qty'], 'giờ': ['hours'], 'người': ['persons'], 'người/giờ': ['persons', 'hours'], 'người/ngày': ['persons', 'nights'], 'người/đêm': ['persons', 'nights'], 'Người/đêm': ['persons', 'nights'], 'trẻ em': ['children'], 'trẻ em/đêm': ['children', 'nights'], 'căn': ['qty'], 'căn/đêm': ['qty', 'nights'], 'phòng': ['qty'], 'giường': ['qty'], 'giường/đêm': ['qty', 'nights'], 'bộ': ['qty'], 'chiếc': ['qty'], 'suất': ['qty'], 'vé': ['qty'], 'lượt': ['qty'], 'chuyến': ['qty'], 'kg': ['qty'], 'Kg': ['qty'], 'Món': ['qty'], 'gói dịch vụ': ['qty'], 'Đơn vị tùy chỉnh': ['qty'] };
+  const SUR_UNITS = { 'khách': ['persons'], 'khách/đêm': ['persons', 'nights'], 'Booking': ['qty'], 'Lần': ['qty'], 'giờ': ['hours'], 'người': ['persons'], 'người/giờ': ['persons', 'hours'], 'người/ngày': ['persons', 'nights'], 'người/đêm': ['persons', 'nights'], 'Người/đêm': ['persons', 'nights'], 'trẻ em': ['children'], 'trẻ em/đêm': ['children', 'nights'], 'căn': ['qty'], 'căn/đêm': ['qty', 'nights'], 'phòng': ['qty'], 'giường': ['qty'], 'giường/đêm': ['qty', 'nights'], 'bộ': ['qty'], 'chiếc': ['qty'], 'suất': ['qty'], 'vé': ['qty'], 'lượt': ['qty'], 'chuyến': ['qty'], 'kg': ['qty'], 'Kg': ['qty'], 'Món': ['qty'], 'gói dịch vụ': ['qty'], 'Đơn vị tùy chỉnh': ['qty'] };
   const SUR_FIELDS = { qty: 'Số lượng', persons: 'Số người', children: 'Số trẻ em', hours: 'Số giờ', nights: 'Số đêm / ngày' };
   const SUR_BENEFIT = ['Công ty', 'Chủ nhà', 'Chia theo hợp đồng', 'Thu hộ nhà cung cấp'];
   const SUR_BEARER = ['Công ty', 'Chủ nhà', 'Nhà cung cấp', 'Không phát sinh chi phí riêng'];
@@ -296,7 +365,7 @@
   const SUR_KINDS = ['Theo thời gian', 'Theo số khách', 'Nhận / trả phòng', 'Dịch vụ'];
   const SUR_TIME_RULES = ['Cuối tuần', 'Ngày lễ', 'Tết Dương lịch', 'Tết Nguyên đán', 'Mùa cao điểm', 'Sự kiện', 'Lưu trú ngắn ngày'];
   // [mã, tên, độ ưu tiên]: phạm vi càng hẹp càng ưu tiên; chính sách riêng của căn / hợp đồng nguồn cung thắng mặc định
-  const SUR_SCOPES = [['all', 'Toàn hệ thống', 0], ['cgroup', 'Đối tượng khách', 20], ['channel', 'Kênh bán hàng', 30], ['project', 'Dự án', 40], ['utype', 'Loại căn hộ', 50], ['hotel', 'Khách sạn', 60], ['roomtype', 'Hạng phòng khách sạn', 70], ['supplier', 'Nhà cung cấp', 80], ['contract', 'Hợp đồng nguồn cung', 90], ['unit', 'Mã căn hộ', 100], ['villa', 'Villa', 100]];
+  const SUR_SCOPES = [['all', 'Toàn hệ thống', 0], ['product', 'Sản phẩm (vé du thuyền, dịch vụ)', 95], ['cgroup', 'Đối tượng khách', 20], ['channel', 'Kênh bán hàng', 30], ['project', 'Dự án', 40], ['utype', 'Loại căn hộ', 50], ['hotel', 'Khách sạn', 60], ['roomtype', 'Hạng phòng khách sạn', 70], ['supplier', 'Nhà cung cấp', 80], ['contract', 'Hợp đồng nguồn cung', 90], ['unit', 'Mã căn hộ', 100], ['villa', 'Villa', 100]];
   const SUR_METHODS = ['Số tiền theo đơn vị tính', '% giá phòng'];
   const SUR_PCT_BASE = ['Giá phòng từng đêm', 'Tổng tiền phòng của dòng'];
   // Khoản chuẩn theo yêu cầu nghiệp vụ: chỉ tên + đơn vị + quy tắc, KHÔNG có đơn giá (giám đốc nhập)
@@ -357,9 +426,19 @@
       out.push({ auto: 'guest', code: s ? s.id : '', fam: fam || '', name: (role === 'adult' ? 'Thêm người lớn' : 'Thêm trẻ em') + (s ? '' : ''), kind: 'Theo số khách', group: 'Lưu trú', unit: role === 'adult' ? 'người/đêm' : 'trẻ em/đêm', [fld]: cnt, nights: nN, price, cost: s && !own ? +s.cost || 0 : 0, amount: cnt * nN * price, beneficiary: s ? s.beneficiary : 'Công ty', bearer: s ? s.bearer : 'Không phát sinh chi phí riêng', supplier: s ? s.supplier || '' : '', date: N[0].d, catalogPrice: price, policySrc: own ? 'Chính sách riêng của căn' : s ? 'Danh mục ' + s.id : 'Chưa đặt giá', missing: !price }); }
     return out;
   }
+  // Phụ thu inbound theo khách trên vé du thuyền: chỉ khi khoản phụ thu bật “inbound”, theo quốc tịch khách và cài đặt áp dụng trẻ em
+  const natNorm = x => String(x || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+  function surAutoTicket(db, it, b) { if (!it || it.kind !== 'ticket' || !(+it.qty > 0)) return []; const d = it.date || today(), group = (b || {}).group || 'le', tp = (db.ticketProducts || []).find(x => x.id === it.product) || {}, out = [];
+    const L = surchargesOf(db).map(surNorm).filter(s => s.inbound && surDateOk(s, d) && (surScopeType(s) !== 'product' || !surScopeVals(s).length || surScopeVals(s).some(v => v === it.product || v === tp.ship || v === tp.name)));
+    for (const s of L) { const adult = it.adult != null ? !!it.adult : it.ptype !== 'Trẻ em', nat = (b || {}).nat, ex = String(s.natExempt || '').split(',').map(natNorm).filter(Boolean);
+      let miss = ''; if (!adult && !s.applyChildren) miss = 'Chưa cài đặt phụ thu inbound có tính cho trẻ em hay không'; else if (!adult && s.applyChildren === 'Không') continue; if (!miss && !String(nat || '').trim()) miss = 'Chưa chọn quốc tịch khách'; if (!miss && ex.includes(natNorm(nat))) continue;
+      const price = surPrice(s, group), cnt = +it.qty; if (!miss && !(price > 0)) miss = 'Chưa đặt giá phụ thu';
+      out.push({ auto: 'inbound', code: s.id, fam: surFam(s), name: s.name, kind: s.kind || 'Dịch vụ', group: s.group, unit: 'khách', persons: cnt, qty: 1, price, cost: +s.cost || 0, amount: miss ? 0 : cnt * price, beneficiary: s.beneficiary, bearer: s.bearer, supplier: s.supplier || '', date: d, catalogPrice: price, policySrc: 'Danh mục ' + s.id + (it.ptype ? ' · ' + it.ptype : ''), missing: miss }); }
+    return out; }
   const unitPolicy = u => ({ stdAdults: 2, stdChildren: 0, maxGuests: (u && u.guests) || 2, checkIn: '14:00', checkOut: '12:00', freeMin: 30, hourPrice: 100000, rounding: 'Làm tròn lên giờ', halfDayHours: 4, halfDayPct: 50, fullDayHours: 8, extraAdult: 0, kids: '', ...((u && u.policy) || {}) });
   // Giá kỳ vọng của một khoản phụ thu tự tính / nhận sớm – trả muộn / theo % để đối chiếu khi ghi (máy chủ dùng lại)
   function surExpectedPrice(db, n, b) { const it = (b.items || []).find((i, k) => String(i.uid != null ? i.uid : k) === String(n.ref)); if (!it) return null; const u = db.units.find(x => x.id === it.unit);
+    if (n.auto === 'inbound') { const m = surAutoTicket(db, it, b).find(a => (a.code || '') === (n.code || '')); return m && !m.missing ? m.price : null; }
     if (n.auto) { const m = surAutoStay(db, it, b, unitPolicy(u)).find(a => a.auto === n.auto && (a.code || '') === (n.code || '') && a.name === n.name); return m ? m.price : null; }
     if (n.el && it.kind === 'room') { const fam = surFamilies(db, s => surCiRole(s) === n.el.kind)[0], s = fam ? surResolve(db, fam, surCtx(db, it, b), n.el.kind === 'early' ? it.from : it.to) : null; const pol = { ...unitPolicy(u), ...(s && s.unit === 'giờ' && surPrice(s, b.group) ? { hourPrice: surPrice(s, b.group) } : {}) }; return surEarlyLate(db, b, it, n.el.kind, n.el.time, pol).amount; }
     const s = n.code ? surchargesOf(db).map(surNorm).find(x => x.id === n.code) : null; if (s && s.method === '% giá phòng' && it.kind === 'room') { const ns = it.nights || [], base = s.pctBase === 'Tổng tiền phòng của dòng' ? ns.reduce((t, x) => t + (+x.p || 0), 0) : +(ns[0] || {}).p || 0; return Math.round(base * (+s.pct || 0) / 100 / 1000) * 1000; } return null; }
@@ -1414,8 +1493,8 @@
   W.NESTAR = { API, D, S, addDays, diff, today, ym, daysInMonth, monthStart, monthEnd, addMonths, dow, fmtD, fmtM, money, vnd, tr, esc,
     TYPE_MULT, COEF, isPeak, isWeekend, nightPrice, floorPrice, quoteStay, ticketPrice,
     allocate, contractValue, allocByMonth, allocUpTo, allocInMonth,
-    concActive, concAllow, lotKind, cruiseCat, pkgOfContract, pkgName, tripName, CRUISE_DEF, unitAssetDep, roomPayState, assetDepState, cxRefunded, cxRefundLeft, cxSupGot, bkTotal, bkPaid, holdExpired, occupies, dayKind, SVC_GROUPS, SERVICE_DEFAULT, ECON, econDefault, econOfItem, itemEconSplit, servicesOf, svcById, svcPrice, COMBO_DEFAULT, combosOf, svcUsed, capacityIssue, PAY_MODES, PAY_DUE, PAYPOL_DEFAULT, payPoliciesOf, payPolicyFor, lineRequired, lineKey, lineAlloc, LINE_ST, lineStatus, rollupStatus, allocDiscount, CAP_TX, CAP_IN, OWN_EV, capContrib, memberLoan, ownershipAt, RIGHT_BASIS, rightsActive, econSplit, finRevenue, interestReceivable, depositBalance, expectedInterest, SUR_GROUPS, SUR_UNITS, SUR_FIELDS, SUR_BENEFIT, SUR_BEARER, surNorm, surFactor, surCalc, surCostOf, surOk, surLines, surTotal, surFor, surUnit, surTickets, paidOf, ptype, PTYPE, DEP_DEFAULT, depSettings, assetDepReq, roomDepReq, assetDeducted, assetCollected, assetRefunded, assetHeld, cancelsOf, cancelSum, legacyCancel, roomOwed, roomBalance, CANCEL_REASONS, CUSTOMER_FAULT, CANCEL_DEFAULT, cancelPoliciesOf, cancelPolicyFor, cancelCalc, itemStart,
-    ASSET_GROUPS, MOVE_TYPES, ASSET_DEFAULT, TEMPLATE_DEFAULT, SURCHARGE_DEFAULT, SUR_KINDS, SUR_TIME_RULES, SUR_SCOPES, SUR_METHODS, SUR_PCT_BASE, SUR_STD, surKindOf, surGuestRole, surTimeRuleOf, surCiRole, surStdMissing, surFam, surScopeType, surScopeVals, surCtx, surScopeHit, surResolve, surFamilies, surTimeHit, surAutoStay, surEarlyLate, surParseRanges, unitPolicy, surExpectedPrice, assetsOf, surchargesOf, templatesOf, assetById, lostPriceOf, damagePriceOf, unitAssetState, claimTotal, claimOk, claimDeducted, claimCollected, claimDue, extrasForUnit, cancelTickets, cancelOwnerPct, isActive, ACTIVE, overlap, roomNights, ticketStock, pickLot,
+    concActive, concAllow, PCATS, pcatName, svcCat, unitPCat, itemPCat, PL_GROUPS, PL_STATUS, ticketLinePrice, svcListPrice, plGroupOfBk, priceListsOf, plRanges, plRangeOk, plInRange, plActive, projCfg, unitRType, unitPView, plSeason, plHoliday, plNightCan, plStayCan, plCanList, plTicketList, plBands, plTicketPrice, plCheck, lotKind, cruiseCat, pkgOfContract, pkgName, tripName, CRUISE_DEF, unitAssetDep, roomPayState, assetDepState, cxRefunded, cxRefundLeft, cxSupGot, bkTotal, bkPaid, holdExpired, occupies, dayKind, SVC_GROUPS, SERVICE_DEFAULT, ECON, econDefault, econOfItem, itemEconSplit, servicesOf, svcById, svcPrice, COMBO_DEFAULT, combosOf, svcUsed, capacityIssue, PAY_MODES, PAY_DUE, PAYPOL_DEFAULT, payPoliciesOf, payPolicyFor, lineRequired, lineKey, lineAlloc, LINE_ST, lineStatus, rollupStatus, allocDiscount, CAP_TX, CAP_IN, OWN_EV, capContrib, memberLoan, ownershipAt, RIGHT_BASIS, rightsActive, econSplit, finRevenue, interestReceivable, depositBalance, expectedInterest, SUR_GROUPS, SUR_UNITS, SUR_FIELDS, SUR_BENEFIT, SUR_BEARER, surNorm, surFactor, surCalc, surCostOf, surOk, surLines, surTotal, surFor, surUnit, surTickets, paidOf, ptype, PTYPE, DEP_DEFAULT, depSettings, assetDepReq, roomDepReq, assetDeducted, assetCollected, assetRefunded, assetHeld, cancelsOf, cancelSum, legacyCancel, roomOwed, roomBalance, CANCEL_REASONS, CUSTOMER_FAULT, CANCEL_DEFAULT, cancelPoliciesOf, cancelPolicyFor, cancelCalc, itemStart,
+    ASSET_GROUPS, MOVE_TYPES, ASSET_DEFAULT, TEMPLATE_DEFAULT, SURCHARGE_DEFAULT, surAutoTicket, natNorm, SUR_KINDS, SUR_TIME_RULES, SUR_SCOPES, SUR_METHODS, SUR_PCT_BASE, SUR_STD, surKindOf, surGuestRole, surTimeRuleOf, surCiRole, surStdMissing, surFam, surScopeType, surScopeVals, surCtx, surScopeHit, surResolve, surFamilies, surTimeHit, surAutoStay, surEarlyLate, surParseRanges, unitPolicy, surExpectedPrice, assetsOf, surchargesOf, templatesOf, assetById, lostPriceOf, damagePriceOf, unitAssetState, claimTotal, claimOk, claimDeducted, claimCollected, claimDue, extrasForUnit, cancelTickets, cancelOwnerPct, isActive, ACTIVE, overlap, roomNights, ticketStock, pickLot,
     LPEND, lOk, APV_GROUPS, APV_TYPES, APV_LATER, apvRule, approvalSources, apvOutcome, apvExec, apvLevel, approvalSync, approvalAct,
     PS_REASONS, psWithin, unitLocks, lockOn, lockAt, contractIssue, unitMoney, unitDay,
     vnNow, vnOf, tAdd, tMin, ALERT_GROUPS, ALERT_ROLES, ALERT_DEPT, ALERT_ST, ALERT_DEFAULT, alertCfg, isDepositPay, bkMoney, bkDueDate, rentPaid, rentNext, tkcStat, accBalances, alertScore, alertLevel, alertsCompute, alertSync, alertAct,
