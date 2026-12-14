@@ -748,3 +748,9 @@ details.lmore{margin-top:6px}details.lmore>summary{cursor:pointer;font-size:12.5
 .redt input.ro{background:#f3f6f7;color:#5b6f76;border-color:#e3eaed}
 .ufh{margin:14px 0 4px;font-size:14px;font-weight:800;color:#0C3D47;border-bottom:1px solid #e3eaed;padding-bottom:4px}.ufh:first-of-type{margin-top:4px}
 .upx{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;justify-content:space-between;background:#f1f6f7;border-radius:8px;padding:9px 12px;font-size:13px}
+/* Phụ thu tự tính trong Chi tiết Booking */
+.cauto{margin-top:8px;border:1px dashed #cfe0e4;border-radius:10px;padding:8px 10px;background:#fbfdfd}
+.cauto-h{font-size:12.5px;font-weight:700;color:#0C3D47;margin-bottom:4px}
+.cauto-r{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:6px 0;border-top:1px solid #edf2f3;font-size:13px}.cauto-r:first-of-type{border-top:0}
+.cauto-r small{display:block;color:#5b6f76;font-size:12px;line-height:1.4}.cauto-r.off b.num{color:#5b6f76}.cauto-r.miss b.num{color:#B42318}
+.cauto-w{display:flex;flex-direction:column;font-size:12px;margin-top:4px}.cauto-w input{height:32px;border:1px solid #e7c26a;border-radius:6px;padding:0 8px}

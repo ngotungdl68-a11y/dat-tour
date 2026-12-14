@@ -292,6 +292,88 @@
     return r;
   }
   const surTickets = (db, m) => surFor(db, m, it => it && it.kind === 'ticket').reduce((t, { l }) => { if (l.beneficiary !== 'Thu hộ nhà cung cấp') { t.rev += +l.amount || 0; t.cost += surCostOf(l); } return t; }, { rev: 0, cost: 0 });
+  // ===== Phụ thu lưu trú mở rộng: loại, phạm vi ưu tiên, cách tính, tự tính theo đêm / theo khách (không cố định đơn giá trong mã nguồn) =====
+  const SUR_KINDS = ['Theo thời gian', 'Theo số khách', 'Nhận / trả phòng', 'Dịch vụ'];
+  const SUR_TIME_RULES = ['Cuối tuần', 'Ngày lễ', 'Tết Dương lịch', 'Tết Nguyên đán', 'Mùa cao điểm', 'Sự kiện', 'Lưu trú ngắn ngày'];
+  // [mã, tên, độ ưu tiên]: phạm vi càng hẹp càng ưu tiên; chính sách riêng của căn / hợp đồng nguồn cung thắng mặc định
+  const SUR_SCOPES = [['all', 'Toàn hệ thống', 0], ['cgroup', 'Đối tượng khách', 20], ['channel', 'Kênh bán hàng', 30], ['project', 'Dự án', 40], ['utype', 'Loại căn hộ', 50], ['hotel', 'Khách sạn', 60], ['roomtype', 'Hạng phòng khách sạn', 70], ['supplier', 'Nhà cung cấp', 80], ['contract', 'Hợp đồng nguồn cung', 90], ['unit', 'Mã căn hộ', 100], ['villa', 'Villa', 100]];
+  const SUR_METHODS = ['Số tiền theo đơn vị tính', '% giá phòng'];
+  const SUR_PCT_BASE = ['Giá phòng từng đêm', 'Tổng tiền phòng của dòng'];
+  // Khoản chuẩn theo yêu cầu nghiệp vụ: chỉ tên + đơn vị + quy tắc, KHÔNG có đơn giá (giám đốc nhập)
+  const SUR_STD = [
+    ['Theo thời gian', 'Cuối tuần', 'căn/đêm', { timeRule: 'Cuối tuần' }], ['Theo thời gian', 'Ngày lễ', 'căn/đêm', { timeRule: 'Ngày lễ' }], ['Theo thời gian', 'Tết Dương lịch', 'căn/đêm', { timeRule: 'Tết Dương lịch' }], ['Theo thời gian', 'Tết Nguyên đán', 'căn/đêm', { timeRule: 'Tết Nguyên đán' }], ['Theo thời gian', 'Mùa cao điểm', 'căn/đêm', { timeRule: 'Mùa cao điểm' }], ['Theo thời gian', 'Ngày có sự kiện đặc biệt', 'căn/đêm', { timeRule: 'Sự kiện' }], ['Theo thời gian', 'Lưu trú ngắn ngày', 'căn/đêm', { timeRule: 'Lưu trú ngắn ngày', minNights: 2 }],
+    ['Theo số khách', 'Thêm người lớn', 'người/đêm', { guestRole: 'adult' }], ['Theo số khách', 'Thêm trẻ em', 'trẻ em/đêm', { guestRole: 'child' }], ['Theo số khách', 'Kê thêm giường', 'giường/đêm'], ['Theo số khách', 'Thêm đệm', 'bộ'], ['Theo số khách', 'Thêm chăn, ga, gối', 'bộ'], ['Theo số khách', 'Thêm suất ăn sáng', 'suất'],
+    ['Nhận / trả phòng', 'Nhận phòng sớm', 'giờ', { ciRole: 'early' }], ['Nhận / trả phòng', 'Trả phòng muộn', 'giờ', { ciRole: 'late' }], ['Nhận / trả phòng', 'Lưu trú quá giờ', 'giờ'], ['Nhận / trả phòng', 'Gia hạn thêm đêm', 'căn/đêm'],
+    ...['Dọn phòng phát sinh', 'Thay chăn ga', 'Thú cưng', 'Gửi xe', 'Sử dụng bếp', 'BBQ', 'Than nướng', 'Karaoke', 'Làm nóng bể bơi', 'Điện nước vượt định mức', 'Tổ chức tiệc', 'Dọn vệ sinh sau tiệc', 'Hỗ trợ ngoài giờ', 'Đưa đón khách', 'Các dịch vụ khác'].map(n => ['Dịch vụ', n, 'Lần'])];
+  const nrm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/\s+/g, ' ').trim();
+  const surKindOf = s => s.kind || (/cuoi tuan|ngay le|\btet\b|cao diem|su kien|ngan ngay/.test(nrm(s.name)) ? 'Theo thời gian' : /check-?in som|nhan (phong )?som|check-?out muon|tra (phong )?muon|qua gio|gia han/.test(nrm(s.name)) ? 'Nhận / trả phòng' : /them nguoi|o them|tre em|giuong|dem\b|chan|ga goi|an sang|nguoi lon/.test(nrm(s.name)) ? 'Theo số khách' : 'Dịch vụ');
+  // Chỉ tự tính khi giám đốc đã bật rõ quy tắc trên khoản (không đoán theo tên để không tự đổi giá Booking đang bán)
+  const surGuestRole = s => s.guestRole || '';
+  const surTimeRuleOf = s => s.timeRule || (/tet nguyen dan|am lich/.test(nrm(s.name)) ? 'Tết Nguyên đán' : /tet duong|nam moi/.test(nrm(s.name)) ? 'Tết Dương lịch' : /cuoi tuan/.test(nrm(s.name)) && !/le/.test(nrm(s.name)) ? 'Cuối tuần' : /ngay le/.test(nrm(s.name)) && !/cuoi tuan/.test(nrm(s.name)) ? 'Ngày lễ' : /cao diem/.test(nrm(s.name)) ? 'Mùa cao điểm' : /su kien/.test(nrm(s.name)) ? 'Sự kiện' : /ngan ngay/.test(nrm(s.name)) ? 'Lưu trú ngắn ngày' : '');
+  // Tên tương đương của khoản chuẩn trong danh mục cũ → không thêm trùng
+  const SUR_ALIAS = { 'them nguoi lon': ['khach o them nguoi', 'them nguoi', 'o them nguoi'], 'them tre em': ['tre em'], 'nhan phong som': ['check-in som', 'checkin som'], 'tra phong muon': ['check-out muon', 'checkout muon'], 'luu tru qua gio': ['qua gio'], 'them suat an sang': ['suat an sang bo sung', 'an sang bo sung'], 'thu cung': [], 'ngay le': [], 'don phong phat sinh': ['don phong bo sung', 've sinh phat sinh ngoai tieu chuan'], 'bbq': ['su dung bep bbq'], 'dua don khach': ['xe dua don'], 'cac dich vu khac': ['dich vu khac'], 'them chan, ga, goi': [], 'them dem': [], 'ke them giuong': [] };
+  const surBareName = n => nrm(n).replace(/^phu thu\s+/, '').trim();
+  const surCiRole = s => s.ciRole || (/nhan (phong )?som|check-?in som/.test(nrm(s.name)) ? 'early' : /tra (phong )?muon|check-?out muon/.test(nrm(s.name)) ? 'late' : '');
+  const surStdMissing = db => { const L = surchargesOf(db).map(s => surBareName(s.name)); return SUR_STD.filter(([, n]) => { const b = nrm(n), al = SUR_ALIAS[b] || []; return !L.some(a => a === b || al.includes(a)); }); };
+  const surFam = s => s.base || s.id;
+  const scopeRank = t => (SUR_SCOPES.find(x => x[0] === t) || [0, 0, 0])[2];
+  const surScopeType = s => s.scopeType || (s.scope ? 'codes' : 'all');
+  const surScopeVals = s => (Array.isArray(s.scopeVals) ? s.scopeVals : String(s.scopeVals || s.scope || '').split(',')).map(x => String(x).trim()).filter(Boolean);
+  // Ngữ cảnh của một dòng Booking để so phạm vi áp dụng
+  function surCtx(db, it, b) {
+    b = b || {}; const c = { cgroup: b.group || '', channel: b.channel || '' };
+    if (it && it.kind === 'room') { const u = db.units.find(x => x.id === it.unit) || {}; const d0 = it.from || today(); const k = (db.contracts || []).concat(db.ownerContracts || []).find(x => x.unit === u.id && (!x.start || x.start <= d0) && (!x.end || x.end >= d0));
+      Object.assign(c, { unit: u.id, villa: /villa/i.test(u.type || '') ? u.id : '', project: u.building || '', utype: u.type || '', contract: k ? k.id : '', supplier: u.owner || '' }); }
+    else if (it && it.kind === 'service') { const s = svcById(db, it.product) || {}; Object.assign(c, { hotel: s.group === 'Khách sạn' ? s.id : '', roomtype: s.group === 'Khách sạn' ? s.id + '|' + (it.type || '') : '', supplier: s.supplierId || s.supplier || '', product: s.id }); }
+    else if (it && it.kind === 'ticket') { const p = (db.ticketProducts || []).find(x => x.id === it.product) || {}; Object.assign(c, { supplier: p.supplier || '', product: p.id }); }
+    return c;
+  }
+  const surScopeHit = (s, c) => { const t = surScopeType(s), v = surScopeVals(s); if (t === 'all' || !v.length) return true; if (t === 'codes') return v.some(x => x === c.unit || x === c.product); return v.includes(String(c[t] || '')); };
+  const surRank = s => { const t = surScopeType(s); return t === 'codes' ? 100 : scopeRank(t); };
+  const surDateOk = (s, d) => s.active !== false && (!s.from || d >= s.from) && (!s.to || d <= s.to);
+  // Chọn đúng một mức áp dụng trong cùng khoản (khoản gốc + các mức riêng theo phạm vi): phạm vi hẹp nhất thắng
+  function surResolve(db, fam, c, d) { const L = surchargesOf(db).map(surNorm).filter(s => surFam(s) === fam && surDateOk(s, d) && surScopeHit(s, c)); return L.sort((a, b) => surRank(b) - surRank(a) || String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))[0] || null; }
+  const surFamilies = (db, pred) => [...new Set(surchargesOf(db).map(surNorm).filter(pred).map(surFam))];
+  const surParseRanges = t => String(t || '').split(/[\n;]+/).map(x => x.trim()).filter(Boolean).map(x => { const m = x.split(/\s*(?:→|->|:|đến|den)\s*/); return [m[0], m[1] || m[0]]; }).filter(r => /^\d{4}-\d{2}-\d{2}$/.test(r[0]));
+  const surTimeHit = (db, s, d, nightsN) => { const r = s.timeRule, R = surParseRanges(s.ranges), inR = R.some(([a, b]) => d >= a && d <= b);
+    if (r === 'Cuối tuần') return isWeekend(d); if (r === 'Ngày lễ') return inRanges(d, (((db.salesSettings || {}).calendar) || {}).holidays) || inR; if (r === 'Tết Dương lịch') return R.length ? inR : d.slice(5) === '01-01';
+    if (r === 'Tết Nguyên đán' || r === 'Sự kiện') return inR; if (r === 'Mùa cao điểm') return dayKind(db, d) === 'high' || inR; if (r === 'Lưu trú ngắn ngày') return nightsN < (+s.minNights || 2); return false; };
+  const surPrice = (s, group) => { const p = s.prices || {}; return group === 'ctv' ? +p.ctv || +s.price || 0 : group === 'dt' ? +p.dl || +s.price || 0 : +p.le || +s.price || 0; };
+  const surPerNight = (s, group, nightPrice) => s.method === '% giá phòng' ? Math.round((+s.pct || 0) * nightPrice / 100 / 1000) * 1000 : surPrice(s, group);
+  // Phụ thu tự tính cho một dòng căn: theo từng đêm (thời gian) và theo số khách vượt tiêu chuẩn
+  function surAutoStay(db, it, b, pol) {
+    if (!it || it.kind !== 'room') return []; const group = (b || {}).group || 'le', c = surCtx(db, it, b), N = (it.nights || it._nights || []), out = [];
+    // 1) theo thời gian: mỗi đêm lấy khoản cao nhất trong nhóm không cộng dồn, cộng thêm các khoản được phép cộng dồn
+    const fams = surFamilies(db, s => surKindOf(s) === 'Theo thời gian'), acc = {};
+    for (const n of N) { const hits = []; for (const f of fams) { const s = surResolve(db, f, c, n.d); if (!s || s.inclInRoom || !surTimeHit(db, s, n.d, N.length)) continue; const a = surPerNight(s, group, +n.p || 0); if (a > 0) hits.push({ s, a }); }
+      const solo = hits.filter(h => !h.s.stack).sort((x, y) => y.a - x.a || (+y.s.priority || 0) - (+x.s.priority || 0))[0]; for (const h of (solo ? [solo] : []).concat(hits.filter(h => h.s.stack))) { const o = acc[h.s.id] || (acc[h.s.id] = { s: h.s, nights: [] }); o.nights.push({ d: n.d, a: h.a }); } }
+    for (const { s, nights } of Object.values(acc)) { const amt = nights.reduce((t, x) => t + x.a, 0), costN = s.method === '% giá phòng' ? 0 : +s.cost || 0;
+      out.push({ auto: 'time', code: s.id, fam: surFam(s), name: s.name, kind: 'Theo thời gian', group: 'Lưu trú', unit: 'Lần', qty: 1, price: amt, cost: costN * nights.length, amount: amt, nightsDetail: nights, beneficiary: s.beneficiary, bearer: s.bearer, supplier: s.supplier || '', commission: !!s.commission, date: nights[0].d, catalogPrice: amt }); }
+    // 2) theo số khách: vượt tiêu chuẩn nhưng trong sức chứa (vượt tối đa bị chặn ở bước kiểm tra)
+    const nN = N.length, xa = Math.max(0, (+it.adults || 0) - (+pol.stdAdults || 0)), xc = Math.max(0, (+it.children || 0) - (+pol.stdChildren || 0));
+    for (const [role, cnt, fld] of [['adult', xa, 'persons'], ['child', xc, 'children']]) { if (!cnt || !nN) continue;
+      const fam = surFamilies(db, s => surKindOf(s) === 'Theo số khách' && surGuestRole(s) === role)[0], s = fam ? surResolve(db, fam, c, N[0].d) : null;
+      const own = role === 'adult' ? +pol.extraAdult || 0 : +pol.extraChild || 0, price = own || (s ? surPerNight(s, group, +N[0].p || 0) : 0);
+      out.push({ auto: 'guest', code: s ? s.id : '', fam: fam || '', name: (role === 'adult' ? 'Thêm người lớn' : 'Thêm trẻ em') + (s ? '' : ''), kind: 'Theo số khách', group: 'Lưu trú', unit: role === 'adult' ? 'người/đêm' : 'trẻ em/đêm', [fld]: cnt, nights: nN, price, cost: s && !own ? +s.cost || 0 : 0, amount: cnt * nN * price, beneficiary: s ? s.beneficiary : 'Công ty', bearer: s ? s.bearer : 'Không phát sinh chi phí riêng', supplier: s ? s.supplier || '' : '', date: N[0].d, catalogPrice: price, policySrc: own ? 'Chính sách riêng của căn' : s ? 'Danh mục ' + s.id : 'Chưa đặt giá', missing: !price }); }
+    return out;
+  }
+  const unitPolicy = u => ({ stdAdults: 2, stdChildren: 0, maxGuests: (u && u.guests) || 2, checkIn: '14:00', checkOut: '12:00', freeMin: 30, hourPrice: 100000, rounding: 'Làm tròn lên giờ', halfDayHours: 4, halfDayPct: 50, fullDayHours: 8, extraAdult: 0, kids: '', ...((u && u.policy) || {}) });
+  // Giá kỳ vọng của một khoản phụ thu tự tính / nhận sớm – trả muộn / theo % để đối chiếu khi ghi (máy chủ dùng lại)
+  function surExpectedPrice(db, n, b) { const it = (b.items || []).find((i, k) => String(i.uid != null ? i.uid : k) === String(n.ref)); if (!it) return null; const u = db.units.find(x => x.id === it.unit);
+    if (n.auto) { const m = surAutoStay(db, it, b, unitPolicy(u)).find(a => a.auto === n.auto && (a.code || '') === (n.code || '') && a.name === n.name); return m ? m.price : null; }
+    if (n.el && it.kind === 'room') { const fam = surFamilies(db, s => surCiRole(s) === n.el.kind)[0], s = fam ? surResolve(db, fam, surCtx(db, it, b), n.el.kind === 'early' ? it.from : it.to) : null; const pol = { ...unitPolicy(u), ...(s && s.unit === 'giờ' && surPrice(s, b.group) ? { hourPrice: surPrice(s, b.group) } : {}) }; return surEarlyLate(db, b, it, n.el.kind, n.el.time, pol).amount; }
+    const s = n.code ? surchargesOf(db).map(surNorm).find(x => x.id === n.code) : null; if (s && s.method === '% giá phòng' && it.kind === 'room') { const ns = it.nights || [], base = s.pctBase === 'Tổng tiền phòng của dòng' ? ns.reduce((t, x) => t + (+x.p || 0), 0) : +(ns[0] || {}).p || 0; return Math.round(base * (+s.pct || 0) / 100 / 1000) * 1000; } return null; }
+  // Nhận sớm / trả muộn: số giờ so với giờ chuẩn của căn, tiền theo quy tắc quá giờ (miễn phí, làm tròn, nửa ngày, cả ngày) và xung đột lịch
+  function surEarlyLate(db, b, it, kind, time, pol) {
+    const toMin = t => { const [h, m] = String(t || '0:0').split(':').map(Number); return h * 60 + (m || 0); };
+    const std = kind === 'early' ? pol.checkIn : pol.checkOut, diff = kind === 'early' ? toMin(std) - toMin(time) : toMin(time) - toMin(std), mins = Math.max(0, diff - (+pol.freeMin || 0));
+    const hours = mins <= 0 ? 0 : /phút/.test(pol.rounding || '') ? Math.round(mins / 60 * 100) / 100 : /nửa giờ/.test(pol.rounding || '') ? Math.ceil(mins / 30) / 2 : Math.ceil(mins / 60), night = ((it.nights || [])[kind === 'early' ? 0 : (it.nights || []).length - 1] || {}).p || 0;
+    let amt = 0, rule = ''; if (hours > 0) { if (+pol.fullDayHours && hours >= +pol.fullDayHours) { amt = night; rule = 'từ ' + pol.fullDayHours + ' giờ = 1 đêm'; } else if (+pol.halfDayHours && hours >= +pol.halfDayHours) { amt = Math.round(night * (+pol.halfDayPct || 0) / 100); rule = 'từ ' + pol.halfDayHours + ' giờ = ' + pol.halfDayPct + '% giá đêm'; } else { amt = Math.round(hours * (+pol.hourPrice || 0)); rule = hours + ' giờ × ' + (+pol.hourPrice || 0); } }
+    const d = kind === 'early' ? it.from : it.to, warn = [];
+    for (const x of db.bookings) { if (x.id === b.id || !isActive(x)) continue; for (const j of x.items) if (j.kind === 'room' && j.unit === it.unit && (kind === 'early' ? j.to === d : j.from === d)) warn.push((kind === 'early' ? 'Booking trước ' : 'Booking sau ') + x.id + (kind === 'early' ? ' trả căn ' : ' nhận căn ') + 'cùng ngày ' + d + ' — ảnh hưởng thời gian dọn & bàn giao.'); }
+    for (const j of (db.jobs || [])) if (j.unit === it.unit && j.date === d && /dọn/i.test(j.type || '') && !DONE.includes(j.status)) warn.push('Việc ' + (j.type || 'dọn') + ' ' + (j.id || '') + ' ngày ' + d + ' chưa hoàn thành.');
+    return { hours, mins, amount: amt, rule, warn, std };
+  }
   const assetsOf = db => (db.assets && db.assets.length ? db.assets : ASSET_DEFAULT);
   const surchargesOf = db => (db.surchargeItems && db.surchargeItems.length ? db.surchargeItems : SURCHARGE_DEFAULT);
   const templatesOf = db => ({ ...TEMPLATE_DEFAULT, ...(db.assetTemplates || {}) });
@@ -1333,7 +1415,7 @@
     TYPE_MULT, COEF, isPeak, isWeekend, nightPrice, floorPrice, quoteStay, ticketPrice,
     allocate, contractValue, allocByMonth, allocUpTo, allocInMonth,
     concActive, concAllow, lotKind, cruiseCat, pkgOfContract, pkgName, tripName, CRUISE_DEF, unitAssetDep, roomPayState, assetDepState, cxRefunded, cxRefundLeft, cxSupGot, bkTotal, bkPaid, holdExpired, occupies, dayKind, SVC_GROUPS, SERVICE_DEFAULT, ECON, econDefault, econOfItem, itemEconSplit, servicesOf, svcById, svcPrice, COMBO_DEFAULT, combosOf, svcUsed, capacityIssue, PAY_MODES, PAY_DUE, PAYPOL_DEFAULT, payPoliciesOf, payPolicyFor, lineRequired, lineKey, lineAlloc, LINE_ST, lineStatus, rollupStatus, allocDiscount, CAP_TX, CAP_IN, OWN_EV, capContrib, memberLoan, ownershipAt, RIGHT_BASIS, rightsActive, econSplit, finRevenue, interestReceivable, depositBalance, expectedInterest, SUR_GROUPS, SUR_UNITS, SUR_FIELDS, SUR_BENEFIT, SUR_BEARER, surNorm, surFactor, surCalc, surCostOf, surOk, surLines, surTotal, surFor, surUnit, surTickets, paidOf, ptype, PTYPE, DEP_DEFAULT, depSettings, assetDepReq, roomDepReq, assetDeducted, assetCollected, assetRefunded, assetHeld, cancelsOf, cancelSum, legacyCancel, roomOwed, roomBalance, CANCEL_REASONS, CUSTOMER_FAULT, CANCEL_DEFAULT, cancelPoliciesOf, cancelPolicyFor, cancelCalc, itemStart,
-    ASSET_GROUPS, MOVE_TYPES, ASSET_DEFAULT, TEMPLATE_DEFAULT, SURCHARGE_DEFAULT, assetsOf, surchargesOf, templatesOf, assetById, lostPriceOf, damagePriceOf, unitAssetState, claimTotal, claimOk, claimDeducted, claimCollected, claimDue, extrasForUnit, cancelTickets, cancelOwnerPct, isActive, ACTIVE, overlap, roomNights, ticketStock, pickLot,
+    ASSET_GROUPS, MOVE_TYPES, ASSET_DEFAULT, TEMPLATE_DEFAULT, SURCHARGE_DEFAULT, SUR_KINDS, SUR_TIME_RULES, SUR_SCOPES, SUR_METHODS, SUR_PCT_BASE, SUR_STD, surKindOf, surGuestRole, surTimeRuleOf, surCiRole, surStdMissing, surFam, surScopeType, surScopeVals, surCtx, surScopeHit, surResolve, surFamilies, surTimeHit, surAutoStay, surEarlyLate, surParseRanges, unitPolicy, surExpectedPrice, assetsOf, surchargesOf, templatesOf, assetById, lostPriceOf, damagePriceOf, unitAssetState, claimTotal, claimOk, claimDeducted, claimCollected, claimDue, extrasForUnit, cancelTickets, cancelOwnerPct, isActive, ACTIVE, overlap, roomNights, ticketStock, pickLot,
     LPEND, lOk, APV_GROUPS, APV_TYPES, APV_LATER, apvRule, approvalSources, apvOutcome, apvExec, apvLevel, approvalSync, approvalAct,
     PS_REASONS, psWithin, unitLocks, lockOn, lockAt, contractIssue, unitMoney, unitDay,
     vnNow, vnOf, tAdd, tMin, ALERT_GROUPS, ALERT_ROLES, ALERT_DEPT, ALERT_ST, ALERT_DEFAULT, alertCfg, isDepositPay, bkMoney, bkDueDate, rentPaid, rentNext, tkcStat, accBalances, alertScore, alertLevel, alertsCompute, alertSync, alertAct,
