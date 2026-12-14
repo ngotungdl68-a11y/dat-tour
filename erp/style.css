@@ -812,3 +812,15 @@ details.lmore{margin-top:6px}details.lmore>summary{cursor:pointer;font-size:12.5
 .plxgi input[type=checkbox]{width:18px;height:18px}
 .plxgi input[type=number]{width:72px;padding:6px 8px;border:1px solid #c9d6db;border-radius:8px;text-align:right}
 .plxgi i{font-style:normal;color:#475467}
+/* Ô giá theo nhóm khách (Lẻ / VIP / Đối tác / QC) */
+.pgx{display:none;align-items:center;gap:6px}
+.pgx+.pgx{margin-top:4px}
+.pgx>.pgl{flex:0 0 46px;font-size:11.5px;font-weight:700;color:#0D5969;white-space:nowrap}
+.pgx .mz,.pgx>input{flex:1;min-width:0}
+.pg-on-le .pgx[data-gk=le],.pg-on-vip .pgx[data-gk=vip],.pg-on-dt .pgx[data-gk=dt],.pg-on-ad .pgx[data-gk=ad]{display:flex}
+.pg-one .pgx>.pgl{display:none}
+.plmx .pgx .mz .mzv{min-width:96px}
+[data-red=rw] .redt select,[data-red=pk] .redt select{min-width:118px}
+[data-red=rw] .redt input[data-k=rtype],[data-red=pk] .redt input[data-k=rtype]{min-width:110px}
+[data-red=rw] .redt,[data-red=pk] .redt{min-width:1180px}
+.pgx>.pgl{flex-basis:34px}
