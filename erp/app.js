@@ -3060,7 +3060,7 @@ const cartSvcTab = id => { const s = N.svcById(db, id); if (!s) return ''; retur
 function cartRender() {
   { const C0 = st._cart; if (C0 && C0.ve && C0.ve._fresh) delete C0.ve._fresh; else if (C0 && C0.tab === 've' && !$('modal').hidden && $('sheet').p_qa) veRead(C0); }
   const C = st._cart, ctv = st.role === 'ctv', T0 = cartTotals(), g = C.group;
-  const tabs = [['can', 'Căn hộ'], ['villa', 'Villa'], ['ks', 'Khách sạn'], ['ve', 'Vé tàu & Du thuyền'], ['vc', 'Vé vui chơi'], ['onsen', 'Onsen'], ['cb', 'Combo'], ['dv', 'Dịch vụ khác']];
+  const tabs = [['can', 'Căn hộ'], ['villa', 'Villa'], ['ks', 'Khách sạn'], ['ve', 'Vé du thuyền'], ['vc', 'Vé vui chơi'], ['onsen', 'Onsen'], ['cb', 'Combo'], ['dv', 'Dịch vụ khác']];
   const svcOpts = grp => N.servicesOf(db).filter(s => s.active !== false && (typeof grp === 'function' ? grp(s) : Array.isArray(grp) ? grp.includes(s.group) : s.group === grp)).map(s => opt(s.id, s.name + ' · ' + s.supplier, C.pre.svc || '')).join('');
   const unitPick = vil => `<div class="fg">${field('p_unit', vil ? 'Villa' : 'Căn hộ', 'select', '', { options: db.units.filter(u => u.status !== 'Ngừng kinh doanh' && (sdCat(u) === 'Villa') === vil).map(u => opt(u.id, u.id + ' · ' + u.type + ' · ' + u.building + (u.status === 'Bảo trì' ? ' (bảo trì)' : ''), C.pre.unit)).join('') || opt('', vil ? 'Chưa có villa' : 'Chưa có căn hộ') })}${field('p_from', 'Nhận phòng', 'date', C.pre.from || T)}${field('p_to', 'Trả phòng', 'date', C.pre.to || addDays(C.pre.from || T, 1))}${field('p_ad', 'Người lớn', 'number', 2, { min: 1 })}${field('p_ch', 'Trẻ em', 'number', 0, { min: 0 })}</div>`;
   const picker = { villa: unitPickV5(C, true), can: unitPickV5(C, false),
@@ -3960,7 +3960,7 @@ function sdPanel(s) {
   return `<aside class="pdpanel sdpanel"><div class="pdph"><div><small>${esc(u.building)} · ${esc(utShow(u))} · ${fmtD(s.d)}</small><b>${esc(u.id)} ${V.biz ? `<em class="sdb ${sc}">${sl}</em>` : ''}</b></div><button class="iconbtn" data-act="sd-x" aria-label="Đóng">✕</button></div><div class="pdpb">${body}${acts.length ? `<h4>Thao tác</h4><div class="sdacts">${acts.join('')}</div>` : ''}${extra}</div></aside>`;
 }
 // ---------- Quản lý phòng, căn & vé: tab Khách sạn (đối tác, theo hạng phòng) và tab Vé du thuyền (quỹ vé theo hợp đồng) ----------
-const SD_TABS = [['can', 'Căn hộ', 'building'], ['villa', 'Villa', 'villa'], ['ks', 'Khách sạn', 'hotel'], ['ve', 'Vé tàu & Du thuyền', 'ship']];
+const SD_TABS = [['can', 'Căn hộ', 'building'], ['villa', 'Villa', 'villa'], ['ks', 'Khách sạn', 'hotel'], ['ve', 'Vé du thuyền', 'ship']];
 function sdHotel(F, V) {
   const d = F.d, S = N.servicesOf(db).filter(s => s.group === 'Khách sạn' && s.active !== false), q = normName(F.q || '');
   const lineOn = (i, s, t) => i.kind === 'service' && i.product === s.id && (!t || i.type === t) && !['Hủy', 'Hoàn tiền'].includes(i.status) && (i.from || i.date) <= d && d < (i.to || addDays(i.from || i.date, 1));
