@@ -681,3 +681,11 @@ details.lmore{margin-top:6px}details.lmore>summary{cursor:pointer;font-size:12.5
 .upc.blk,.upc[disabled]{cursor:not-allowed;background:#fbf7ea;opacity:.9}
 .upc .upt{display:flex;justify-content:space-between;align-items:center;gap:6px}.upc small{font-size:12px;color:#475569}.upc .b{font-style:normal;font-size:11px}
 .uflt{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px 10px!important}.uflt>label{margin:0}
+/* Bộ lọc nhanh Quản lý phòng: 4 ô một hàng (máy tính), 2 cột × 2 hàng (điện thoại); nâng cao thu gọn */
+.sdfil.sdqf{display:block;padding:10px 12px}
+.sdqf .sdqg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 10px}
+.sdqf .sdqa{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
+.sdqf .sdadvb{display:inline-flex;align-items:center;gap:6px}.sdqf .sdadvb .ico{width:15px;height:15px}.sdqf .sdadvb.on{border-color:#0D5C63;color:#0D5C63}
+.sdqf .sdadv{margin-top:8px;padding-top:8px;border-top:1px dashed #e1e8eb;display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px 10px}
+.sdqf .sdfi select,.sdqf .sdfi input{width:100%;min-width:0}
+@media (max-width:760px){.sdqf .sdqg{grid-template-columns:repeat(2,minmax(0,1fr))}.sdqf .sdadv{grid-template-columns:repeat(2,minmax(0,1fr))}}
