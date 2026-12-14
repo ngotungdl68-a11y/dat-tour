@@ -1,0 +1,49 @@
+# NESTAR ERP – Ma trận hoàn thiện theo lệnh V5 (14/12/2026)
+
+Nguồn: NESTAR_ERP_Lenh_hoan_thien_lien_thong_va_nghiem_thu_V5.docx (kế thừa MASTER 17, 4 câu lệnh Booking đoàn / nguồn khách, Quản lý phòng – phụ thu).
+Trạng thái: **Đạt** (có test) · **Một phần** · **Chưa làm** · **Blocker** (thiếu quyền / dữ liệu / quyết định).
+Môi trường: cụm 1 đã gộp vào `main` theo yêu cầu chủ doanh nghiệp ngày 14/12/2026 (bỏ bước staging). Nhánh `v5-staging` giữ để đối chiếu.
+
+## Quyết định của chủ doanh nghiệp (14/12/2026)
+| Câu hỏi | Quyết định |
+|---|---|
+| Vé vịnh / vé cảng | Theo V5: gộp vào tab Du thuyền, bỏ 2 tab riêng (thay quyết định lúc 06:03) |
+| Tên nhóm khách | Khách bán lẻ (Lẻ) · Khách CTV giới thiệu (VIP) · Khách công ty đối tác (VIP) |
+| Thu hộ khi chưa có cấu hình kế toán | Chờ kế toán xác minh – vẫn tính trong tiền dịch vụ, không tự loại khỏi doanh thu |
+| Triển khai | Ban đầu chọn staging; 07:27 chủ doanh nghiệp quyết định bỏ staging, đưa thẳng lên production |
+
+## Cụm 1 – Form Tạo Booking (mục 05, 12.3–12.5, 13, 14, 15)
+| ID | Yêu cầu | Route / file | Trạng thái | Test / bằng chứng | Ghi chú / blocker |
+|---|---|---|---|---|---|
+| V5-15.3a | 8 nhóm sản phẩm đúng thứ tự, tự xuống hàng | cartForm · app.js | Đạt | tv5 T18 | Danh mục nhóm dịch vụ "Vé thăm vịnh", "Vé vào cảng" giữ lại |
+| V5-13.2 | Du thuyền: vé NL / TE +/- độc lập; vé vịnh, vé cảng, phụ thu đi kèm tự đề xuất | veForm / veBuild | Đạt | tv5 T18, T21 | Cần giám đốc cấu hình vé đi kèm cho từng sản phẩm tàu |
+| V5-14.3 | Tự động / Chỉnh tay; đổi số khách không ghi đè dòng chỉnh tay; Đồng bộ lại | veSync | Đạt | tv5 T21 | |
+| V5-13.3 | Bỏ tích vé bắt buộc / số vé lệch số khách phải có lý do; lưu lý do trên dòng | veBuild | Đạt | tv5 | Lý do lưu: addonSkip (dòng tàu), adjReason (dòng con) |
+| V5-13.3b | Mua lẻ vé vịnh / cảng, không vé tàu, không trừ quỹ tàu | veForm (veLe) | Đạt | tv5 T19 | Dòng dịch vụ, không gắn lô vé tàu |
+| V5-14.3b | Một lần thêm = một nhóm có ID; bấm đúp không sinh trùng; bỏ vé tàu bỏ luôn dòng con | cartAdd / data-cl rm | Đạt | tv5 T23 | |
+| V5-13.4 | Cấu hình tuyến / cảng / vé đi kèm (bắt buộc, tùy chọn, đã gồm giá) | Danh mục dịch vụ › Du thuyền: vé đi kèm | Đạt | UI + server 403 cho sale | Chưa có ngày hiệu lực / phiên bản cấu hình (chỉ snapshot vào dòng Booking) |
+| V5-12.1/12.2 | Phân loại hạch toán dòng dịch vụ (resale / pass / fee / review), snapshot vào dòng | core.ECON, svcForm | Đạt | tv5api: kế toán đổi được, sale bị ép về cấu hình | Kế toán phải xác nhận phân loại từng vé |
+| V5-12.5 | Tổng: Tổng Booking · Dịch vụ (chờ KT xác minh) · Thu hộ · Thu lần này · Còn phải thu · Cọc tài sản | cartTotHtml | Đạt | tv5 (2.770.000 / thu hộ 250.000) | Nhãn "chờ KT" chỉ hiện cho giám đốc / kế toán |
+| V5-15.5 | Thanh dưới ngoài vùng cuộn: Đóng · Lưu nháp · Block tạm giữ · Xác nhận Booking; Đóng cảnh báo khi giỏ chưa lưu | mFoot | Đạt | tv5b | |
+| V5-12.3 | Lọc liên hoàn Khu vực → Dự án/tòa → Loại → căn trống toàn khoảng; đổi cấp trên reset cấp dưới; giữ giỏ | unitPickV5 | Đạt | tv5b T13 | Khu vực chỉ hiện khi căn đã khai báo "Khu vực" (trường mới ở form căn) |
+| V5-15.6 | Mobile 360/390 không cuộn ngang, thanh dưới gọn | style.css | Đạt | tv5shot ảnh 1536/1366/390/360 | |
+| V5-05 | Tên 3 nhóm khách; trạng thái "Đã thanh toán 100% phí căn" | core / app | Đạt | tblk | |
+| V5-14.6 | Kênh tiếp nhận, nhân sự, ghi chú… thu gọn | cartForm | Đạt (đợt trước) | tpay | |
+
+## Chưa làm trong cụm này (để cụm sau)
+| ID | Yêu cầu | Trạng thái | Ghi chú |
+|---|---|---|---|
+| V5-12.7 | Sổ thu hộ, loại thu hộ khỏi P&L / hóa đơn công ty, đối soát đơn vị thụ hưởng | Chưa làm | Cần kế toán chốt phân loại trước |
+| V5-14.5 | Phân bổ một khoản chuyển tiền theo dòng dịch vụ / thu hộ / cọc tài sản | Một phần | Cọc Booking + cọc tài sản đã tách; chưa tách thu hộ |
+| V5-04 | Bảng quỹ Voucher/Commit đủ cột (giữ nội bộ, đã xác nhận chưa dùng…) | Một phần | Có Đã dùng / giữ / còn |
+| V5-13.4b | Cấu hình theo ngày hiệu lực, nhiều tuyến / cảng / tàu, cảnh báo trùng quy tắc | Chưa làm | |
+| V5-14.7 | Đối soát chủ nhà theo mẫu V4 | Chưa rà soát | |
+| V5-07/08/10 | Liên thông 10 phân hệ, T01–T32 đầy đủ | Đang làm theo cụm | |
+
+## Kiểm thử đã chạy (cụm 1)
+- tv5 (17/17), tv5b (10/10), tv5shot (4 kích thước), tv5api (quyền máy chủ), tpay, tsrc, tbk, tps, tsd_*, tblk, tm17, tw2 (mọi màn hình × vai trò, 0 lỗi).
+- Test cũ báo lệch chỉ do đổi chữ theo yêu cầu (tsrc/tgrp: nhãn ô căn; tblk: "đang ở vẫn hiện thanh toán"; tcart: bộ chọn #bkq cũ).
+
+## Rollback
+- Staging dùng CSDL riêng `nestar_staging`, không ảnh hưởng dữ liệu thật.
+- Production: đã gộp vào `main`; triển khai bằng `nestar-update`. Quay lại: `git revert` commit gộp + `nestar-update`; dữ liệu mới chỉ thêm trường (area, addons, econ…) nên bản cũ vẫn đọc được.
