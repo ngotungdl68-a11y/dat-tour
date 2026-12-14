@@ -705,3 +705,7 @@ details.lmore{margin-top:6px}details.lmore>summary{cursor:pointer;font-size:12.5
 .redt td:last-child{width:34px;text-align:center}.redw>.btn{margin-top:6px}
 @media (max-width:760px){.sdfa{margin-left:0;width:100%}.sdfa .btn,.sdfa .p9btn{flex:1}}
 .sheet:has(.redw){width:min(1000px,100%)}.redt input[type=number]{min-width:96px}
+/* Nút Khách sạn / Du thuyền mới: cùng hàng với ô lọc, căn đáy theo ô nhập */
+.sdfg .sdfa{grid-column:-3/-1;grid-row:1;justify-self:end;align-self:end;flex-wrap:nowrap;margin-left:0}
+.sdfg .sdfa .btn,.sdfg .sdfa .p9btn{height:40px;min-height:40px;padding:0 14px;white-space:nowrap;display:inline-flex;align-items:center;font-size:14px}
+@media (max-width:760px){.sdfg .sdfa{grid-column:1/-1;grid-row:auto;justify-self:stretch}}
