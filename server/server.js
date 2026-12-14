@@ -224,6 +224,8 @@ async function applyPatch(u, p) {
         if (k === 'cancels' && add.some(x => x.override) && u.role !== 'gd') throw new HttpErr(403, 'Xử lý hủy theo thỏa thuận riêng cần giám đốc.');
         if (k === 'payments' && add.some(x => x.transfer) && !PAY_ROLES.includes(u.role)) throw new HttpErr(403, 'Chỉ giám đốc, kế toán được chuyển cọc.');
       }
+      // Phụ thu: chỉ giám đốc được miễn giảm / điều chỉnh khoản đã ghi (lưu trước – sau, lý do ở phía ứng dụng)
+      if (u.role !== 'gd') { const oS = new Map((old.surcharges || []).map(x => [x.id, x])); for (const l of nw.surcharges || []) { const o = oS.get(l.id), waived = (+l.discount || 0) > 0 || l.waiver; if (!o ? waived : ((+l.discount || 0) !== (+o.discount || 0) || (+l.price || 0) !== (+o.price || 0) && (l.status || 'Hiệu lực') === 'Hiệu lực' && o.status === 'Hiệu lực')) throw new HttpErr(403, 'Chỉ giám đốc được miễn giảm / điều chỉnh phụ thu ' + (l.name || '') + '.'); } }
       // Block tạm giữ căn: gia hạn theo quyền (kinh doanh 1 lần, tối đa số giờ giữ chỗ cấu hình; còn lại giám đốc)
       const extN = L => (L || []).filter(x => x && x.what === 'Gia hạn').length;
       if (old.id && extN(nw.holdLog) > extN(old.holdLog) && u.role !== 'gd') {
@@ -347,7 +349,8 @@ async function applyPatch(u, p) {
         if (+n.amount !== N.surCalc(n)) throw new HttpErr(400, 'Thành tiền phụ thu không khớp cách tính.');
         if ((n.status || 'Hiệu lực') === 'Hủy') throw new HttpErr(409, 'Không lập khoản phụ thu ở trạng thái hủy.');
         const s = n.code ? cat.find(x => x.id === n.code) : null; if (n.code && !s) throw new HttpErr(400, 'Mã phụ thu không có trong danh mục.');
-        const outPolicy = !s || +n.price !== grpPrice(s, nw.group);
+        const exp = N.surExpectedPrice(db, n, nw); // phụ thu tự tính / nhận sớm – trả muộn / theo %: máy chủ tính lại để đối chiếu
+        const outPolicy = (n.auto || n.el) ? (exp == null || +n.price !== +exp) : exp != null ? +n.price !== +exp : (!s || +n.price !== grpPrice(s, nw.group));
         const lim = (db.approvalSettings || {}).psLimit, inLim = s && N.psWithin(lim, u.role, N.surCalc({ ...n, price: grpPrice(s, nw.group), discount: 0 }), +n.amount); // trong hạn mức miễn giảm do công ty cấu hình
         if ((n.status || 'Hiệu lực') === 'Hiệu lực' && outPolicy && u.role !== 'gd' && !inLim) throw new HttpErr(403, 'Phụ thu ngoài danh mục hoặc khác bảng giá cần giám đốc duyệt.'); }
     }
