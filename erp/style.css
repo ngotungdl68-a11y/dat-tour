@@ -695,3 +695,5 @@ details.lmore{margin-top:6px}details.lmore>summary{cursor:pointer;font-size:12.5
 .sdqf .sdqg.v6{grid-template-columns:repeat(6,minmax(0,1fr))}
 @media (max-width:1200px){.sdqf .sdqg.v6{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:760px){.sdqf .sdqg.v6{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.sdqf .sdqa{margin-top:6px}.sdqf .sdadv{border-top:0;padding-top:0;margin-top:8px}
+.sdqf .sdadvb{border:0;background:none;padding:4px 2px;color:#0D5C63;font-weight:600;font-size:13px}.sdqf .sdadvb.on{border:0}
