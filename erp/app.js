@@ -189,6 +189,9 @@ document.addEventListener('click', e => { const b = e.target.closest && e.target
 function closeModal() { $('modal').hidden = true; onOk = null; if (stale) reload().catch(() => {}); }
 $('sheet').addEventListener('submit', async e => { e.preventDefault(); if (!onOk) return closeModal(); const f = Object.fromEntries(new FormData($('sheet'))); $('sheet').querySelectorAll('input[type=checkbox]').forEach(c => f[c.name] = c.checked); const ok = $('mOk'); ok.disabled = true; let r; try { r = await onOk(f); } finally { ok.disabled = false; } if (typeof r === 'string') $('mErr').textContent = r; else { $('modal').dataset.lock = ''; closeModal(); } });
 $('modal').addEventListener('click', e => { if (e.target.id === 'modal' && !$('modal').dataset.lock) closeModal(); });
+// Tắt gợi ý tự điền của trình duyệt (chữ từng gõ ở trang khác) trên mọi ô nhập của ERP, trừ ô đăng nhập; danh sách gợi ý của ERP (datalist) vẫn giữ
+const noAuto = e => { const t = e.target; if (!t || !t.matches || !t.matches('input, textarea') || t.closest('#lf') || t.type === 'password' || t.hasAttribute('data-ac')) return; if (t.getAttribute('autocomplete') !== 'off') t.setAttribute('autocomplete', 'off'); };
+document.addEventListener('pointerdown', noAuto, true); document.addEventListener('focusin', noAuto, true);
 document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[role=button][data-act]')) { e.preventDefault(); e.target.click(); } });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('modal').hidden && !$('modal').dataset.lock) closeModal(); if (e.key === 'Enter' && e.target.matches('tr.click')) e.target.click(); });
 const field = (name, label, type = 'text', val = '', o = {}) => type === 'select' ? `<label class="${o.full ? 'full' : ''}">${esc(label)}<select name="${name}" ${o.req ? 'required' : ''}>${o.options}</select></label>`
