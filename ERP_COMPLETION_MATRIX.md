@@ -44,6 +44,21 @@ Môi trường: cụm 1 đã gộp vào `main` theo yêu cầu chủ doanh nghi�
 | P16-4b | Căn vận hành hộ: phần hủy chia chủ nhà | core extrasForUnit (có sẵn) | Giữ nguyên | trecon |
 | P16-10 | Cảnh báo quá hạn hoàn khách / NCC chưa hoàn | — | Chưa làm | Hiện theo dõi ở tab Hủy & hoàn tiền |
 
+## Cụm 3 – V6 (bộ lọc, menu theo bộ phận, Timeline, Vé tàu & Du thuyền)
+| ID | Yêu cầu V6 | Trạng thái | Test / ghi chú |
+|---|---|---|---|
+| V6-03/12.3/15.3 | Bỏ ô Khu vực; Dự án/Tòa → Loại căn → Tìm mã căn → căn trống toàn khoảng; đổi dự án làm mới loại, giữ giỏ | Đạt | tv5b (T01, T13). Trường “Khu vực” trong hồ sơ căn giữ lại, không dùng để lọc |
+| V6-03/20 | Đổi nhãn tab “Vé tàu & Du thuyền” (sơ đồ + Tạo Booking) | Đạt | tv5 |
+| V6-20 | Quỹ chỉ Voucher / Commit; khả dụng = hạn mức − đã trừ − giữ nội bộ − xác nhận chưa trừ | Đạt sẵn | Form hợp đồng vé chỉ có Voucher/Commit; tkcStat left = qty − used − held (xác nhận đã trừ ngay khi Booking xác nhận nên “xác nhận chưa trừ” = 0) |
+| V6-17 | 7 tiêu đề phân khu không bấm + “Dành cho Chủ nhà / Cổng chủ nhà” dưới nhóm 10; mô tả nhóm theo V6; Thu gọn ẩn mô tả, Đầy đủ hiện; mở nhóm mới tự thu nhóm trước; ẩn phân khu không có menu | Đạt | tm6 (T36). Thay quyết định 13/12 “Thu gọn vẫn hiện mô tả” theo V6 |
+| V6-18 | Chủ nhà chỉ thấy Cổng chủ nhà; màn hình mặc định: GĐ Dashboard, Sale/Quản gia Quản lý phòng, KT Thu chi, Chủ nhà Cổng chủ nhà | Đạt | tm6. Không cấp quyền mới cho Quản gia vào cổng chủ nhà |
+| V6-18 | Vai trò “Quản lý nguồn cung”, “Cổ đông” riêng, ô “Xem dưới góc nhìn” | Blocker | Hệ thống chưa có vai trò Quản lý nguồn cung; cổ đông đang là “Thành viên góp vốn”. Cần chủ doanh nghiệp xác nhận ma trận quyền trước khi tạo |
+| V6-19 | Timeline Tuần/Tháng dải liên tục [nhận, trả), nhãn Đang ở / Đã cọc / TT 100% / Block / Đã xác nhận / Bảo trì, không lặp tiền từng ngày, ghim cột mã căn & tiêu đề ngày, bấm ô trống tạo Booking | Đạt | tsd_*, ảnh tuần. Giờ nhận/trả và khoảng chuẩn bị cùng ngày chưa vẽ riêng (dải tính theo đêm) |
+| V6-19 | Thống kê theo tập căn đã lọc, kinh doanh tách vận hành, Ngoại lệ, đối chiếu tổng | Đạt (cụm trước) | tblk, trc |
+| V6-03 | Bộ lọc nhanh 4 ô luôn hiện, bộ lọc mở rộng thu gọn mặc định | Một phần | Bộ lọc hiện có đủ ô (không có Khu vực) nhưng chưa tách nhanh/mở rộng |
+| V6-20.1 | Sale Admin tự gợi ý là người tạo; thông tin bổ sung thu gọn | Đạt | |
+| V6-T39 | Chủ nhà A không xem được B qua API/URL/export | Giữ như cũ | Máy chủ đã lọc theo vai trò chủ nhà; chưa chạy lại test riêng đợt này |
+
 ## Chưa làm trong cụm này (để cụm sau)
 | ID | Yêu cầu | Trạng thái | Ghi chú |
 |---|---|---|---|
