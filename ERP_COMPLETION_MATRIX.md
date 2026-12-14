@@ -59,6 +59,17 @@ Môi trường: cụm 1 đã gộp vào `main` theo yêu cầu chủ doanh nghi�
 | V6-20.1 | Sale Admin tự gợi ý là người tạo; thông tin bổ sung thu gọn | Đạt | |
 | V6-T39 | Chủ nhà A không xem được B qua API/URL/export | Giữ như cũ | Máy chủ đã lọc theo vai trò chủ nhà; chưa chạy lại test riêng đợt này |
 
+## Cụm 4 – Tối ưu Tạo Booking (yêu cầu 14/12 10:21)
+| Yêu cầu | Trạng thái | Ghi chú |
+|---|---|---|
+| “Chi tiết Booking”, bỏ “Giỏ trống”, bấm căn là thêm, chọn nhiều căn, bấm lại để bỏ | Đạt | tbk6 |
+| Dự án → Loại căn · hướng nhìn → ngày → căn phù hợp; không Khu vực, không ô tìm mã; chỉ loại dự án đang có | Đạt | Hướng nhìn lấy từ trường mới “Hướng nhìn” của hồ sơ căn (trống thì không hiện); không tạo dữ liệu giả |
+| Ưu tiên trống đã dọn → trống chưa dọn → Block (người giữ, hạn, không chọn được) ; chống bán trùng | Đạt | tbk6 |
+| Giá tự lấy, hiện đơn giá/đêm và tổng trên thẻ; thiếu giá cảnh báo, không bán giá 0 | Đạt một phần | Bảng giá hiện tại tính theo nhóm giá Lẻ/VIP, ngày thường/cuối tuần/mùa/lễ và hệ số loại căn; chưa có giá riêng theo dự án và hướng nhìn → cần chủ doanh nghiệp duyệt bảng giá trước khi đổi công thức |
+| Thông tin khách: Đi lẻ/đoàn, tên/đại diện, ĐT, tên đoàn, nguồn khách, Sale Admin; kênh tiếp nhận và trường ít dùng thu gọn | Đạt | Người lớn / trẻ em nhập theo từng căn ở cột trái |
+| Thanh toán: tổng phí, đã nhận trước, cọc/thanh toán lần này, còn phải thu khi nhận căn, cọc tài sản khi nhận căn & hoàn sau Check-out | Đạt | Tiền chỉ ghi khi có phiếu thu |
+| Mở từ sơ đồ / Timeline tự điền và tự thêm căn | Đạt | tpre |
+
 ## Chưa làm trong cụm này (để cụm sau)
 | ID | Yêu cầu | Trạng thái | Ghi chú |
 |---|---|---|---|
