@@ -415,6 +415,11 @@ async function applyPatch(u, p) {
     let P = { colls, config: p.config || {}, log: p.log || [] };
     for (const [a, b] of Object.entries(remap)) P = deepReplace(P, a, b);
     // CTV: chỉ booking của mình, trạng thái giữ chỗ, giá tính lại theo bảng giá CTV
+    // V5-16.7: hủy có tổn thất do người không phải giám đốc lập phải chờ giám đốc duyệt; chỉ giám đốc đổi kết quả duyệt
+    if (u.role !== 'gd') for (const up of P.colls.bookings?.upsert || []) { const old = db.bookings.find(x => x.id === up.item.id), oc = new Map(((old || {}).cancels || []).map(c => [c.id, c]));
+      for (const c of up.item.cancels || []) { const prev = oc.get(c.id), loss = (+c.supplierCost || 0) + (+c.compensation || 0) - (+c.forfeited || 0) - (+c.extraDue || 0);
+        if (!prev) { if (loss > 0) c.apv = 'Chờ duyệt'; else if (c.apv && c.apv !== 'Chờ duyệt') delete c.apv; }
+        else if ((prev.apv || '') !== (c.apv || '')) throw new HttpErr(403, 'Chỉ giám đốc duyệt / từ chối hủy có tổn thất (dùng màn hình Phê duyệt).'); } }
     // Phân loại hạch toán dòng dịch vụ: chỉ giám đốc / kế toán được đặt khác cấu hình danh mục; dòng cũ giữ phân loại đã ghi (không hồi tố)
     if (internal && !PAY_ROLES.includes(u.role)) for (const up of P.colls.bookings?.upsert || []) { const old = db.bookings.find(x => x.id === up.item.id), oi = new Map(((old || {}).items || []).map(x => [String(x.uid), x]));
       for (const i of up.item.items || []) if (i.kind === 'service') { const prev = oi.get(String(i.uid)); if (prev && prev.product === i.product) { if ((prev.econ || 'resale') !== (i.econ || 'resale')) i.econ = prev.econ; } else i.econ = N.econDefault(N.svcById(db, i.product)); } }
