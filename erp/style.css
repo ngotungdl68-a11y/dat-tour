@@ -817,7 +817,7 @@ details.lmore{margin-top:6px}details.lmore>summary{cursor:pointer;font-size:12.5
 .pgx+.pgx{margin-top:4px}
 .pgx>.pgl{flex:0 0 46px;font-size:11.5px;font-weight:700;color:#0D5969;white-space:nowrap}
 .pgx .mz,.pgx>input{flex:1;min-width:0}
-.pg-on-le .pgx[data-gk=le],.pg-on-vip .pgx[data-gk=vip],.pg-on-dt .pgx[data-gk=dt],.pg-on-ad .pgx[data-gk=ad]{display:flex}
+.pg-on-le .pgx[data-gk=le],.pg-on-vip .pgx[data-gk=vip],.pg-on-dt .pgx[data-gk=dt],.pg-on-ad .pgx[data-gk=ad],.pg-on-ny .pgx[data-gk=ny]{display:flex}
 .pg-one .pgx>.pgl{display:none}
 .plmx .pgx .mz .mzv{min-width:96px}
 [data-red=rw] .redt select,[data-red=pk] .redt select{min-width:118px}
@@ -848,3 +848,4 @@ details.lmore{margin-top:6px}details.lmore>summary{cursor:pointer;font-size:12.5
 .cmpt th,.cmpt td{white-space:nowrap;font-size:12.5px}
 .cmpt th.cg{text-align:center;border-bottom:1px solid #D0D5DD}
 .cmpt .new{background:#EEF6F2}
+.pgx[data-gk=ny] .pgl{color:#7A4B00}
