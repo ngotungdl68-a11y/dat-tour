@@ -1054,3 +1054,43 @@ details.plsec[open]>summary::before{transform:rotate(90deg)}
 .pl-unit .plps input.plmoney,.pl-unit .plps [data-red=ps] td input.plmoney{font-size:16px;font-weight:600;height:28px}
 @media(max-width:900px){.pl-unit .plg{min-width:880px}.pl-unit .plg2{min-width:620px}.pl-unit .plps [data-red=ps]{overflow-x:auto}.pl-unit .plps [data-red=ps] .redt{min-width:820px}}
 .bgtop .bgnew{margin-left:auto;align-self:flex-end}
+/* 20261215v: chữ to, thoáng như form trên ERP thật; sửa nhãn mùa dính nhau, cột Đơn vị lệch, chữ bị mũi tên đè */
+.pl-unit .plunitbox{padding:12px 20px 16px}
+.pl-unit .plh{font-size:22px}
+.pl-unit .plu5{gap:8px 22px}
+.pl-unit .plu5 label,.pl-unit .pl4 label{font-size:16.5px;gap:6px}
+.pl-unit .plu5 select,.pl-unit .plu5 input,.pl-unit .pl4 input,.pl-unit .pl4 select{height:40px;min-height:40px;font-size:17px}
+.pl-unit .plro{padding-right:32px!important;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+.pl-unit .plro::placeholder{color:#8a9aa0}
+.pl-unit .pl4{margin:12px 0}
+.pl-unit .plst::after{bottom:15px}
+.pl-unit details.plss{padding:10px 18px}
+.pl-unit details.plss>summary,.pl-unit details.plps>summary{font-size:22px}
+.pl-unit #plSsN,.pl-unit .plps #plPsN{font-size:17px}
+.pl-unit #plSChips{display:inline-flex;flex-wrap:wrap;gap:8px;margin-left:4px}
+.pl-unit .plchip{font-size:16px;padding:4px 14px;line-height:1.2}
+.pl-unit .plgh{margin:16px 0 8px}
+.pl-unit .plg thead th{font-size:17px;padding:10px 8px}
+.pl-unit .plg thead th small{font-size:17px}
+.pl-unit .plg tbody th{font-size:19px;padding-left:20px;width:170px}
+.pl-unit .plg th,.pl-unit .plg td{padding:4px 12px;vertical-align:middle}
+.pl-unit .plg tbody tr:first-child td,.pl-unit .plg tbody tr:first-child th{padding-top:10px}
+.pl-unit .plg tbody tr:last-child td,.pl-unit .plg tbody tr:last-child th{padding-bottom:10px}
+.pl-unit input.plmoney{height:38px;min-height:38px;font-size:17px;border-radius:6px;padding:2px 12px}
+.pl-unit .plg2 td{padding:4px 28px}
+.pl-unit .plhs{font-size:20px}
+.pl-unit details.plps{padding:10px 0 14px}
+.pl-unit details.plps>summary{padding:0 18px}
+.pl-unit .plps [data-red=ps] thead th{font-size:17px;padding:10px 12px}
+.pl-unit .plps [data-red=ps] td{vertical-align:middle;padding:4px 12px}
+.pl-unit .plps [data-red=ps] td input:not(.plmoney),.pl-unit .plps [data-red=ps] td select[data-k=unit],.pl-unit .plps input.plmoney,.pl-unit .plps [data-red=ps] td input.plmoney{height:38px;min-height:38px;font-size:17px;line-height:1.2;margin:0;box-sizing:border-box}
+.pl-unit .plps [data-red=ps] td select[data-k=unit]{padding:2px 8px}
+.pl-unit .plps .redw>.btn[data-red-add=ps]{font-size:17px;padding:9px 18px}
+#mFoot:has(.plnext) .btn{font-size:19px;padding:11px 26px;min-width:120px}
+.pl-form #mTitle{font-size:28px}.pl-form #mTitle .plidchip{font-size:19px;padding:5px 16px}
+.sh .plhdrbtn{font-size:16px;padding:9px 18px}
+@media(max-width:900px){.pl-unit .plh,.pl-unit details.plss>summary,.pl-unit details.plps>summary{font-size:19px}.pl-unit .plg tbody th{font-size:16px;width:120px;padding-left:12px}.pl-unit .plg thead th,.pl-unit .plg thead th small{font-size:15px}.pl-form #mTitle{font-size:21px}.pl-form #mTitle .plidchip{font-size:15px}.sh .plhdrbtn{font-size:12px;padding:5px 8px}.pl-unit .plg{min-width:940px}}
+@media(max-width:760px){#mFoot:has(.plnext) .btn{font-size:14px;min-width:0;padding:10px 6px}}
+.pl-unit .plg td input.plmoney{height:38px;min-height:38px;font-size:17px}
+.pl-form #mTitle{font-size:25px;flex-wrap:nowrap;white-space:nowrap;min-width:0}.pl-form #mTitle .plidchip{font-size:17px;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:900px){.pl-form #mTitle{flex-wrap:wrap;white-space:normal}}
