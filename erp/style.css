@@ -881,3 +881,107 @@ details.lmore{margin-top:6px}details.lmore>summary{cursor:pointer;font-size:12.5
 .cbcost{margin:4px 0}.cbcost summary{font-size:12px;cursor:pointer;padding:2px 8px}
 .sur-row output.sur-amt{display:block;padding:9px 10px;border:1px dashed var(--line,#dfe7e9);border-radius:8px;font-weight:700;font-variant-numeric:tabular-nums;background:#f7fafa}
 .sur-adv{margin-top:4px}
+/* 20261215p: bảng giá theo từng căn */
+.plmode{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;padding:10px 12px;border:1px solid var(--line,#dfe7e9);border-radius:10px;margin:0 0 10px;background:#f7fafa}
+.plmode label{display:flex;gap:6px;align-items:center;font-weight:500}
+.pluh{border:1px solid #cfe0e3;border-radius:10px;padding:10px 12px;margin:0 0 10px;background:#f2f8f9}
+.plui{margin:0;font-size:13px;line-height:1.5}
+.plmode label{flex:0 1 auto}.plmode input[type=radio]{width:18px;height:18px;min-height:0;padding:0;margin:0;flex:0 0 18px;box-shadow:none}
+/* 20261215q: form giá một căn gọn, không cuộn ngang ở 1366px */
+.pl-unit [data-red=rw] .pgx>.pgl{flex:0 0 52px;font-size:11.5px}
+.pl-unit [data-red=rw] .pgx .mz{flex:0 0 128px;width:128px}
+.pl-unit [data-red=rw] .pgx{gap:6px}
+.pl-unit [data-red=rw] select[data-k=season]{min-width:130px;width:130px}
+.pl-unit [data-red=pk] .pgx .mz{flex:0 0 160px;width:160px}
+.plmode-alt{opacity:.85;font-size:13px}
+.plcp{display:flex;gap:8px;align-items:flex-start;margin:6px 0;font-weight:400}.plcp input{width:18px;height:18px;flex:0 0 18px;margin-top:2px}
+/* 20261215r: Thiết lập bảng giá căn hộ (theo mẫu) */
+.plidchip{display:inline-block;margin-left:10px;padding:3px 10px;border-radius:8px;background:#e3eef0;color:#0C3D47;font-size:13px;font-weight:600;vertical-align:middle}
+.plsec{border:1px solid #dbe6e8;border-radius:10px;padding:10px 12px;margin:0 0 10px;background:#fff}
+.plunitbox{background:#f2f8f9;border-color:#cfe0e3}
+.plsech{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;justify-content:space-between}
+.plh{margin:2px 0 8px;font-size:16px;color:#0C3D47;display:flex;align-items:center;gap:8px}.plic{color:#0E6170;font-size:15px}
+.plu5{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.plu5 label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600;min-width:0}
+.plu5 select,.plu5 input{width:100%;min-width:0}
+.plro{background:#f4f7f8!important;color:#22343a;cursor:default}
+.plsunit .plmode,.plunitbox .plmode{border:0;background:none;padding:0;margin:0;font-size:13px}
+details.plsec>summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:15px}
+details.plsec>summary::-webkit-details-marker{display:none}
+details.plsec>summary::before{content:'›';display:inline-block;transition:transform .15s;font-size:18px;color:#0E6170;width:12px}
+details.plsec[open]>summary::before{transform:rotate(90deg)}
+.plsh{font-weight:700;color:#0C3D47}.plsecb{margin-top:8px}
+.plchip{font-size:12px;padding:2px 8px;border-radius:999px;background:#fdecea;color:#a33}.plchip.c1{background:#e8f1fd;color:#1f5aa6}.plchip.c2{background:#eaf7ee;color:#1b7f4b}.plchip.c3{background:#fff4e0;color:#8a5a00}
+.plstab{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
+.plstab button{border:1px solid #cfe0e3;background:#f7fafa;border-radius:999px;padding:5px 12px;font-size:13px;cursor:pointer}
+.plstab button.on{background:#0C3D47;color:#fff;border-color:#0C3D47}
+.plgw{overflow-x:auto;border:1px solid #e3ecee;border-radius:8px;margin:0 0 10px}
+.plg{border-collapse:collapse;width:100%;min-width:720px;table-layout:fixed}
+.plg th,.plg td{padding:4px 6px;border-bottom:1px solid #edf2f3;vertical-align:middle}
+.plg thead th{background:#eef3f4;font-size:13px;text-align:center;font-weight:700;color:#22343a}
+.plg thead th:first-child{text-align:left;width:120px}
+.plg thead th small{display:block;font-weight:400;color:#5b6f76;font-size:11.5px}
+.plg tbody th{text-align:left;font-size:14px;width:120px}
+.plg .g-ny{color:#9a4a00}.plg .g-le,.plg .g-vip,.plg .g-dt{color:#0C3D47}
+.plnony{display:block;font-size:11px;font-weight:500;color:#B42318}
+.plg td .mz{width:100%}.plg td .mzv{width:100%;min-width:0;text-align:right}
+.plg2{min-width:560px}
+#mFoot .plnext{background:#0C3D47;color:#fff}
+#mFoot:has(.plnext) #mOk{background:#fff;color:#0C3D47;border:1px solid #0C3D47}
+#mFoot:has(.plnext) #mOk:disabled,#mFoot .plnext:disabled{opacity:.6;cursor:wait}
+@media(max-width:900px){.plu5{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.plu5{grid-template-columns:1fr}}
+.plg tbody th{position:sticky;left:0;background:#fff;z-index:1}.plg thead th:first-child{position:sticky;left:0;z-index:2}
+/* 20261215s: Thiết lập bảng giá căn hộ — khớp ảnh mẫu (gọn, mật độ cao) */
+.sh:has(.plhdrbtn){gap:10px}.sh .plhdrbtn{margin-left:auto;font-size:13px;padding:6px 12px;display:inline-flex;gap:6px;align-items:center;border:1px solid #cfdadd;background:#fff;color:#22343a}
+.sh .plhdrbtn+.iconbtn{margin-left:4px}
+#mTitle .plidchip{background:#e6eef0;color:#22343a;font-weight:600;border-radius:8px;padding:3px 10px;font-size:13px}
+.pl-unit .plsec{padding:8px 12px;margin:0 0 8px;border-radius:8px}
+.pl-unit .plunitbox{padding:8px 12px 10px}
+.pl-unit .plh{font-size:15px;margin:0 0 6px}
+.pl-unit .plic{font-size:14px;color:#0E6170;width:16px;display:inline-block;text-align:center}
+.pl-unit .plu5{gap:8px 14px}
+.pl-unit .plu5 label,.pl-unit .pl4 label,.pl-unit .plnote label{font-size:12.5px;font-weight:700;color:#22343a;gap:3px}
+.pl-unit .plu5 select,.pl-unit .plu5 input,.pl-unit .pl4 input,.pl-unit .pl4 select{height:34px;min-height:34px;padding:4px 10px;font-size:14px;border-radius:6px}
+.pl-unit .plro{background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%2322343a' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 10px center!important;color:#22343a;border:1px solid #d5dfe2}
+.pl-unit .pl4{display:grid;grid-template-columns:1.4fr 1.2fr 1fr 1fr;gap:8px 14px;margin:0 0 8px}
+.pl-unit .pl4 label{display:flex;flex-direction:column;min-width:0}
+.pl-unit .plst{position:relative}.pl-unit .plst select{padding-left:26px}
+.pl-unit .plst::after{content:'';position:absolute;left:11px;bottom:13px;width:9px;height:9px;border-radius:50%;background:#b8c3c7}
+.pl-unit .plst[data-st="Áp dụng"]::after{background:#1B7F4B}.pl-unit .plst[data-st="Ngừng"]::after{background:#B42318}
+.pl-unit details.plsec>summary{font-size:14.5px;gap:8px}
+.pl-unit details.plsec>summary::after{content:'';margin-left:auto;width:10px;height:10px;border-right:2px solid #22343a;border-bottom:2px solid #22343a;transform:rotate(45deg);margin-top:-4px}
+.pl-unit details.plsec[open]>summary::after{transform:rotate(225deg);margin-top:4px}
+.pl-unit .plss>summary .mute,.pl-unit .plps>summary .mute{font-size:13px}
+.pl-unit .plsub{display:none}
+.pl-unit .plchip{font-size:12px;padding:1px 8px}
+.pl-unit .plgrid{margin:4px 0 8px}
+.pl-unit .plgh{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:6px 0 4px}.pl-unit .plgh .plh{margin:0}
+.pl-unit .plstab{margin:0 0 0 auto}.pl-unit .plstab button{padding:3px 10px;font-size:12.5px}
+.pl-unit .plhs{font-weight:400;font-size:13.5px;color:#22343a}
+.pl-unit .plgw{border:1px solid #dfe7e9;border-radius:6px;margin:0 0 8px}
+.pl-unit .plg{min-width:700px}
+.pl-unit .plg th,.pl-unit .plg td{padding:2px 6px;border-bottom:1px solid #eef3f4}
+.pl-unit .plg thead th{background:#eaeff1;font-size:12.5px;padding:5px 6px;line-height:1.2}
+.pl-unit .plg thead th small{font-size:11px;color:#22343a}
+.pl-unit .plg tbody th{font-size:13.5px;font-weight:700;width:110px;padding-left:12px}
+.pl-unit .plg .g-ny{color:#B5530C}.pl-unit .plg .g-le,.pl-unit .plg .g-vip,.pl-unit .plg .g-dt{color:#0C5A66}
+.pl-unit .plg td .mz,.pl-unit .plg td input{height:28px;min-height:28px}
+.pl-unit .plg td .mzv{height:28px;min-height:28px;padding:2px 6px;font-size:13.5px;font-weight:600;border-radius:5px}
+.pl-unit .plg td .mzs{font-size:12px}
+.pl-unit .plg2 td{padding:2px 18px}
+.pl-unit .plps .plsecb>p.mute{display:none}
+.pl-unit .plps [data-red=ps] thead th{background:#eaeff1;font-size:12.5px;color:#22343a;font-weight:700}
+.pl-unit .plps [data-red=ps] td input,.pl-unit .plps [data-red=ps] td select{height:28px;min-height:28px;font-size:13px;padding:2px 8px}
+.pl-unit .plps [data-red=ps] td select[data-k=unit]{border-color:transparent;background-color:transparent;box-shadow:none}
+.pl-unit .plps [data-red=ps] td select[data-k=unit]:hover,.pl-unit .plps [data-red=ps] td select[data-k=unit]:focus{border-color:#d5dfe2}
+.pl-unit .plps [data-red-add=ps]{border:1px solid #2a8a8f;color:#0C5A66;background:#fff;border-radius:6px;padding:5px 12px;font-size:13px}
+.pl-unit .plnote{margin:4px 0}
+#mFoot:has(.plnext) .btn{min-width:88px;padding:8px 16px}
+#mFoot:has(.plnext) [data-act=close].btn{background:#fff;border:1px solid #cfd8db;color:#22343a}
+#mFoot:has(.plnext) #mOk{border-color:#2a8a8f;color:#0C5A66}
+@media(max-width:900px){.pl-unit .pl4{grid-template-columns:1fr 1fr}}
+.pl-unit details.plps>summary::before{content:none}
+.pl-unit .plps [data-red=ps] td select[data-k=unit]{-webkit-appearance:none;appearance:none;background-image:none}
+.pl-unit .plps [data-red=ps] td select[data-k=unit]:hover,.pl-unit .plps [data-red=ps] td select[data-k=unit]:focus{-webkit-appearance:auto;appearance:auto}
+@media(max-width:760px){#mFoot:has(.plnext){display:flex!important;flex-wrap:nowrap;gap:8px}#mFoot:has(.plnext) .btn{flex:1 1 0;min-width:0;padding:9px 6px;font-size:13px;white-space:normal;line-height:1.2}#mFoot:has(.plnext) .plnext{flex:1.6 1 0}.sh .plhdrbtn{font-size:12px;padding:5px 8px;white-space:normal;max-width:150px;line-height:1.2}}

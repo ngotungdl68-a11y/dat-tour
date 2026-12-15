@@ -253,7 +253,8 @@
     return 100 + (r.view ? 1 : 0); };
   const plPick = (L, u, rt, vw, ss) => { let best = null, bs = -1; for (const r of L) { const sc0 = plRowScore(r, u, rt, vw); if (sc0 < 0) continue; const se = r.season || ''; if (se && se !== (ss || '')) continue; const sc = sc0 * 10 + (se ? 1 : 0); if (sc > bs) { bs = sc; best = r; } } return best; };
   const plRowCan = (l, rt, vw, ss, u) => plPick(l.rows || [], u, rt, vw, ss);
-  const plCanList = (db, u, d, group) => plActive(db, unitPCat(u), group, d, l => !l.partner || l.partner === u.building);
+  // Bảng giá theo từng căn (unitId) được ưu tiên cho đúng căn đó và không bao giờ áp cho căn khác; không có thì dùng bảng chung theo loại căn
+  const plCanList = (db, u, d, group) => plActive(db, unitPCat(u), group, d, l => (!l.partner || l.partner === u.building) && l.unitId === u.id) || plActive(db, unitPCat(u), group, d, l => (!l.partner || l.partner === u.building) && !l.unitId);
   function plNightCan(db, l, u, d) {
     const ss = plSeason(l, d), hol = plHoliday(l, d), rt = unitRType(db, u), vw = unitPView(db, u), r = plRowCan(l, rt, vw, ss ? ss.name : '', u), w = dow(d);
     const lbl = u.id + ' · ' + rt + (vw ? ' · ' + vw : '') + (ss ? ' · ' + ss.name : '');
@@ -262,11 +263,11 @@
     const p = w === 5 && +r.fri ? +r.fri : w === 6 && +r.sat ? +r.sat : w === 0 && +r.sun ? +r.sun : +r.wd; // T6, T7, CN để trống = dùng giá ngày thường
     return p > 0 ? { d, p, kind: w === 5 && +r.fri ? 'T6' : w === 6 && +r.sat ? 'T7' : w === 0 && +r.sun ? 'CN' : 'Ngày thường' } : { d, p: 0, missing: 'Thiếu giá ngày thường cho ' + lbl };
   }
-  // Gói cuối tuần 2 đêm (T6–T7 hoặc T7–CN) = tổng giá 2 đêm; không chồng lấn; đêm không ghép cặp dùng giá lẻ; có ngày lễ trong cặp thì không áp gói
+  // Gói 2 đêm (T5–T6, T6–T7 hoặc T7–CN) = tổng giá 2 đêm; không chồng lấn; đêm không ghép cặp dùng giá lẻ; có ngày lễ trong cặp thì không áp gói
   function plStayCan(db, l, u, from, to) {
     const N = []; for (let d = from; d < to; d = addDays(d, 1)) N.push(l.to && d > l.to ? { d, p: 0, missing: 'Ngoài thời gian hiệu lực của bảng giá ' + l.name } : plNightCan(db, l, u, d));
     const rt = unitRType(db, u), vw = unitPView(db, u);
-    for (let i = 0; i < N.length - 1; i++) { const a = N[i], b = N[i + 1], wa = dow(a.d), wb = dow(b.d), pair = wa === 5 && wb === 6 ? 'T6-T7' : wa === 6 && wb === 0 ? 'T7-CN' : '';
+    for (let i = 0; i < N.length - 1; i++) { const a = N[i], b = N[i + 1], wa = dow(a.d), wb = dow(b.d), pair = wa === 4 && wb === 5 ? 'T5-T6' : wa === 5 && wb === 6 ? 'T6-T7' : wa === 6 && wb === 0 ? 'T7-CN' : ''; // gói chỉ áp khi bảng có giá cho đúng cặp; không có thì xét cặp kế tiếp
       if (!pair || plHoliday(l, a.d) || plHoliday(l, b.d) || (l.to && b.d > l.to)) continue; const ss = plSeason(l, a.d); if (ss && plSeason(l, b.d) !== ss) continue;
       // gói đúng mùa được ưu tiên; gói để trống mùa = mọi mùa (giống dòng giá theo đêm)
       const PA = (l.packs || []).filter(x => x.pair === pair), sn = ss ? ss.name : '', pick = arr => plPick(arr.map(x => ({ ...x, season: '' })), u, rt, vw, '');
