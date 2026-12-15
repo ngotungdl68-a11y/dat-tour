@@ -875,3 +875,9 @@ details.lmore{margin-top:6px}details.lmore>summary{cursor:pointer;font-size:12.5
 [data-red=rw] .pgx .mz,[data-red=pk] .pgx .mz{flex:0 0 172px;width:172px}
 [data-red=rw] .pgx .mz .mzv,[data-red=pk] .pgx .mz .mzv{min-width:0;width:100%}
 [data-red=rw] td:has(.pgx),[data-red=pk] td:has(.pgx){min-width:0}
+/* 20261215o: form Booking gọn — khối thu tiền, phụ thu nâng cao */
+.cbpay{border:1px solid var(--line,#dfe7e9);border-radius:8px;padding:4px 0;margin:6px 0}
+.cbpay .cbdue{font-weight:700;font-size:15px}.cbpay .cbdue b{font-size:17px}
+.cbcost{margin:4px 0}.cbcost summary{font-size:12px;cursor:pointer;padding:2px 8px}
+.sur-row output.sur-amt{display:block;padding:9px 10px;border:1px dashed var(--line,#dfe7e9);border-radius:8px;font-weight:700;font-variant-numeric:tabular-nums;background:#f7fafa}
+.sur-adv{margin-top:4px}
