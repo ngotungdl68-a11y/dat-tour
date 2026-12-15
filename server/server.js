@@ -262,6 +262,18 @@ async function applyPatch(u, p) {
     if (u.role !== 'gd' && colls.priceLists) throw new HttpErr(403, 'Chỉ giám đốc thiết lập bảng giá.');
     if (!['gd', 'sale'].includes(u.role) && colls.priceGroups) throw new HttpErr(403, 'Không có quyền sửa bảng giá cơ bản.');
     for (const up of colls.priceLists?.upsert || []) { const l = up.item; if (l.status === 'Áp dụng') { const E = N.plCheck(db, l); if (E.length) throw new HttpErr(400, 'Chưa kích hoạt được bảng giá ' + (l.name || l.id) + ': ' + E.join(' ')); } }
+    // Bảng giá: lưu trữ chỉ khi đã ngừng; giữ dấu “đã từng áp dụng”; xóa hẳn chỉ bảng nháp chưa từng áp dụng và chưa có Booking tham chiếu
+    { const plRef = id => db.bookings.filter(b => (b.items || []).some(i => i && i.priceSrc && i.priceSrc.id === id)).map(b => b.id);
+      const everApplied = l => !!(l && (l.status === 'Áp dụng' || l.appliedAt || (l.history || []).some(h => /→ Áp dụng|Áp dụng\)/.test(String(h.action || '')))));
+      for (const up of colls.priceLists?.upsert || []) { const l = up.item, old = (db.priceLists || []).find(x => x.id === l.id);
+        if (l.archived && l.status !== 'Ngừng') throw new HttpErr(400, 'Bảng giá ' + l.id + ' phải ở trạng thái Ngừng áp dụng trước khi lưu trữ.');
+        if (old && old.appliedAt && !l.appliedAt) l.appliedAt = old.appliedAt;
+        if (l.status === 'Áp dụng' && !l.appliedAt) l.appliedAt = new Date().toISOString(); }
+      const delIds = colls.priceLists?.del || [];
+      for (const id of delIds) { const old = (db.priceLists || []).find(x => x.id === id); if (!old) continue;
+        if (old.status !== 'Nháp' || everApplied(old)) throw new HttpErr(409, 'Không xóa được bảng giá ' + id + ': bảng đã từng áp dụng — chỉ được ngừng và lưu trữ.');
+        const rf = plRef(id); if (rf.length) throw new HttpErr(409, 'Không xóa được bảng giá ' + id + ': đang được ' + rf.length + ' Booking tham chiếu (' + rf.slice(0, 5).join(', ') + ') — chỉ được lưu trữ.');
+        const kids = (db.priceLists || []).filter(x => x.derivedFrom === id && !delIds.includes(x.id)); if (kids.length) throw new HttpErr(409, 'Không xóa được bảng giá ' + id + ': còn bảng nhóm giá đi kèm ' + kids.map(x => x.id).join(', ') + '.'); } }
     if ((colls.services?.del || []).length || (colls.combos?.del || []).length) throw new HttpErr(403, 'Không xoá dịch vụ, combo; chuyển sang ngừng bán.');
     if (colls.approvals) throw new HttpErr(403, 'Hồ sơ phê duyệt do hệ thống quản lý; dùng nút xử lý trên màn hình Phê duyệt.');
     if (colls.alertStates) throw new HttpErr(403, 'Cảnh báo do hệ thống quản lý; dùng nút xử lý trên màn hình Cảnh báo.');
