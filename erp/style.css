@@ -849,3 +849,29 @@ details.lmore{margin-top:6px}details.lmore>summary{cursor:pointer;font-size:12.5
 .cmpt th.cg{text-align:center;border-bottom:1px solid #D0D5DD}
 .cmpt .new{background:#EEF6F2}
 .pgx[data-gk=ny] .pgl{color:#7A4B00}
+.verbar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:9999;background:#0D5969;color:#fff;padding:10px 14px;border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,.25);font-size:14px;display:flex;gap:10px;align-items:center}
+.verbar button{background:#fff;color:#0D5969;border:0;border-radius:8px;padding:6px 12px;font-weight:700;cursor:pointer}
+/* Bảng giá lưu trú: nhãn nhóm giá không lấn ô, cột ngày đủ rộng, cuộn ngang trong vùng bảng, cột đầu và nút thêm dòng không trôi */
+[data-red=rw] .redt,[data-red=pk] .redt{min-width:0;width:max-content;table-layout:auto}
+[data-red=rw] .pgx>.pgl,[data-red=pk] .pgx>.pgl{flex:0 0 64px;font-size:12px;line-height:1.2;white-space:normal;overflow-wrap:anywhere}
+[data-red=rw] .pgx,[data-red=pk] .pgx{gap:8px}
+[data-red=rw] .pgx .mz .mzv,[data-red=pk] .pgx .mz .mzv{min-width:118px}
+[data-red=rw] td:has(.pgx),[data-red=pk] td:has(.pgx){min-width:206px}
+[data-red=rw] th,[data-red=pk] th{white-space:nowrap;text-align:left}
+[data-red=rw] .redt td:first-child,[data-red=rw] .redt th:first-child,[data-red=pk] .redt td:first-child,[data-red=pk] .redt th:first-child{position:sticky;left:0;z-index:2;background:#fff;box-shadow:2px 0 0 #E4ECEE}
+[data-red=rw] .redt th:first-child,[data-red=pk] .redt th:first-child{background:#F4F7F8}
+.redw>.btn{position:sticky;left:0}
+[data-red=rw],[data-red=pk]{scrollbar-width:auto;scrollbar-color:#9DB4BA #EEF3F4;padding-bottom:4px}
+[data-red=rw]::-webkit-scrollbar,[data-red=pk]::-webkit-scrollbar{height:12px}
+[data-red=rw]::-webkit-scrollbar-thumb,[data-red=pk]::-webkit-scrollbar-thumb{background:#9DB4BA;border-radius:6px}
+[data-red=rw]::-webkit-scrollbar-track,[data-red=pk]::-webkit-scrollbar-track{background:#EEF3F4}
+.redhint{display:none;font-size:12.5px;color:#0D5969;margin:6px 0 0;font-weight:600}
+.redhint.on{display:block}
+.pg-one [data-red=rw] td:has(.pgx),.pg-one [data-red=pk] td:has(.pgx){min-width:150px}
+[data-red=rw] .redt th,[data-red=pk] .redt th{width:auto!important}
+[data-red=rw] .redt td:not(:has(.pgx)) select,[data-red=pk] .redt td:not(:has(.pgx)) select{min-width:0;width:150px}
+[data-red=rw] .redt input[data-k=rtype],[data-red=pk] .redt input[data-k=rtype]{min-width:0;width:120px}
+[data-red=pk] .redt td:has(select[data-k=pair]) select{width:110px}
+[data-red=rw] .pgx .mz,[data-red=pk] .pgx .mz{flex:0 0 172px;width:172px}
+[data-red=rw] .pgx .mz .mzv,[data-red=pk] .pgx .mz .mzv{min-width:0;width:100%}
+[data-red=rw] td:has(.pgx),[data-red=pk] td:has(.pgx){min-width:0}
