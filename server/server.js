@@ -269,7 +269,7 @@ async function applyPatch(u, p) {
         if (l.archived && l.status !== 'Ngừng') throw new HttpErr(400, 'Bảng giá ' + l.id + ' phải ở trạng thái Ngừng áp dụng trước khi lưu trữ.');
         if (old && old.appliedAt && !l.appliedAt) l.appliedAt = old.appliedAt;
         if (l.status === 'Áp dụng' && !l.appliedAt) l.appliedAt = new Date().toISOString(); }
-      const delIds = colls.priceLists?.del || [];
+      const delIds = (colls.priceLists?.del || []).map(d => d && typeof d === 'object' ? String(d.id) : String(d));
       for (const id of delIds) { const old = (db.priceLists || []).find(x => x.id === id); if (!old) continue;
         if (old.status !== 'Nháp' || everApplied(old)) throw new HttpErr(409, 'Không xóa được bảng giá ' + id + ': bảng đã từng áp dụng — chỉ được ngừng và lưu trữ.');
         const rf = plRef(id); if (rf.length) throw new HttpErr(409, 'Không xóa được bảng giá ' + id + ': đang được ' + rf.length + ' Booking tham chiếu (' + rf.slice(0, 5).join(', ') + ') — chỉ được lưu trữ.');
@@ -472,6 +472,17 @@ async function applyPatch(u, p) {
       if (stable(old.locks || []) !== stable(nu.locks || []) && !['gd', 'vh', 'kt'].includes(u.role)) throw new HttpErr(403, 'Chỉ giám đốc, vận hành, kế toán khóa / mở khóa căn.');
       const oldIds = new Set(N.unitLocks(old).map(l => stable(l)));
       for (const l of N.unitLocks(nu).filter(l => !l.legacy && !oldIds.has(stable(l)))) { const b = merged.find(b => N.occupies(b) && b.items.some(i => i.kind === 'room' && i.unit === nu.id && !['Hủy', 'Hoàn tiền'].includes(i.status) && (!l.from || l.from < i.to) && (!l.to || i.from <= l.to) && !(b.status === 'Hoàn thành'))); if (b) throw new HttpErr(409, `Căn ${nu.id} có booking ${b.id} trong thời gian khóa; đổi căn hoặc đổi ngày booking trước.`); } }
+    // Căn: lưu trữ / khôi phục / xóa chỉ giám đốc, vận hành; xóa hẳn chỉ căn chưa có dữ liệu liên quan; Booking mới không dùng căn đã ngừng kinh doanh / lưu trữ
+    { const dId = d => d && typeof d === 'object' ? String(d.id) : String(d), uDel = (P.colls.units?.del || []).map(dId);
+      for (const up of P.colls.units?.upsert || []) { const nu = up.item, old = db.units.find(x => x.id === nu.id);
+        if (old && (!!old.archived !== !!nu.archived) && !['gd', 'vh'].includes(u.role)) throw new HttpErr(403, 'Chỉ giám đốc, vận hành lưu trữ / khôi phục căn.');
+        if (!old && db.units.some(x => String(x.id).trim().toLowerCase() === String(nu.id).trim().toLowerCase())) throw new HttpErr(409, 'Mã căn ' + nu.id + ' đã tồn tại.'); }
+      for (const id of uDel) { if (!db.units.some(x => x.id === id)) continue; if (!['gd', 'vh'].includes(u.role)) throw new HttpErr(403, 'Chỉ giám đốc, vận hành xóa căn.');
+        const rest = { ...db }; for (const [k, ch] of Object.entries(P.colls)) if (Array.isArray(db[k])) { const dl = new Set((ch.del || []).map(dId)); rest[k] = db[k].filter(x => !dl.has(String(x.id))); }
+        const rf = N.unitRefs(rest, id); if (rf.length) throw new HttpErr(409, 'Không xóa được căn ' + id + ': còn dữ liệu liên quan (' + rf.map(r => r.name + ' ' + r.n).join(', ') + ') — chỉ được lưu trữ.'); }
+      for (const up of P.colls.bookings?.upsert || []) { if (!N.isActive(up.item)) continue; const old = db.bookings.find(x => x.id === up.item.id), oldK = new Set(((old && old.items) || []).filter(i => i.kind === 'room').map(i => [i.unit, i.from, i.to].join('|')));
+        for (const i of up.item.items || []) { if (i.kind !== 'room' || ['Hủy', 'Hoàn tiền'].includes(i.status) || oldK.has([i.unit, i.from, i.to].join('|'))) continue; const un = unitsM.find(x => x.id === i.unit);
+          if (un && N.unitArchived(un)) throw new HttpErr(409, 'Căn ' + i.unit + ' đã ngừng kinh doanh / lưu trữ, không nhận Booking mới.'); } } }
     for (const up of P.colls.bookings?.upsert || []) { if (unchanged(up.item)) continue; const e = N.capacityIssue({ ...db, bookings: merged }, up.item); if (e) throw new HttpErr(409, e); } // khóa quỹ vé, sức chứa dịch vụ tại máy chủ
     // Ghi
     const by = u.username, before = {};
@@ -564,7 +575,7 @@ async function webOrder(o, ip) {
     await c.query('begin'); await c.query('select pg_advisory_xact_lock(4242)');
     const { db } = await loadAll(c);
     const items = [], ok = d => /^\d{4}-\d{2}-\d{2}$/.test(d || '');
-    let unit = db.units.find(x => x.id === s(o.unit)) || db.units.find(x => x.type === s(o.unitType) && x.status !== 'Bảo trì' && !(ok(o.from) && ok(o.to) && N.lockOn(x, o.from, o.to)));
+    let unit = db.units.find(x => x.id === s(o.unit) && !N.unitArchived(x)) || db.units.find(x => x.type === s(o.unitType) && x.status !== 'Bảo trì' && !N.unitArchived(x) && !(ok(o.from) && ok(o.to) && N.lockOn(x, o.from, o.to)));
     if (unit && ok(o.from) && ok(o.to) && o.to > o.from && N.diff(o.from, o.to) <= 60) { const q = N.quoteStay(db, unit, o.from, o.to, 'le'); items.push({ kind: 'room', unit: unit.id, from: o.from, to: o.to, nights: plain(q.nights), amount: q.total }); }
     const qty = Math.min(60, Math.max(0, parseInt(o.qty) || 0)), prod = db.ticketProducts.find(p => p.id === s(o.product));
     if (prod && qty && ok(o.tdate)) { const lot = N.pickLot(db, prod.id, qty, o.tdate); items.push({ kind: 'ticket', product: prod.id, date: o.tdate, qty, price: prod.prices.le, amount: qty * prod.prices.le, lot: lot ? lot.id : '' }); }
