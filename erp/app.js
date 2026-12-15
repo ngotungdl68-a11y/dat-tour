@@ -448,20 +448,79 @@ const ucatOf = u => ({ 'Căn hộ': 'can', 'Villa': 'villa', 'Homestay': 'hs' })
 const BEDS_DEF = { Studio: 0, '1PN': 1, '2PN': 2, '3PN': 3 };
 const unitPriceHtml = u => { if (!u || !u.type) return ''; const le = N.nightPrice(db, u, T, 'le'), vip = N.nightPrice(db, u, T, 'ctv');
   return `<div class="upx"><span>Giá hôm nay (${esc(fmtD(T))}) theo Bảng giá × hệ số loại <b>${esc(u.type)}</b>: Lẻ <b>${money(le)}</b> · VIP <b>${money(vip)}</b> / đêm</span>${allowed('bang-gia') ? '<a href="#bang-gia" class="lnk" data-close>Sửa Bảng giá →</a>' : ''}</div>`; };
-V['can-ho'] = () => { const t = tabOf('ch2', 'can'), lb = (UCATS.find(x => x[0] === t) || UCATS[0])[1], L = db.units.filter(u => ucatOf(u) === t), ed = ['gd', 'vh'].includes(st.role);
-  const cnt = k => db.units.filter(u => ucatOf(u) === k).length;
+V['can-ho'] = () => { const t = tabOf('ch2', 'can'), lb = (UCATS.find(x => x[0] === t) || UCATS[0])[1], arc = !!st.filter.uArc, LA = db.units.filter(u => ucatOf(u) === t), L = LA.filter(u => !!u.archived === arc), ed = ['gd', 'vh'].includes(st.role);
+  const cnt = k => db.units.filter(u => ucatOf(u) === k && !!u.archived === arc).length, nArc = LA.filter(u => u.archived).length;
   const cols = t === 'villa' ? [{ h: 'Mã villa' }, { h: 'Tên villa' }, { h: 'Dự án / khu' }, { h: 'Kiểu villa' }, { h: 'Phòng ngủ', n: 1 }, { h: 'Bể bơi' }, { h: 'Khách TC', n: 1 }]
     : t === 'hs' ? [{ h: 'Mã homestay' }, { h: 'Tên homestay' }, { h: 'Khu / địa chỉ' }, { h: 'Loại phòng' }, { h: 'Phòng ngủ', n: 1 }, { h: 'Khách TC', n: 1 }]
     : [{ h: 'Mã căn' }, { h: 'Dự án' }, { h: 'Tòa' }, { h: 'Loại căn' }, { h: 'Phòng ngủ', n: 1 }, { h: 'View' }, { h: 'Khách TC', n: 1 }];
   const pn = u => u.beds != null ? u.beds : (BEDS_DEF[u.type] ?? '—');
-  return `${tabsBar('ch2', UCATS.map(([k, l]) => [k, l + ' (' + cnt(k) + ')']), t)}<div class="bar"><p class="sp mute" style="margin:0">Mỗi ${esc(lb.toLowerCase())} có một mã duy nhất; lưu nhiều hợp đồng nối tiếp và giữ lịch sử khi đổi hình thức kinh doanh.</p>${ed ? `<button class="btn" data-act="unit-new" data-id="${t}">+ Thêm ${esc(lb.toLowerCase())}</button>` : ''}</div>
-  ${table(cols.concat([{ h: 'Hình thức' }, { h: 'Chủ nhà' }, { h: 'Hợp đồng' }, { h: 'Phụ trách' }, { h: 'Trạng thái' }]),
+  return `${tabsBar('ch2', UCATS.map(([k, l]) => [k, l + ' (' + cnt(k) + ')']), t)}<div class="tabs" style="margin-top:0"><button class="${arc ? '' : 'on'}" data-act="u-arcv" data-id="0">Đang hoạt động (${LA.length - nArc})</button><button class="${arc ? 'on' : ''}" data-act="u-arcv" data-id="1">Đã lưu trữ (${nArc})</button></div>${arc ? '<p class="mute" style="margin:0 0 8px">Căn đã lưu trữ: không xuất hiện khi tạo Booking mới; Booking, hợp đồng, giá và lịch sử cũ giữ nguyên.</p>' : ''}<div class="bar"><p class="sp mute" style="margin:0">Mỗi ${esc(lb.toLowerCase())} có một mã duy nhất; lưu nhiều hợp đồng nối tiếp và giữ lịch sử khi đổi hình thức kinh doanh.</p>${ed ? `<button class="btn" data-act="unit-new" data-id="${t}">+ Thêm ${esc(lb.toLowerCase())}</button>` : ''}</div>
+  ${table(cols.concat([{ h: 'Hình thức' }, { h: 'Chủ nhà' }, { h: 'Hợp đồng' }, { h: 'Phụ trách' }, { h: 'Trạng thái' }], ed ? [{ h: 'Thao tác' }] : []),
     L.map(u => { const c = db.contracts.find(x => x.unit === u.id) || db.ownerContracts.find(x => x.unit === u.id);
       const head = t === 'villa' ? [`<b>${esc(u.id)}</b>`, esc(u.name || '—'), esc(u.building || ''), esc(u.vstyle || '—'), pn(u), poolOf(u) === 'co' ? 'Có' : poolOf(u) === 'khong' ? 'Không' : '—', u.guests]
         : t === 'hs' ? [`<b>${esc(u.id)}</b>`, esc(u.name || '—'), esc(u.building || ''), esc(u.type || ''), pn(u), u.guests]
         : [`<b>${esc(u.id)}</b>`, esc(u.building), u.tower ? 'Tòa ' + esc(u.tower) : '<span class="mute">—</span>', esc(u.type || ''), pn(u), viewStd(u.view) ? 'View ' + viewStd(u.view).toLowerCase() : '<span class="mute">chưa khai báo</span>', u.guests];
-      return Object.assign(head.concat([esc(u.mode), esc(owner(u.owner).name || '—'), c ? esc(c.id) + '<br><span class="mute" style="font-size:12px">' + fmtD(c.start) + ' → ' + fmtD(c.end) + '</span>' : '—', esc(u.staff), badge(u.status === 'Hoạt động' ? 'Hoàn thành' : 'Giữ chỗ').replace('Hoàn thành', 'Hoạt động').replace('Giữ chỗ', esc(u.status))]), ed ? { _click: 'unit-edit', _id: u.id } : {}); }), { empty: 'Chưa có ' + lb.toLowerCase() + ' nào.' })}
+      return Object.assign(head.concat([esc(u.mode), esc(owner(u.owner).name || '—'), c ? esc(c.id) + '<br><span class="mute" style="font-size:12px">' + fmtD(c.start) + ' → ' + fmtD(c.end) + '</span>' : '—', esc(u.staff), badge(u.status === 'Hoạt động' ? 'Hoàn thành' : 'Giữ chỗ').replace('Hoàn thành', 'Hoạt động').replace('Giữ chỗ', esc(u.status)) + (u.archived ? '<br><span class="mute" style="font-size:12px">lưu trữ ' + fmtD(String(u.archivedAt || '').slice(0, 10)) + '</span>' : '')].concat(ed ? [unitActs(u)] : [])), ed ? { _click: 'unit-edit', _id: u.id } : {}); }), { empty: arc ? 'Chưa có ' + lb.toLowerCase() + ' nào đã lưu trữ.' : 'Chưa có ' + lb.toLowerCase() + ' nào.' })}
   ${sec('So sánh hình thức kinh doanh', '', table([{ h: 'Nội dung' }, { h: 'Công ty thuê' }, { h: 'Nhận vận hành' }, { h: 'Phòng đối tác' }], [['Tiền thuê', 'Có', 'Theo hợp đồng', 'Theo cam kết'], ['Phân bổ theo ngày', 'Có', 'Nếu có tiền thuê', 'Nếu ôm quỹ'], ['Chia doanh thu', 'Không', 'Có', 'Theo hợp đồng'], ['Phí vận hành', 'Không thu nội bộ', 'Có', 'Theo thỏa thuận'], ['Cổng chủ nhà', 'Tùy chọn', 'Có', 'Tùy chọn']]))}`; };
+// ===== Căn: lưu trữ / khôi phục / xóa / nhân bản =====
+const unitBkFuture = uid => db.bookings.filter(b => N.isActive(b) && (b.items || []).some(i => i.kind === 'room' && i.unit === uid && i.to > T && !['Hủy', 'Hoàn tiền'].includes(i.status)));
+const unitRefTxt = R => R.length ? R.map(r => r.name + ' ' + r.n + (r.ids.length && r.ids[0] !== '?' ? ' (' + r.ids.slice(0, 3).join(', ') + (r.n > 3 ? '…' : '') + ')' : '')).join(' · ') : 'Không có';
+const unitName = u => (u.name ? u.name + ' · ' : '') + u.id;
+function unitActs(u) { const R = N.unitRefs(db, u.id), b = (a, l, cls = 'ghost') => `<button type="button" class="btn sm ${cls}" data-act="${a}" data-id="${esc(u.id)}">${l}</button>`;
+  return `<div class="uacts">${u.archived ? b('u-restore', 'Khôi phục') : b('u-clone', 'Nhân bản căn') + b('u-archive', 'Ngừng KD / Lưu trữ')}${R.length ? '' : b('u-del', 'Xóa căn', 'ghost neg')}</div>`; }
+function unitArchive(uid) { const u = U(uid); if (!u || u.archived) return; const R = N.unitRefs(db, uid), F = unitBkFuture(uid);
+  modal('Ngừng kinh doanh / Lưu trữ ' + unitName(u), `<div class="kv"><span>Căn</span><b>${esc(unitName(u))} · ${esc(u.type || '')} · ${esc(u.building || '')}</b><span>Trạng thái hiện tại</span><b>${esc(u.status || '')}</b><span>Dữ liệu liên quan (giữ nguyên)</span><b>${esc(unitRefTxt(R))}</b></div>
+    ${F.length ? `<div class="bgwarn" role="alert"><b>Chưa lưu trữ được:</b> căn còn ${F.length} Booking đang hiệu lực từ hôm nay trở đi (${esc(F.slice(0, 6).map(b => b.id).join(', '))}${F.length > 6 ? '…' : ''}). Đổi căn hoặc kết thúc các Booking này trước.</div>` : `<ul class="bgul" style="margin:8px 0"><li>Căn chuyển <b>Ngừng kinh doanh</b> và vào mục <b>Đã lưu trữ</b>; không xuất hiện khi tạo Booking mới, tra quỹ phòng và lịch phòng.</li><li>Không xóa dữ liệu nào: Booking cũ giữ nguyên giá, hợp đồng, bảng giá, phiếu việc và lịch sử giữ nguyên.</li><li>Có thể khôi phục lại bất kỳ lúc nào.</li></ul>
+    <label class="full" style="display:flex;gap:8px;font-weight:600"><input type="checkbox" name="ok"> Tôi đồng ý ngừng kinh doanh và lưu trữ căn ${esc(u.id)}.</label>`}`, f => {
+    if (unitBkFuture(uid).length) return 'Căn còn Booking sắp tới, chưa lưu trữ được.'; if (!f.ok) return 'Tích ô xác nhận trước khi lưu trữ.';
+    const at = new Date().toISOString(), by = who() || ROLES[st.role]; Object.assign(u, { archived: true, archivedAt: at, archivedBy: by, statusBefore: u.status, status: 'Ngừng kinh doanh', history: (u.history || []).concat([{ at, user: by, action: 'Ngừng kinh doanh / lưu trữ (trước đó: ' + (u.status || '—') + ')' }]).slice(-100) });
+    log('Lưu trữ căn', uid); commit('Đã lưu trữ ' + uid); }, F.length ? 'Đóng' : 'Ngừng KD & lưu trữ'); }
+function unitRestore(uid) { const u = U(uid); if (!u || !u.archived) return; const back = u.statusBefore && u.statusBefore !== 'Ngừng kinh doanh' ? u.statusBefore : 'Hoạt động';
+  modal('Khôi phục ' + unitName(u), `<p style="margin:0">Căn <b>${esc(unitName(u))}</b> quay lại danh sách đang hoạt động với trạng thái <b>${esc(back)}</b> và được chọn khi tạo Booking mới.</p>`, () => {
+    const at = new Date().toISOString(), by = who() || ROLES[st.role]; Object.assign(u, { archived: false, status: back, restoredAt: at, history: (u.history || []).concat([{ at, user: by, action: 'Khôi phục từ lưu trữ → ' + back }]).slice(-100) }); delete u.statusBefore;
+    log('Khôi phục căn', uid); st.filter.uArc = false; commit('Đã khôi phục ' + uid); }, 'Khôi phục'); }
+function unitDelete(uid) { const u = U(uid); if (!u) return; const R = N.unitRefs(db, uid);
+  if (R.length) return modal('Không xóa được ' + uid, `<p style="margin:0">Căn đã có dữ liệu liên quan: ${esc(unitRefTxt(R))}. Chỉ được ngừng kinh doanh / lưu trữ để giữ lịch sử.</p>`, () => {}, 'Đóng');
+  modal('Xóa hẳn căn ' + uid, `<div class="kv"><span>Mã căn</span><b>${esc(u.id)}</b><span>Tên / loại</span><b>${esc(u.name || '—')} · ${esc(u.type || '')} · ${esc(u.building || '')}</b><span>Dữ liệu liên quan</span><b>Không có (chưa có Booking, hợp đồng, bảng giá, vận hành)</b></div>
+    <p style="margin:10px 0 6px"><b class="neg">Xóa hẳn, không khôi phục được.</b> Gõ lại mã căn <b>${esc(u.id)}</b> để xác nhận:</p><input name="confirm" autocomplete="off" placeholder="${esc(u.id)}" style="width:100%">`, f => {
+    if (String(f.confirm || '').trim() !== u.id) return 'Mã căn gõ lại chưa đúng.'; if (N.unitRefs(db, uid).length) return 'Căn vừa có dữ liệu liên quan — chỉ lưu trữ được.';
+    db.units = db.units.filter(x => x.id !== uid); log('Xóa căn chưa có dữ liệu', uid + ' · ' + (u.type || '')); commit('Đã xóa căn ' + uid); }, 'Xóa hẳn'); }
+// Nhân bản: chép cấu hình, không chép mã, tên, chủ nhà, vốn, hợp đồng, Booking, công nợ, lịch khóa, tài sản, lịch sử, trạng thái
+const CLONE_SKIP = ['id', 'name', 'owner', 'invest', 'setupCost', 'recoveredOpening', 'locks', 'status', 'archived', 'archivedAt', 'archivedBy', 'statusBefore', 'restoredAt', 'history', 'clonedFrom', 'createdAt', 'updatedAt', 'updatedBy', 'seed', '_seed'];
+const CLONE_LBL = { building: 'Dự án / khu', area: 'Khu vực', tower: 'Tòa', type: 'Loại căn', beds: 'Số phòng ngủ', view: 'View', pview: 'View dùng tra bảng giá', rtype: 'Loại căn chuẩn', guests: 'Sức chứa (khách tiêu chuẩn)', mode: 'Hình thức kinh doanh', staff: 'Người phụ trách', vstyle: 'Kiểu villa', pool: 'Bể bơi', cat: 'Nhóm' };
+const cloneVal = (k, v) => k === 'staff' ? ((db.staff.find(x => x.id === v) || {}).name ? v + ' · ' + db.staff.find(x => x.id === v).name : v) : k === 'pool' ? (v ? 'Có' : 'Không') : v;
+function unitPriceFams(uid) { const L = N.priceListsOf(db).filter(l => !l.archived), roots = new Map();
+  for (const l of L) if ((l.rows || []).some(r => r.unit === uid) || (l.packs || []).some(r => r.unit === uid)) { const r = l.derivedFrom ? (L.find(x => x.id === l.derivedFrom) || l) : l; roots.set(r.id, r); }
+  return [...roots.values()].map(r => { const fam = [r].concat(L.filter(x => x.derivedFrom === r.id)), n = fam.reduce((t, x) => t + (x.rows || []).filter(y => y.unit === uid).length + (x.packs || []).filter(y => y.unit === uid).length, 0);
+    const open = fam.every(x => x.status === 'Nháp' && !x.appliedAt && !(x.history || []).some(h => /→ Áp dụng|Áp dụng\)/.test(String(h.action || '')))); return { r, fam, n, open }; }); }
+function unitClone(uid) { const u = U(uid); if (!u || !['gd', 'vh'].includes(st.role)) return; const gd = st.role === 'gd', isVH = ['villa', 'hs'].includes(ucatOf(u));
+  const keys = Object.keys(u).filter(k => !CLONE_SKIP.includes(k) && u[k] !== undefined && u[k] !== null && u[k] !== ''), PF = unitPriceFams(uid);
+  const gen = N.priceListsOf(db).filter(l => !l.archived && l.status === 'Áp dụng' && l.cat === N.unitPCat(u) && (!l.partner || l.partner === u.building) && (l.rows || []).some(r => !r.unit && (!r.rtype || r.rtype === N.unitRType(db, u)))).length;
+  modal('Nhân bản căn ' + uid, `<div class="fg"><label>Mã căn mới (bắt buộc, không trùng)<input name="nid" autocomplete="off" placeholder="VD ${esc(uid.replace(/\d+$/, m => String(+m + 1).padStart(m.length, '0')))}" required></label>${isVH ? `<label>Tên mới<input name="nname" autocomplete="off" placeholder="${esc(u.name || '')}"></label>` : ''}</div><p id="cloneErr" class="neg" style="margin:4px 0 0;font-size:13px"></p>
+    <h4 class="ufh">Sẽ sao chép từ ${esc(uid)}</h4>${table([{ h: 'Thông tin' }, { h: 'Giá trị' }], keys.map(k => [esc(CLONE_LBL[k] || k), esc(String(cloneVal(k, Array.isArray(u[k]) ? u[k].join(', ') : typeof u[k] === 'object' ? JSON.stringify(u[k]) : u[k])))]))}
+    <h4 class="ufh">Không sao chép</h4><p class="mute" style="margin:0;font-size:13px">Mã căn${isVH ? ', tên' : ''}, chủ nhà, vốn đầu tư ban đầu, chi phí setup, số thu hồi đầu kỳ, hợp đồng thuê / nhận vận hành, Booking, công nợ, phiếu việc, điện nước, tài sản trong căn, lịch khóa bán, lịch sử và trạng thái cũ. Căn mới ở trạng thái <b>Hoạt động</b>.</p>
+    <h4 class="ufh">Giá</h4>${gen ? `<p class="mute" style="margin:0 0 6px;font-size:13px">${gen} bảng giá đang áp dụng có dòng giá chung theo loại căn / tòa — tự áp dụng cho căn mới cùng loại, không cần sao chép.</p>` : ''}
+    ${PF.length ? `<label style="display:flex;gap:8px;font-weight:600"><input type="checkbox" name="cp"${gd ? '' : ' disabled'}> Sao chép giá của căn này (dòng giá riêng theo mã căn ${esc(uid)})</label>${gd ? '' : '<p class="mute" style="margin:2px 0 0;font-size:12px">Chỉ giám đốc sao chép giá.</p>'}
+      <ul class="bgul" style="margin:6px 0 0">${PF.map(p => `<li>${esc(p.fam.map(x => x.id).join(' + '))} · ${esc(p.r.name)} · ${p.fam.map(x => plChip(x.status)).join(' ')} · ${p.n} dòng giá → ${p.open ? 'thêm dòng giá cho mã mới vào chính bảng nháp này' : '<b>tạo bảng giá nháp mới</b> chỉ gồm dòng giá của mã mới; bảng gốc không bị sửa'}</li>`).join('')}</ul><p class="mute" style="margin:4px 0 0;font-size:12px">Bảng giá tạo ra ở trạng thái Nháp – chưa bán; giám đốc mở bảng, kiểm tra và chuyển Đang áp dụng khi duyệt.</p>`
+      : '<p class="mute" style="margin:0;font-size:13px">Căn này không có dòng giá riêng theo mã căn trong bảng giá nào.</p>'}
+    <label class="full" style="display:flex;gap:8px;font-weight:600;margin-top:10px"><input type="checkbox" name="ok"> Tôi đã xem thông tin trên và đồng ý tạo căn mới.</label>`, f => {
+    const nid = String(f.nid || '').trim(); if (!nid) return 'Nhập mã căn mới.'; if (!/^[\p{L}\p{N}][\p{L}\p{N}._\-\/ ]*$/u.test(nid)) return 'Mã căn chỉ gồm chữ, số và . _ - /';
+    if (db.units.some(x => String(x.id).trim().toLowerCase() === nid.toLowerCase())) return 'Mã căn ' + nid + ' đã tồn tại (kể cả căn đã lưu trữ). Nhập mã khác.'; if (!f.ok) return 'Tích ô xác nhận trước khi tạo căn.';
+    const at = new Date().toISOString(), by = who() || ROLES[st.role], nu = { id: nid }; for (const k of keys) nu[k] = JSON.parse(JSON.stringify(u[k]));
+    if (isVH && String(f.nname || '').trim()) nu.name = String(f.nname).trim(); nu.status = 'Hoạt động'; nu.clonedFrom = uid; nu.history = [{ at, user: by, action: 'Tạo bằng nhân bản từ ' + uid }];
+    const made = [];
+    if (f.cp && gd) for (const p of unitPriceFams(uid)) { const mapR = arr => (arr || []).filter(r => r.unit === uid).map(r => ({ ...JSON.parse(JSON.stringify(r)), unit: nid }));
+      if (p.open) { for (const x of p.fam) { const i = db.priceLists.findIndex(y => y.id === x.id), o = db.priceLists[i], add = mapR(o.rows), addP = mapR(o.packs); if (!add.length && !addP.length) continue;
+          db.priceLists[i] = { ...o, rows: (o.rows || []).concat(add), ...(o.packs ? { packs: o.packs.concat(addP) } : {}), updatedAt: at, updatedBy: by, history: (o.history || []).concat([{ at, user: by, action: 'Thêm ' + (add.length + addP.length) + ' dòng giá cho căn ' + nid + ' (nhân bản từ ' + uid + ')' }]).slice(-100) }; made.push(o.id); } continue; }
+      const all = db.priceLists || [], rid = nextId('BG-', all, 3), out = [];
+      for (const x of p.fam) { const nx = JSON.parse(JSON.stringify(x)), id2 = x === p.r ? rid : nextId('BG-', all.concat(out, [{ id: rid }]), 3);
+        Object.assign(nx, { id: id2, name: x.name + ' · ' + nid, status: 'Nháp', rows: mapR(x.rows), ...(x.packs ? { packs: mapR(x.packs) } : {}), copiedFrom: x.id, updatedAt: at, updatedBy: by, history: [{ at, user: by, action: 'Tạo nháp từ ' + x.id + ' khi nhân bản căn ' + uid + ' → ' + nid }] });
+        if (x !== p.r) nx.derivedFrom = rid; else delete nx.derivedFrom; delete nx.appliedAt; delete nx.archived; delete nx.archivedAt; delete nx.archivedBy; out.push(nx); }
+      db.priceLists = all.concat(out); made.push(out.map(x => x.id).join('+')); }
+    db.units.push(nu); log('Nhân bản căn', uid + ' → ' + nid + (made.length ? ' · giá nháp: ' + made.join(', ') : '')); st.filter.uArc = false;
+    commit('Đã tạo ' + nid + ' từ ' + uid + (made.length ? ' · bảng giá nháp ' + made.join(', ') : '')); setTimeout(() => unitForm(nid), 60); }, 'Tạo căn mới');
+  const sh = $('sheet'), chk = () => { const v = String(sh.nid.value || '').trim(), e = $('cloneErr'); if (e) e.textContent = v && db.units.some(x => String(x.id).trim().toLowerCase() === v.toLowerCase()) ? 'Mã ' + v + ' đã tồn tại — nhập mã khác.' : ''; };
+  sh.nid.addEventListener('input', chk); }
 function unitForm(id, cat) {
   const u0 = id ? U(id) : null, k = u0 ? ucatOf(u0) : (UCATS.some(x => x[0] === cat) ? cat : tabOf('ch2', 'can')), isV = k === 'villa', isH = k === 'hs', lb = (UCATS.find(x => x[0] === k) || UCATS[0])[1];
   const u = u0 || { id: '', building: isV || isH ? '' : 'Alacarte Hạ Long', type: isV ? 'Villa' : 'Studio', guests: isV ? 8 : 2, mode: 'Công ty thuê', owner: '', status: 'Hoạt động', staff: 'NV05', invest: 0 };
@@ -489,10 +548,13 @@ function unitForm(id, cat) {
       beds: bd === '' ? undefined : Math.max(0, num(bd)), name: isV || isH ? (String(f.vname || '').trim() || undefined) : u.name,
       tower: isV || isH ? u.tower : (towerStd(f.tower) || undefined), ...(f.rtype != null ? { rtype: f.rtype || undefined } : {}), ...(f.pview != null ? { pview: f.pview || undefined } : {}),
       ...(isV ? { vstyle: f.vstyle || undefined, pool: f.pool === 'co' ? true : f.pool === 'khong' ? false : undefined } : { view: String(f.view || '').trim() || undefined }) };
+    if (id && u.archived && f.status !== 'Ngừng kinh doanh') return 'Căn đang lưu trữ: bấm “Khôi phục” ở danh sách căn đã lưu trữ để đưa căn hoạt động lại.';
+    if (!id && db.units.some(x => String(x.id).trim().toLowerCase() === idn.toLowerCase())) return 'Mã ' + idn + ' đã tồn tại (kể cả căn đã lưu trữ).';
     if (id) { if (id !== idn) return 'Không đổi mã căn đã có giao dịch; tạo căn mới nếu cần.'; Object.assign(U(id), o); if (!isH) delete U(id).cat; log('Sửa ' + lb.toLowerCase(), idn); } else { if (!isH) delete o.cat; db.units.push(o); log('Thêm ' + lb.toLowerCase(), idn); }
     commit('Đã lưu ' + lb.toLowerCase() + ' ' + idn);
   });
-  const sh = $('sheet'); let bedsTouched = false; if (sh.beds) sh.beds.addEventListener('input', () => bedsTouched = true);
+  const sh = $('sheet'); { const ul = () => setTimeout(() => { const b = $('uLease'); if (b && sh.setupCost) { const v = String(sh.setupCost.value).trim(); b.outerHTML = unitLeaseBox(u, v === '' ? null : num(v)); } }, 0); $('mBody').addEventListener('input', e => { if (e.target.closest('.fg')) ul(); }); $('mBody').addEventListener('change', ul); }
+  let bedsTouched = false; if (sh.beds) sh.beds.addEventListener('input', () => bedsTouched = true);
   if (sh.type) sh.type.onchange = () => { $('uPrice').innerHTML = unitPriceHtml({ ...u, type: sh.type.value }); if (!bedsTouched && BEDS_DEF[sh.type.value] != null) sh.beds.value = BEDS_DEF[sh.type.value]; };
   $('uPrice').addEventListener('click', e => { if (e.target.closest('[data-close]')) closeModal(); });
 }
@@ -514,22 +576,56 @@ V['hop-dong'] = () => {
       <span>Vốn đã thu hồi (dòng tiền căn)</span><b>${vnd(recovered(U(sel.unit)).v)}</b></div>`)}</div></div>
   ${sec('Hợp đồng nhận vận hành (ủy thác)', 'Tách doanh thu lưu trú ủy thác khỏi doanh thu thuộc công ty.', table([{ h: 'Hợp đồng' }, { h: 'Căn' }, { h: 'Chủ nhà' }, { h: 'Cách tính phí' }, { h: 'Thời hạn' }, { h: 'Bên chịu chi phí vận hành' }], db.ownerContracts.map(c => [esc(c.id), esc(c.unit), esc(owner(c.owner).name), Math.round(c.rate * 100) + '% ' + esc(c.basis.toLowerCase()), fmtD(c.start) + ' → ' + fmtD(c.end), 'Chủ nhà (dọn, check-in/out, giặt là, điện nước, vật tư)'])))}`;
 };
-// Hợp đồng thuê của căn: chỉ hiển thị trong hồ sơ căn; sửa ở Hợp đồng & phân bổ giá vốn
-function unitLeaseBox(u) { if (!u || !u.id) return '';
-  const cs = (db.contracts || []).filter(c => c.unit === u.id).sort((a, b) => String(b.start).localeCompare(String(a.start))), oc = (db.ownerContracts || []).filter(c => c.unit === u.id);
-  const now = cs.find(c => c.start <= T && T <= c.end) || cs[0];
-  const body = now ? `<div class="kv"><span>Hợp đồng</span><b>${esc(now.id)}${cs.length > 1 ? ' <span class="mute">(+' + (cs.length - 1) + ' hợp đồng khác)</span>' : ''}</b><span>Tiền thuê tháng</span><b>${money(+now.monthly || 0)}</b><span>Kỳ thanh toán</span><b>${esc(now.cycle || '—')}</b><span>Tiền cọc</span><b>${money(+now.deposit || 0)}</b><span>Thời hạn</span><b>${fmtD(now.start)} → ${fmtD(now.end)}</b></div>`
-    : oc.length ? `<p class="mute" style="margin:0">Căn nhận vận hành theo hợp đồng ${esc(oc.map(c => c.id).join(', '))} — không có tiền thuê tháng.</p>` : `<p class="mute" style="margin:0">Chưa có hợp đồng thuê cho căn này.</p>`;
-  return `<div class="ulease"><b class="ufh" style="display:block;margin-bottom:6px">Hợp đồng thuê căn (chỉ xem)</b>${body}<p class="mute" style="margin:6px 0 0;font-size:12px">Sửa tiền thuê, kỳ thanh toán, tiền cọc, thời hạn ở Nguồn căn & vốn › Hợp đồng & phân bổ giá vốn.</p></div>`; }
-function contractForm() {
-  modal('Thêm hợp đồng thuê', `<div class="fg">${field('unit', 'Căn', 'select', '', { options: db.units.filter(u => u.mode === 'Công ty thuê').map(u => opt(u.id, u.id)).join('') })}${field('start', 'Bắt đầu', 'date', T)}${field('end', 'Kết thúc', 'date', addDays(N.addMonths(T, 6), -1))}${field('monthly', 'Giá thuê/tháng', 'number', 7e6, { step: 1e5 })}${field('deposit', 'Đặt cọc', 'number', 7e6, { step: 1e5 })}${field('cycle', 'Kỳ thanh toán', 'select', '', { options: ['Tháng', 'Quý', 'Toàn bộ', 'Nhiều đợt'].map(x => opt(x, x)).join('') })}</div><div class="quote" id="hdq"></div>`, f => {
-    if (!f.end || f.end < f.start) return 'Ngày kết thúc phải sau ngày bắt đầu.';
-    const c = { id: 'HD-' + f.unit.replace(/\W/g, '') + '-' + f.start.slice(2, 7).replace('-', ''), unit: f.unit, start: f.start, end: f.end, monthly: num(f.monthly), deposit: num(f.deposit), cycle: f.cycle };
-    if (db.contracts.some(x => x.unit === c.unit && x.start <= c.end && c.start <= x.end)) return 'Căn đã có hợp đồng trùng thời gian; hợp đồng nối tiếp phải bắt đầu sau ngày kết thúc cũ.';
+// Hợp đồng thuê của căn: chỉ hiển thị trong hồ sơ căn (dữ liệu gốc nằm ở hợp đồng); tiền cần chuẩn bị ban đầu tính từ hợp đồng + chi phí setup của căn
+const unitLease = u => { const cs = (db.contracts || []).filter(c => c.unit === u.id).sort((a, b) => String(b.start).localeCompare(String(a.start))); return { cs, now: cs.find(c => c.start <= T && T <= c.end) || cs.find(c => c.start > T) || cs[0] || null }; };
+function unitLeaseBox(u, setupNow) { if (!u || !u.id) return '';
+  const { cs, now } = unitLease(u), oc = (db.ownerContracts || []).filter(c => c.unit === u.id), canHd = ['gd', 'kt'].includes(st.role);
+  if (!now) return `<div class="ulease" id="uLease"><b class="ufh" style="display:block;margin-bottom:6px">Hợp đồng thuê căn</b>${oc.length ? `<p class="mute" style="margin:0">Căn nhận vận hành theo hợp đồng ${esc(oc.map(c => c.id).join(', '))} — không có tiền thuê tháng.</p>` : `<p class="mute" style="margin:0">Chưa có hợp đồng thuê cho căn này.</p>${u.mode === 'Công ty thuê' && canHd ? `<button type="button" class="btn sm ghost" style="margin-top:6px" data-act="hd-new" data-id="${esc(u.id)}">+ Tạo hợp đồng thuê cho căn này</button>` : ''}`}</div>`;
+  const su = setupNow !== undefined ? setupNow : u.setupCost, L = N.leaseInit(now, su), tm = N.leaseTerm(now), stp = N.leaseStep(now);
+  const longer = typeof stp === 'number' && L.prepayTo && L.prepayTo === now.end && N.addMonths(now.start, stp) > N.addDays(now.end, 1);
+  return `<div class="ulease" id="uLease"><div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><b class="ufh" style="flex:1">Hợp đồng thuê căn${cs.length > 1 ? ' <span class="mute" style="font-weight:400">(đang xem ' + esc(now.id) + ', còn ' + (cs.length - 1) + ' hợp đồng khác)</span>' : ''}</b>${canHd ? `<button type="button" class="btn sm ghost" data-act="hd-edit" data-id="${esc(now.id)}">Sửa hợp đồng thuê</button>` : ''}</div>
+    <div class="kv"><span>Hợp đồng</span><b>${esc(now.id)}</b><span>Tiền thuê mỗi tháng</span><b>${money(+now.monthly || 0)}</b><span>Tiền cọc (có thể được hoàn lại)</span><b>${money(L.deposit)}</b>
+    <span>Kỳ trả trước</span><b>${esc(N.leaseCycleLbl(now))}</b><span>Thời hạn hợp đồng</span><b>${esc(tm.txt)} · ${fmtD(now.start)} → ${fmtD(now.end)}</b></div>
+    <div class="uinit"><b>Tiền cần chuẩn bị ban đầu</b>
+      <table class="uinit-t"><tbody><tr><td>Tiền cọc</td><td>${money(L.deposit)}</td></tr>
+      <tr><td>Tiền thuê trả trước kỳ đầu${L.prepay != null ? ' (' + fmtD(L.prepayFrom) + ' → ' + fmtD(L.prepayTo) + (longer ? ', kỳ dài hơn hợp đồng nên tính đến hết hợp đồng' : '') + ')' : ''}</td><td>${L.prepay != null ? money(L.prepay) : '<span class="neg">Chưa xác định — chọn kỳ trả trước ở hợp đồng</span>'}</td></tr>
+      <tr><td>Chi phí setup ban đầu (hồ sơ căn)</td><td>${L.setup != null ? money(L.setup) : '<span class="mute">chưa nhập</span>'}</td></tr>
+      <tr><td>Khoản chi ban đầu khác${now.initOtherNote ? ' (' + esc(now.initOtherNote) + ')' : ''}</td><td>${money(L.other)}</td></tr>
+      <tr class="tot"><td>Tổng tiền cần chuẩn bị${L.missing.length ? ' <span class="mute" style="font-weight:400">(chưa đủ: ' + esc(L.missing.join(', ')) + ')</span>' : ''}</td><td>${money(L.total)}</td></tr></tbody></table>
+      <p class="mute" style="margin:6px 0 0;font-size:12px">Công thức: tiền cọc + tiền thuê trả trước kỳ đầu + chi phí setup ban đầu + khoản chi ban đầu khác. Tiền cọc tách riêng vì có thể được hoàn lại khi kết thúc hợp đồng. Tiền thuê trả trước được phân bổ dần theo số ngày vào giá vốn từng tháng thuê, không tính hết vào tháng trả. Số này chỉ để chuẩn bị tiền; không thay đổi ô “Vốn đầu tư ban đầu” và màn hình Thu hồi vốn.</p></div></div>`; }
+function contractForm(eid, unitPre) { if (!['gd', 'kt'].includes(st.role)) return;
+  const c0 = eid ? db.contracts.find(x => x.id === eid) : null; if (eid && !c0) return;
+  const paid = c0 ? rentPaid(c0) : 0, locked = !!(c0 && (c0.start <= T || paid > 0)), dis = locked ? ' disabled' : '';
+  const units = db.units.filter(u => u.mode === 'Công ty thuê' && (!N.unitArchived(u) || (c0 && c0.unit === u.id)));
+  const sel = c0 ? c0.unit : (unitPre && units.some(u => u.id === unitPre) ? unitPre : '');
+  modal(c0 ? 'Sửa hợp đồng thuê ' + c0.id : 'Thêm hợp đồng thuê', `${locked ? `<div class="bgwarn">Hợp đồng đã bắt đầu${paid ? ' và đã trả ' + money(paid) : ''}: không sửa căn, ngày, tiền thuê tháng để giữ đúng giá vốn đã phân bổ. Muốn đổi giá thuê hoặc gia hạn, lập hợp đồng nối tiếp.</div>` : ''}
+    <div class="fg"><label>Căn<select name="unit"${c0 ? ' disabled' : ''}>${opt('', '— Chọn căn —', sel)}${units.map(u => opt(u.id, u.id + ' · ' + u.type, sel)).join('')}</select></label>
+    <label>Ngày bắt đầu<input type="date" name="start" value="${esc(c0 ? c0.start : T)}"${dis}></label><label>Ngày kết thúc<input type="date" name="end" value="${esc(c0 ? c0.end : '')}"${dis}></label>
+    <label>Tiền thuê mỗi tháng<input type="number" name="monthly" step="1000" min="0" value="${c0 ? +c0.monthly || '' : ''}"${dis}></label>
+    <label>Tiền cọc<input type="number" name="deposit" step="1000" min="0" value="${c0 ? +c0.deposit || 0 : ''}"></label>
+    <label>Kỳ trả trước (kỳ thanh toán)<select name="cycle">${opt('', '— Chọn kỳ trả trước —', c0 ? c0.cycle || '' : '')}${N.LEASE_CYCLES.map(([k, l]) => opt(k, l, c0 ? c0.cycle || '' : '')).join('')}</select></label>
+    <label>Khoản chi ban đầu khác (nếu có)<input type="number" name="initOther" step="1000" min="0" value="${c0 && c0.initOther ? +c0.initOther : ''}"></label>
+    <label class="full">Ghi chú khoản chi khác (VD phí môi giới, phí quản lý trả trước)<input name="initOtherNote" value="${esc(c0 ? c0.initOtherNote || '' : '')}"></label></div>
+    <p class="mute" style="margin:4px 0 0;font-size:12px">Thời hạn hợp đồng (ngày bắt đầu → kết thúc) và kỳ trả trước là hai thông tin riêng: hợp đồng 6 tháng, 1 năm hay 2 năm vẫn phải chọn kỳ trả trước theo điều khoản.</p><div class="quote" id="hdq"></div>`, f => {
+    const g = k => c0 && locked && ['unit', 'start', 'end', 'monthly'].includes(k) ? c0[k] : f[k];
+    const unit = c0 ? c0.unit : f.unit, start = g('start'), end = g('end'), monthly = c0 && locked ? c0.monthly : num(f.monthly);
+    if (!unit) return 'Chọn căn.'; if (!start || !end) return 'Nhập ngày bắt đầu và ngày kết thúc.'; if (end < start) return 'Ngày kết thúc phải sau ngày bắt đầu.';
+    if (!(monthly > 0)) return 'Nhập tiền thuê mỗi tháng.'; if (!f.cycle) return 'Chọn kỳ trả trước theo điều khoản hợp đồng.';
+    const c = { ...(c0 || {}), id: c0 ? c0.id : 'HD-' + unit.replace(/\W/g, '') + '-' + start.slice(2, 7).replace('-', ''), unit, start, end, monthly, deposit: num(f.deposit), cycle: f.cycle, initOther: num(f.initOther) || undefined, initOtherNote: String(f.initOtherNote || '').trim() || undefined };
+    if (!c0 && db.contracts.some(x => x.id === c.id)) return 'Mã hợp đồng ' + c.id + ' đã có.';
+    if (db.contracts.some(x => x.id !== c.id && x.unit === c.unit && x.start <= c.end && c.start <= x.end)) return 'Căn đã có hợp đồng trùng thời gian; hợp đồng nối tiếp phải bắt đầu sau ngày kết thúc cũ.';
+    const at = new Date().toISOString(), by = who() || ROLES[st.role];
+    if (c0) { const ch = ['start', 'end', 'monthly', 'deposit', 'cycle', 'initOther', 'initOtherNote'].filter(k => String(c0[k] ?? '') !== String(c[k] ?? '')).map(k => k + ': ' + (c0[k] ?? '—') + ' → ' + (c[k] ?? '—'));
+      if (!ch.length) return; c.history = (c0.history || []).concat([{ at, user: by, action: ch.join('; ') }]).slice(-100); Object.assign(c0, c); for (const k of Object.keys(c0)) if (c0[k] === undefined) delete c0[k]; log('Sửa hợp đồng thuê', c.id + ' · ' + ch.join('; ')); commit('Đã lưu ' + c.id); return; }
+    for (const k of Object.keys(c)) if (c[k] === undefined) delete c[k]; c.history = [{ at, user: by, action: 'Tạo hợp đồng' }];
     db.contracts.push(c); st.sel.hd = c.id; log('Thêm hợp đồng thuê', c.id + ' · ' + vnd(N.contractValue(c))); commit('Đã thêm ' + c.id);
-  });
-  const upd = () => { const f = Object.fromEntries(new FormData($('sheet'))); if (f.end >= f.start && num(f.monthly)) { const c = { start: f.start, end: f.end, monthly: num(f.monthly) }; $('hdq').innerHTML = 'Giá trị hợp đồng: <b>' + vnd(N.contractValue(c)) + '</b> · ' + N.allocate(c).length + ' ngày'; } };
-  $('sheet').oninput = upd; upd();
+  }, c0 ? 'Lưu hợp đồng' : 'Thêm hợp đồng');
+  const upd = () => { const sh = $('sheet'), q = $('hdq'); if (!sh || !q) return; const v = k => sh[k] ? sh[k].value : '';
+    const c = { start: v('start'), end: v('end'), monthly: num(v('monthly')), deposit: num(v('deposit')), cycle: v('cycle'), initOther: num(v('initOther')) };
+    if (!(c.end >= c.start && c.monthly > 0)) { q.innerHTML = 'Nhập ngày và tiền thuê để xem giá trị hợp đồng.'; return; }
+    const u = U(c0 ? c0.unit : v('unit')) || {}, L = N.leaseInit(c, u.setupCost);
+    q.innerHTML = 'Thời hạn <b>' + esc(N.leaseTerm(c).txt) + '</b> · giá trị hợp đồng <b>' + vnd(N.contractValue(c)) + '</b><br>Tiền thuê trả trước kỳ đầu: <b>' + (L.prepay != null ? vnd(L.prepay) : 'chưa xác định (chọn kỳ trả trước)') + '</b> · tiền cọc (tách riêng): <b>' + vnd(L.deposit) + '</b><br>Tiền cần chuẩn bị ban đầu: <b>' + vnd(L.total) + '</b> = cọc + thuê trả trước + setup ' + (L.setup != null ? vnd(L.setup) : '(chưa nhập)') + ' + khoản khác ' + vnd(L.other); };
+  $('sheet').addEventListener('input', () => setTimeout(upd, 0)); $('sheet').addEventListener('change', () => setTimeout(upd, 0)); upd();
 }
 
 V['thu-hoi-von'] = () => {
@@ -6161,7 +6257,7 @@ document.addEventListener('click', e => {
     'pg-save': () => { document.querySelectorAll('[data-pg]').forEach(i => { const g = db.priceGroups.find(x => x.id === i.dataset.pg); g[i.dataset.k][+i.dataset.i] = num(i.value); }); log('Sửa bảng giá', 'Giá mới áp dụng cho booking tạo sau; booking cũ giữ giá đã chốt'); commit('Đã lưu bảng giá'); },
     'tk-pay': () => { const c = db.ticketContracts[0], p = c.parts[+id]; modal('Thanh toán đợt ' + p.n, `<div class="fg">${field('amt', 'Số tiền', 'number', p.due - p.paid, { step: 1e6 })}</div>`, f => { const v = num(f.amt); if (v <= 0) return 'Số tiền phải lớn hơn 0.'; p.paid += v; db.ledger.push({ id: nextId('PC-', db.ledger), date: T, type: 'chi', amount: v, party: c.supplier, cat: 'Vé du thuyền', note: 'Đợt ' + p.n + ' ' + c.id, ref: c.id, method: 'Chuyển khoản' }); log('Thanh toán vé', c.id + ' đợt ' + p.n + ' · ' + vnd(v)); commit('Đã ghi thanh toán'); }); },
     'tk-recv': () => { const c = db.ticketContracts[0], p = c.parts[+id], left = c.qty - c.parts.reduce((s, x) => s + x.received, 0); modal('Nhận vé đợt ' + p.n, `<div class="fg">${field('qty', 'Số vé thực nhận (còn ' + left + ')', 'number', Math.min(left, 100), { min: 1 })}${field('exp', 'Hạn sử dụng', 'date', N.addMonths(T, 6))}</div>`, f => { const q = num(f.qty); if (q <= 0 || q > left) return 'Số vé không hợp lệ.'; p.received += q; const lot = { id: nextId('L', db.ticketLots, 2), product: c.product, contract: c.id, received: q, cost: c.price, expiry: f.exp }; db.ticketLots.push(lot); log('Nhận vé', c.id + ' · ' + q + ' vé · lô ' + lot.id); commit('Đã nhập lô ' + lot.id); }); },
-    'unit-new': () => unitForm(null, id), 'unit-edit': () => unitForm(id), 'hd-sel': () => { st.sel.hd = id; render(); }, 'hd-new': contractForm,
+    'unit-new': () => unitForm(null, id), 'unit-edit': () => unitForm(id), 'u-arcv': () => { st.filter.uArc = id === '1'; render(); }, 'u-archive': () => unitArchive(id), 'u-restore': () => unitRestore(id), 'u-del': () => unitDelete(id), 'u-clone': () => unitClone(id), 'hd-sel': () => { st.sel.hd = id; render(); }, 'hd-new': () => contractForm(null, id), 'hd-edit': () => contractForm(id),
     'hd-pay': () => { const c = db.contracts.find(x => x.id === id); modal('Ghi trả tiền thuê ' + c.unit, `<div class="fg">${field('amt', 'Số tiền', 'number', c.monthly, { step: 1e5 })}${field('date', 'Ngày trả', 'date', T)}</div>`, f => { const v = num(f.amt); if (v <= 0) return 'Số tiền phải lớn hơn 0.'; db.ledger.push({ id: nextId('PC-', db.ledger), date: f.date, type: 'chi', amount: v, party: 'Chủ căn ' + c.unit, cat: 'Tiền thuê', note: 'Tiền thuê ' + c.unit, ref: c.id, method: 'Chuyển khoản' }); log('Trả tiền thuê', c.id + ' · ' + vnd(v)); commit('Đã ghi trả tiền thuê'); }); },
     'dp-shift': () => { st.filter.dpDate = addDays(st.filter.dpDate || T, +id); render(); }, 'job-new': jobForm,
     'job-next': () => { const j = db.jobs.find(x => x.id === id); const nx = FLOW[FLOW.indexOf(j.status) + 1]; if (!nx) return; j.status = nx; if (nx === 'Nghiệm thu') j.checkedBy = ROLES[st.role]; log('Cập nhật việc', j.id + ' → ' + nx); commit(j.unit + ' · ' + j.type + ': ' + nx); },

@@ -834,3 +834,11 @@ details.lmore{margin-top:6px}details.lmore>summary{cursor:pointer;font-size:12.5
 /* Hồ sơ căn: phân biệt vốn đầu tư / setup / tiền thuê */
 .uhint{margin:6px 0 10px;padding:10px 12px 10px 28px;background:#F4F8F9;border:1px solid #D5E3E6;border-radius:10px;font-size:12.5px;color:#344054;display:flex;flex-direction:column;gap:4px}
 .ulease{margin:0 0 10px;padding:10px 12px;border:1px dashed #B9CDD2;border-radius:10px;font-size:13px}
+.uacts{display:flex;flex-wrap:wrap;gap:6px}
+.uacts .btn{white-space:nowrap}
+.uinit{margin-top:10px;padding:10px 12px;background:#F7FAFB;border-radius:8px}
+.uinit-t{width:100%;border-collapse:collapse;margin-top:6px;font-size:13px}
+.uinit-t td{padding:4px 0;border-bottom:1px solid #E4ECEE}
+.uinit-t td:last-child{text-align:right;white-space:nowrap;padding-left:12px}
+.uinit-t tr.tot td{font-weight:700;border-bottom:0;padding-top:6px}
+#mBody label > input[type=checkbox]{width:18px;height:18px;flex:none;margin-top:2px}
