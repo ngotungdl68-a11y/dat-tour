@@ -154,7 +154,56 @@
   const unitRType = (db, u) => projSyn(db, u.building, 'type', u.rtype || u.type || '');
   const unitPView = (db, u) => projSyn(db, u.building, 'view', u.pview || '');
   const plSeason = (l, d) => (l.seasons || []).find(s => plInRange(d, s.ranges)) || null;
-  const plHoliday = (l, d) => (l.holidays || []).find(h => plInRange(d, h.ranges)) || null;
+  // ===== Âm lịch Việt Nam (thuật toán Hồ Ngọc Đức, múi giờ +7) =====
+  const LUN_TZ = 7, INT = Math.floor;
+  const jdFromDate = (dd, mm, yy) => { const a = INT((14 - mm) / 12), y = yy + 4800 - a, m = mm + 12 * a - 3; let jd = dd + INT((153 * m + 2) / 5) + 365 * y + INT(y / 4) - INT(y / 100) + INT(y / 400) - 32045; if (jd < 2299161) jd = dd + INT((153 * m + 2) / 5) + 365 * y + INT(y / 4) - 32083; return jd; };
+  const jdToDate = jd => { let a, b, c; if (jd > 2299160) { a = jd + 32044; b = INT((4 * a + 3) / 146097); c = a - INT((b * 146097) / 4); } else { b = 0; c = jd + 32082; } const d = INT((4 * c + 3) / 1461), e = c - INT((1461 * d) / 4), m = INT((5 * e + 2) / 153); return [e - INT((153 * m + 2) / 5) + 1, m + 3 - 12 * INT(m / 10), b * 100 + d - 4800 + INT(m / 10)]; };
+  const newMoon = k => { const T = k / 1236.85, T2 = T * T, T3 = T2 * T, dr = Math.PI / 180; let Jd1 = 2415020.75933 + 29.53058868 * k + 0.0001178 * T2 - 0.000000155 * T3; Jd1 += 0.00033 * Math.sin((166.56 + 132.87 * T - 0.009173 * T2) * dr);
+    const M = 359.2242 + 29.10535608 * k - 0.0000333 * T2 - 0.00000347 * T3, Mpr = 306.0253 + 385.81691806 * k + 0.0107306 * T2 + 0.00001236 * T3, F = 21.2964 + 390.67050646 * k - 0.0016528 * T2 - 0.00000239 * T3;
+    let C1 = (0.1734 - 0.000393 * T) * Math.sin(M * dr) + 0.0021 * Math.sin(2 * dr * M); C1 = C1 - 0.4068 * Math.sin(Mpr * dr) + 0.0161 * Math.sin(dr * 2 * Mpr); C1 -= 0.0004 * Math.sin(dr * 3 * Mpr); C1 = C1 + 0.0104 * Math.sin(dr * 2 * F) - 0.0051 * Math.sin(dr * (M + Mpr));
+    C1 = C1 - 0.0074 * Math.sin(dr * (M - Mpr)) + 0.0004 * Math.sin(dr * (2 * F + M)); C1 = C1 - 0.0004 * Math.sin(dr * (2 * F - M)) - 0.0006 * Math.sin(dr * (2 * F + Mpr)); C1 = C1 + 0.0010 * Math.sin(dr * (2 * F - Mpr)) + 0.0005 * Math.sin(dr * (2 * Mpr + M));
+    const deltat = T < -11 ? 0.001 + 0.000839 * T + 0.0002261 * T2 - 0.00000845 * T3 - 0.000000081 * T * T3 : -0.000278 + 0.000265 * T + 0.000262 * T2; return Jd1 + C1 - deltat; };
+  const getNewMoonDay = k => INT(newMoon(k) + 0.5 + LUN_TZ / 24);
+  const sunLong = jdn => { const T = (jdn - 2451545.5 - LUN_TZ / 24) / 36525, T2 = T * T, dr = Math.PI / 180, M = 357.52910 + 35999.05030 * T - 0.0001559 * T2 - 0.00000048 * T * T2, L0 = 280.46645 + 36000.76983 * T + 0.0003032 * T2;
+    let DL = (1.914600 - 0.004817 * T - 0.000014 * T2) * Math.sin(dr * M); DL = DL + (0.019993 - 0.000101 * T) * Math.sin(dr * 2 * M) + 0.000290 * Math.sin(dr * 3 * M); let L = (L0 + DL) * dr; L = L - Math.PI * 2 * INT(L / (Math.PI * 2)); return INT(L / Math.PI * 6); };
+  const lunarMonth11 = yy => { const off = jdFromDate(31, 12, yy) - 2415021, k = INT(off / 29.530588853); let nm = getNewMoonDay(k); if (sunLong(nm) >= 9) nm = getNewMoonDay(k - 1); return nm; };
+  const leapOffset = a11 => { const k = INT((a11 - 2415021.076998695) / 29.530588853 + 0.5); let last, i = 1, arc = sunLong(getNewMoonDay(k + i)); do { last = arc; i++; arc = sunLong(getNewMoonDay(k + i)); } while (arc !== last && i < 14); return i - 1; };
+  // Dương → âm: [ngày, tháng, năm âm, nhuận]
+  function solar2lunar(dd, mm, yy) { const dayNumber = jdFromDate(dd, mm, yy), k = INT((dayNumber - 2415021.076998695) / 29.530588853); let monthStart = getNewMoonDay(k + 1); if (monthStart > dayNumber) monthStart = getNewMoonDay(k);
+    let a11 = lunarMonth11(yy), b11 = a11, lunarYear; if (a11 >= monthStart) { lunarYear = yy; a11 = lunarMonth11(yy - 1); } else { lunarYear = yy + 1; b11 = lunarMonth11(yy + 1); }
+    const lunarDay = dayNumber - monthStart + 1, diff = INT((monthStart - a11) / 29); let lunarLeap = 0, lunarMonth = diff + 11;
+    if (b11 - a11 > 365) { const leapMonthDiff = leapOffset(a11); if (diff >= leapMonthDiff) { lunarMonth = diff + 10; if (diff === leapMonthDiff) lunarLeap = 1; } }
+    if (lunarMonth > 12) lunarMonth -= 12; if (lunarMonth >= 11 && diff < 4) lunarYear -= 1; return [lunarDay, lunarMonth, lunarYear, lunarLeap]; }
+  // Âm → dương (tháng thường, không nhuận): [ngày, tháng, năm] hoặc null nếu ngày âm không có trong năm đó
+  function lunar2solar(ld, lm, ly, leap = 0) { let a11, b11; if (lm < 11) { a11 = lunarMonth11(ly - 1); b11 = lunarMonth11(ly); } else { a11 = lunarMonth11(ly); b11 = lunarMonth11(ly + 1); }
+    const k = INT(0.5 + (a11 - 2415021.076998695) / 29.530588853); let off = lm - 11; if (off < 0) off += 12;
+    if (b11 - a11 > 365) { const leapOff = leapOffset(a11); let leapMonth = leapOff - 2; if (leapMonth < 0) leapMonth += 12; if (leap && lm !== leapMonth) return null; if (leap || off >= leapOff) off += 1; } else if (leap) return null;
+    const monthStart = getNewMoonDay(k + off), next = getNewMoonDay(k + off + 1); if (ld < 1 || ld > next - monthStart) return null; return jdToDate(monthStart + ld - 1); }
+  const pad2 = n => String(n).padStart(2, '0');
+  const lunISO = (ld, lm, ly) => { const r = lunar2solar(ld, lm, ly); return r ? r[2] + '-' + pad2(r[1]) + '-' + pad2(r[0]) : null; };
+
+  // Ngày lễ âm lịch: lfrom / lto = "MM-DD" hoặc "MM-cuoi" (ngày cuối tháng âm); ovr = { năm: "yyyy-mm-dd → yyyy-mm-dd" } nhập tay cho từng năm
+  const lunParse = t => { const m = String(t || '').match(/^(\d{1,2})-(\d{1,2}|cuoi)$/); if (!m) return null; const mo = +m[1], dy = m[2] === 'cuoi' ? 'cuoi' : +m[2]; if (mo < 1 || mo > 12 || (dy !== 'cuoi' && (dy < 1 || dy > 30))) return null; return [dy, mo]; };
+  const lunDay = (dy, mo, y) => dy === 'cuoi' ? (lunISO(30, mo, y) || lunISO(29, mo, y)) : lunISO(dy, mo, y);
+  const lunCross = h => { const a = lunParse(h.lfrom), b = lunParse(h.lto); if (!a || !b) return false; const av = a[1] * 100 + (a[0] === 'cuoi' ? 31 : a[0]), bv = b[1] * 100 + (b[0] === 'cuoi' ? 31 : b[0]); return av > bv; };
+  // Lần áp dụng của ngày lễ âm cho năm âm L (năm của ngày kết thúc): { start, end, ok, src, err }
+  function holLunarOcc(h, L) { const ov = (h.ovr || {})[L]; if (ov) { const [a, b] = plRanges(ov)[0] || []; if (/^\d{4}-\d{2}-\d{2}$/.test(a || '') && /^\d{4}-\d{2}-\d{2}$/.test(b || '') && a <= b) return { start: a, end: b, ok: true, src: 'nhập tay' }; return { ok: false, err: 'ngày dương nhập tay cho năm ' + L + ' sai dạng hoặc ngày bắt đầu sau ngày kết thúc' }; }
+    const a = lunParse(h.lfrom), b = lunParse(h.lto); if (!a || !b) return { ok: false, err: 'ngày âm sai dạng (nhập ngày/tháng âm, VD 10/3)' };
+    const st = lunDay(a[0], a[1], lunCross(h) ? L - 1 : L), en = lunDay(b[0], b[1], L);
+    if (!st) return { ok: false, err: 'năm âm ' + (lunCross(h) ? L - 1 : L) + ' không có ngày ' + a[0] + '/' + a[1] + ' âm' }; if (!en) return { ok: false, err: 'năm âm ' + L + ' không có ngày ' + b[0] + '/' + b[1] + ' âm' };
+    if (st > en) return { ok: false, err: 'ngày bắt đầu sau ngày kết thúc' }; return { start: st, end: en, ok: true, src: 'quy đổi âm lịch' }; }
+  const holHit = (h, d) => { if (h.cal !== 'lun') return plInRange(d, h.ranges); const Y = +d.slice(0, 4); for (const L of [Y, Y + 1]) { const o = holLunarOcc(h, L); if (o.ok && d >= o.start && d <= o.end) return true; } return false; };
+  const plHoliday = (l, d) => (l.holidays || []).find(h => holHit(h, d)) || null;
+  // Các năm âm cần kiểm tra cho một bảng giá: từ năm bắt đầu đến năm kết thúc (+1 vì khoảng đi qua năm mới)
+  const holYears = l => { const y0 = +(String(l.from || '').slice(0, 4)) || new Date().getFullYear(), y1 = +(String(l.to || '').slice(0, 4)) || y0 + 1; const out = []; for (let y = y0; y <= Math.min(y1 + 1, y0 + 5); y++) out.push(y); return out; };
+  // Rà ngày lễ: tên là ngày lễ đã biết mà khai báo lệch (chỉ đánh dấu, không tự sửa)
+  const HOL_KNOWN = [[/tết nguyên đán|nguyen dan|tết âm|tet am/i, 'lun'], [/giỗ tổ|gio to|hùng vương|hung vuong/i, 'lun'], [/trung thu|rằm tháng|ram thang|vu lan/i, 'lun'], [/30\/4|giải phóng|giai phong/i, 'sol', '04-30'], [/1\/5|quốc tế lao động|lao dong/i, 'sol', '05-01'], [/2\/9|quốc khánh|quoc khanh/i, 'sol', '09-02'], [/dương lịch|duong lich|năm mới|1\/1/i, 'sol', '01-01'], [/giáng sinh|noel|24\/12|25\/12/i, 'sol', '12-24']];
+  function holIssues(l) { const out = []; for (const h of l.holidays || []) { const nm = String(h.name || '');
+      for (const [re, cal, md] of HOL_KNOWN) { if (!re.test(nm)) continue;
+        if (cal === 'lun' && h.cal !== 'lun') { out.push({ name: nm, msg: '“' + nm + '” là ngày lễ âm lịch nhưng đang khai báo theo dương lịch (' + (h.ranges || '') + ').' }); break; }
+        if (cal === 'sol' && h.cal !== 'lun' && md) { const R = plRanges(h.ranges), hit = R.some(([a, b]) => { const A = a.length > 5 ? a.slice(5) : a, B = b.length > 5 ? b.slice(5) : b; return A <= B ? md >= A && md <= B : md >= A || md <= B; }); if (!hit) { out.push({ name: nm, msg: '“' + nm + '” không chứa ngày ' + md.split('-').reverse().join('/') + ' (đang khai báo ' + (h.ranges || '') + ').' }); break; } } }
+      if (h.cal === 'lun') for (const L of holYears(l)) { const o = holLunarOcc(h, L); if (!o.ok) out.push({ name: nm, msg: '“' + nm + '” năm ' + L + ': ' + o.err + '.' }); } }
+    return out; }
   // Chọn dòng giá cho một căn: dòng theo MÃ CĂN ưu tiên nhất, rồi theo TÒA, rồi dòng chung theo loại căn; view trùng đúng ưu tiên hơn “tất cả view”;
   // trong cùng mức, dòng đúng mùa hơn dòng mọi ngày. Không lấy giá căn / loại khác.
   const plRowScore = (r, u, rt, vw) => { const tw = String((u && u.tower) || '').trim();
@@ -198,7 +247,8 @@
   // Kích hoạt: chỉ khi đủ điều kiện (ngày bắt đầu có năm, tuổi người lớn đã khai báo…)
   function plCheck(db, l) { const E = [];
     if (!l.from || !/^\d{4}-\d{2}-\d{2}$/.test(l.from)) E.push('Chưa có ngày bắt đầu hiệu lực (có năm).'); if (l.to && l.from && l.to < l.from) E.push('Ngày kết thúc trước ngày bắt đầu.');
-    for (const s of (l.seasons || []).concat(l.holidays || [])) if (!plRangeOk(s.ranges)) E.push('Khoảng ngày “' + (s.name || '') + '” sai dạng.');
+    for (const s of (l.seasons || []).concat((l.holidays || []).filter(h => h.cal !== 'lun'))) if (!plRangeOk(s.ranges)) E.push('Khoảng ngày “' + (s.name || '') + '” sai dạng.');
+    for (const h of (l.holidays || []).filter(h => h.cal === 'lun')) for (const L of holYears(l)) { const o = holLunarOcc(h, L); if (!o.ok) { E.push('Ngày lễ “' + (h.name || '') + '” năm ' + L + ': ' + o.err + ' — nhập ngày dương cụ thể cho năm ' + L + '.'); break; } }
     if (['dt', 'vc', 'onsen', 'khac'].includes(l.cat)) { const B = plBands(l); if (!B.length) E.push('Chưa khai báo nhóm tuổi / loại khách.'); if (l.cat === 'dt' && B.some(b => b.adult && !(+b.from > 0))) E.push('Chưa khai báo tuổi bắt đầu tính người lớn.'); if (l.cat === 'dt' && !l.ageRule) E.push('Chưa chọn cách tính tuổi.'); if (!(l.rows || []).some(r => +r.price > 0)) E.push('Chưa nhập giá.'); }
     if (['can', 'villa'].includes(l.cat) && !(l.rows || []).some(r => +r.wd > 0)) E.push('Chưa nhập giá căn.');
     return E; }
@@ -1502,7 +1552,7 @@
   W.NESTAR = { API, D, S, addDays, diff, today, ym, daysInMonth, monthStart, monthEnd, addMonths, dow, fmtD, fmtM, money, vnd, tr, esc,
     TYPE_MULT, COEF, isPeak, isWeekend, nightPrice, floorPrice, quoteStay, ticketPrice,
     allocate, contractValue, allocByMonth, allocUpTo, allocInMonth,
-    concActive, concAllow, PCATS, pcatName, svcCat, unitPCat, itemPCat, PL_GROUPS, PL_STATUS, ticketLinePrice, svcListPrice, plGroupOfBk, priceListsOf, plRanges, plRangeOk, plInRange, plActive, projCfg, unitRType, unitPView, plSeason, plHoliday, plNightCan, plStayCan, plCanList, plTicketList, plBands, plTicketPrice, plCheck, lotKind, cruiseCat, pkgOfContract, pkgName, tripName, CRUISE_DEF, unitAssetDep, roomPayState, assetDepState, cxRefunded, cxRefundLeft, cxSupGot, bkTotal, bkPaid, holdExpired, occupies, dayKind, SVC_GROUPS, SERVICE_DEFAULT, ECON, econDefault, econOfItem, itemEconSplit, servicesOf, svcById, svcPrice, COMBO_DEFAULT, combosOf, svcUsed, capacityIssue, PAY_MODES, PAY_DUE, PAYPOL_DEFAULT, payPoliciesOf, payPolicyFor, lineRequired, lineKey, lineAlloc, LINE_ST, lineStatus, rollupStatus, allocDiscount, CAP_TX, CAP_IN, OWN_EV, capContrib, memberLoan, ownershipAt, RIGHT_BASIS, rightsActive, econSplit, finRevenue, interestReceivable, depositBalance, expectedInterest, SUR_GROUPS, SUR_UNITS, SUR_FIELDS, SUR_BENEFIT, SUR_BEARER, surNorm, surFactor, surCalc, surCostOf, surOk, surLines, surTotal, surFor, surUnit, surTickets, paidOf, ptype, PTYPE, DEP_DEFAULT, depSettings, assetDepReq, roomDepReq, assetDeducted, assetCollected, assetRefunded, assetHeld, cancelsOf, cancelSum, legacyCancel, roomOwed, roomBalance, CANCEL_REASONS, CUSTOMER_FAULT, CANCEL_DEFAULT, cancelPoliciesOf, cancelPolicyFor, cancelCalc, itemStart,
+    concActive, concAllow, PCATS, pcatName, svcCat, unitPCat, itemPCat, PL_GROUPS, PL_STATUS, ticketLinePrice, svcListPrice, plGroupOfBk, priceListsOf, plRanges, plRangeOk, plInRange, plActive, projCfg, unitRType, unitPView, plSeason, plHoliday, holLunarOcc, holIssues, holYears, lunISO, solar2lunar, lunar2solar, plNightCan, plStayCan, plCanList, plTicketList, plBands, plTicketPrice, plCheck, lotKind, cruiseCat, pkgOfContract, pkgName, tripName, CRUISE_DEF, unitAssetDep, roomPayState, assetDepState, cxRefunded, cxRefundLeft, cxSupGot, bkTotal, bkPaid, holdExpired, occupies, dayKind, SVC_GROUPS, SERVICE_DEFAULT, ECON, econDefault, econOfItem, itemEconSplit, servicesOf, svcById, svcPrice, COMBO_DEFAULT, combosOf, svcUsed, capacityIssue, PAY_MODES, PAY_DUE, PAYPOL_DEFAULT, payPoliciesOf, payPolicyFor, lineRequired, lineKey, lineAlloc, LINE_ST, lineStatus, rollupStatus, allocDiscount, CAP_TX, CAP_IN, OWN_EV, capContrib, memberLoan, ownershipAt, RIGHT_BASIS, rightsActive, econSplit, finRevenue, interestReceivable, depositBalance, expectedInterest, SUR_GROUPS, SUR_UNITS, SUR_FIELDS, SUR_BENEFIT, SUR_BEARER, surNorm, surFactor, surCalc, surCostOf, surOk, surLines, surTotal, surFor, surUnit, surTickets, paidOf, ptype, PTYPE, DEP_DEFAULT, depSettings, assetDepReq, roomDepReq, assetDeducted, assetCollected, assetRefunded, assetHeld, cancelsOf, cancelSum, legacyCancel, roomOwed, roomBalance, CANCEL_REASONS, CUSTOMER_FAULT, CANCEL_DEFAULT, cancelPoliciesOf, cancelPolicyFor, cancelCalc, itemStart,
     ASSET_GROUPS, MOVE_TYPES, ASSET_DEFAULT, TEMPLATE_DEFAULT, SURCHARGE_DEFAULT, surAutoTicket, natNorm, plValid, surBareName, SUR_KINDS, SUR_TIME_RULES, SUR_SCOPES, SUR_METHODS, SUR_PCT_BASE, SUR_STD, surKindOf, surGuestRole, surTimeRuleOf, surCiRole, surStdMissing, surFam, surScopeType, surScopeVals, surCtx, surScopeHit, surResolve, surFamilies, surTimeHit, surAutoStay, surEarlyLate, surParseRanges, unitPolicy, surExpectedPrice, assetsOf, surchargesOf, templatesOf, assetById, lostPriceOf, damagePriceOf, unitAssetState, claimTotal, claimOk, claimDeducted, claimCollected, claimDue, extrasForUnit, cancelTickets, cancelOwnerPct, isActive, ACTIVE, overlap, roomNights, ticketStock, pickLot,
     LPEND, lOk, APV_GROUPS, APV_TYPES, APV_LATER, apvRule, approvalSources, apvOutcome, apvExec, apvLevel, approvalSync, approvalAct,
     PS_REASONS, psWithin, unitLocks, lockOn, lockAt, contractIssue, unitMoney, unitDay,

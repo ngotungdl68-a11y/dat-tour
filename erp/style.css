@@ -824,3 +824,10 @@ details.lmore{margin-top:6px}details.lmore>summary{cursor:pointer;font-size:12.5
 [data-red=rw] .redt input[data-k=rtype],[data-red=pk] .redt input[data-k=rtype]{min-width:110px}
 [data-red=rw] .redt,[data-red=pk] .redt{min-width:1180px}
 .pgx>.pgl{flex-basis:34px}
+/* Ngày lễ: dương lịch / âm lịch */
+[data-red=hl] tr:not([data-cal=lun]) .hlun{display:none}
+[data-red=hl] tr[data-cal=lun] .hsol{display:none}
+[data-red=hl] .hprev{line-height:1.45}
+.plck{width:26px;height:26px;border:1.5px solid #98A2B3;border-radius:6px;background:#fff;color:#fff;font-weight:800;cursor:pointer;line-height:1}
+.plck.on{background:#0D5969;border-color:#0D5969}
+.btn.neg{color:#B42318;border-color:#F3B8B0}
