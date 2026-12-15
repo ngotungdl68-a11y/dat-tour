@@ -236,7 +236,7 @@ V['tong-quan'] = () => {
     ${kpi('Doanh thu thuộc công ty ' + fmtM(m), tr(s.revenue), pct(s.revenue, prev.revenue), true)}
     ${kpi('Lợi nhuận quản trị', `<span class="${s.profit < 0 ? 'neg' : ''}">${tr(s.profit)}</span>`, 'sau lương nhàn rỗi và bộ máy ' + tr(s.idle + s.overhead), true)}
     ${kpi('Doanh số bán (gồm phần chủ nhà)', tr(s.sales), 'tiền phòng ủy thác không phải doanh thu công ty')}
-    ${kpi('Vốn đầu tư / chưa thu hồi', tr(inv) + ' / ' + tr(inv - rec), Math.round(rec / inv * 100) + '% đã thu hồi')}
+    ${kpi('Vốn đầu tư ban đầu / chưa thu hồi', tr(inv) + ' / ' + tr(inv - rec), Math.round(rec / inv * 100) + '% đã thu hồi')}
     ${kpi('Phải thu / phải trả', tr(rv) + ' / ' + tr(py), 'phải thu: khách đã/đang sử dụng; phải trả gồm cam kết vé')}
     ${kpi('Căn công ty thuê / nhận vận hành', db.units.filter(u => u.mode === 'Công ty thuê').length + ' / ' + db.units.filter(u => u.mode !== 'Công ty thuê').length, '')}
     ${kpi('Căn có khách / trống hôm nay', occ + ' / ' + (db.units.length - occ), '')}
@@ -475,7 +475,11 @@ function unitForm(id, cat) {
     ${h('Thông tin chung')}<div class="fg">${field('id', 'Mã ' + lb.toLowerCase() + ' (duy nhất)', 'text', u.id, { req: 1 })}${isV || isH ? field('vname', 'Tên ' + lb.toLowerCase(), 'text', u.name || '') : ''}${field('building', isV ? 'Dự án / khu villa' : isH ? 'Khu / địa chỉ' : 'Dự án', 'text', u.building, { req: 1 })}${isV || isH ? '' : `<label>Tòa (A, B…)<input name="tower" list="towerList" placeholder="VD: A" value="${esc(u.tower || '')}"><datalist id="towerList">${[...new Set(((N.projCfg(db, u.building) || {}).towers || []).concat(db.units.filter(x => !u.building || x.building === u.building).map(x => towerStd(x.tower))).filter(Boolean))].sort().map(t => `<option value="${esc(t)}">`).join('')}</datalist></label>`}${field('area', 'Khu vực (Hòn Gai, Bãi Cháy, Tuần Châu…)', 'text', u.area || '')}${field('status', 'Trạng thái', 'select', '', { options: ['Hoạt động', 'Bảo trì', 'Ngừng kinh doanh'].map(x => opt(x, x, u.status)).join('') })}${field('staff', 'Người phụ trách', 'select', '', { options: db.staff.map(s => opt(s.id, s.name + ' · ' + s.dept, u.staff)).join('') })}</div>
     ${h(isV ? 'Đặc điểm villa' : isH ? 'Đặc điểm homestay' : 'Đặc điểm căn hộ')}<div class="fg">${spec}${pjF}</div>
     ${h('Giá bán')}<div id="uPrice">${unitPriceHtml(u)}</div>
-    ${h('Hình thức kinh doanh & vốn')}<div class="fg">${field('mode', 'Hình thức', 'select', '', { options: ['Công ty thuê', 'Nhận vận hành', 'Phòng đối tác'].map(x => opt(x, x, u.mode)).join('') })}${field('owner', 'Chủ nhà', 'select', '', { options: opt('', '—', u.owner) + db.owners.map(o => opt(o.id, o.name, u.owner)).join('') })}${field('invest', 'Vốn đầu tư (VNĐ)', 'number', u.invest || 0, { min: 0, step: 1e6 })}${field('setupCost', 'Chi phí setup ban đầu (trống = chưa cập nhật)', 'number', u.setupCost ?? '', { min: 0, step: 1e6 })}</div>`, f => {
+    ${h('Hình thức kinh doanh & vốn')}<div class="fg">${field('mode', 'Hình thức', 'select', '', { options: ['Công ty thuê', 'Nhận vận hành', 'Phòng đối tác'].map(x => opt(x, x, u.mode)).join('') })}${field('owner', 'Chủ nhà', 'select', '', { options: opt('', '—', u.owner) + db.owners.map(o => opt(o.id, o.name, u.owner)).join('') })}${field('invest', 'Vốn đầu tư ban đầu (VNĐ)', 'number', u.invest || 0, { min: 0, step: 1e6 })}${field('setupCost', 'Chi phí setup ban đầu (VNĐ, trống = chưa cập nhật)', 'number', u.setupCost ?? '', { min: 0, step: 1e6 })}</div>
+    <ul class="uhint"><li><b>Vốn đầu tư ban đầu</b>: Khoản vốn bỏ vào căn; không nhập tiền thuê tháng. Là tổng số vốn công ty xác định cho căn này, dùng làm mốc ở màn hình Thu hồi vốn và Tổng quan.</li>
+    <li><b>Chi phí setup ban đầu</b>: chỉ phần chi để đưa căn vào khai thác (nội thất, sửa chữa, trang trí, đồ dùng ban đầu). Tính riêng, không gồm tiền thuê, không gồm tiền cọc.</li>
+    <li><b>Tiền thuê tháng, kỳ thanh toán, tiền cọc, thời hạn</b>: lấy từ hợp đồng thuê căn, không nhập ở đây.</li></ul>
+    ${unitLeaseBox(u)}`, f => {
     const idn = f.id.trim().toUpperCase(); if (!idn) return 'Nhập mã ' + lb.toLowerCase() + '.';
     if (idn !== id && db.units.some(x => x.id === idn)) return 'Mã đã tồn tại.';
     if (!String(f.building || '').trim()) return isV ? 'Nhập dự án / khu villa.' : isH ? 'Nhập khu / địa chỉ homestay.' : 'Nhập tên dự án.';
@@ -510,6 +514,13 @@ V['hop-dong'] = () => {
       <span>Vốn đã thu hồi (dòng tiền căn)</span><b>${vnd(recovered(U(sel.unit)).v)}</b></div>`)}</div></div>
   ${sec('Hợp đồng nhận vận hành (ủy thác)', 'Tách doanh thu lưu trú ủy thác khỏi doanh thu thuộc công ty.', table([{ h: 'Hợp đồng' }, { h: 'Căn' }, { h: 'Chủ nhà' }, { h: 'Cách tính phí' }, { h: 'Thời hạn' }, { h: 'Bên chịu chi phí vận hành' }], db.ownerContracts.map(c => [esc(c.id), esc(c.unit), esc(owner(c.owner).name), Math.round(c.rate * 100) + '% ' + esc(c.basis.toLowerCase()), fmtD(c.start) + ' → ' + fmtD(c.end), 'Chủ nhà (dọn, check-in/out, giặt là, điện nước, vật tư)'])))}`;
 };
+// Hợp đồng thuê của căn: chỉ hiển thị trong hồ sơ căn; sửa ở Hợp đồng & phân bổ giá vốn
+function unitLeaseBox(u) { if (!u || !u.id) return '';
+  const cs = (db.contracts || []).filter(c => c.unit === u.id).sort((a, b) => String(b.start).localeCompare(String(a.start))), oc = (db.ownerContracts || []).filter(c => c.unit === u.id);
+  const now = cs.find(c => c.start <= T && T <= c.end) || cs[0];
+  const body = now ? `<div class="kv"><span>Hợp đồng</span><b>${esc(now.id)}${cs.length > 1 ? ' <span class="mute">(+' + (cs.length - 1) + ' hợp đồng khác)</span>' : ''}</b><span>Tiền thuê tháng</span><b>${money(+now.monthly || 0)}</b><span>Kỳ thanh toán</span><b>${esc(now.cycle || '—')}</b><span>Tiền cọc</span><b>${money(+now.deposit || 0)}</b><span>Thời hạn</span><b>${fmtD(now.start)} → ${fmtD(now.end)}</b></div>`
+    : oc.length ? `<p class="mute" style="margin:0">Căn nhận vận hành theo hợp đồng ${esc(oc.map(c => c.id).join(', '))} — không có tiền thuê tháng.</p>` : `<p class="mute" style="margin:0">Chưa có hợp đồng thuê cho căn này.</p>`;
+  return `<div class="ulease"><b class="ufh" style="display:block;margin-bottom:6px">Hợp đồng thuê căn (chỉ xem)</b>${body}<p class="mute" style="margin:6px 0 0;font-size:12px">Sửa tiền thuê, kỳ thanh toán, tiền cọc, thời hạn ở Nguồn căn & vốn › Hợp đồng & phân bổ giá vốn.</p></div>`; }
 function contractForm() {
   modal('Thêm hợp đồng thuê', `<div class="fg">${field('unit', 'Căn', 'select', '', { options: db.units.filter(u => u.mode === 'Công ty thuê').map(u => opt(u.id, u.id)).join('') })}${field('start', 'Bắt đầu', 'date', T)}${field('end', 'Kết thúc', 'date', addDays(N.addMonths(T, 6), -1))}${field('monthly', 'Giá thuê/tháng', 'number', 7e6, { step: 1e5 })}${field('deposit', 'Đặt cọc', 'number', 7e6, { step: 1e5 })}${field('cycle', 'Kỳ thanh toán', 'select', '', { options: ['Tháng', 'Quý', 'Toàn bộ', 'Nhiều đợt'].map(x => opt(x, x)).join('') })}</div><div class="quote" id="hdq"></div>`, f => {
     if (!f.end || f.end < f.start) return 'Ngày kết thúc phải sau ngày bắt đầu.';
@@ -525,8 +536,8 @@ V['thu-hoi-von'] = () => {
   const rows = db.units.filter(u => u.invest).map(u => { const r = recovered(u), last = r.monthly.slice(-4, -1), avg = last.reduce((s, x) => s + x, 0) / (last.length || 1), left = u.invest - r.v;
     return { u, r, left, avg, eta: left <= 0 ? 'Đã hoàn vốn' : avg > 0 ? Math.ceil(left / avg) + ' tháng' : 'Chưa xác định' }; });
   const inv = rows.reduce((s, x) => s + x.u.invest, 0), rec = rows.reduce((s, x) => s + Math.min(x.u.invest, x.r.v), 0);
-  return `<div class="kpis">${kpi('Vốn đầu tư', tr(inv), 'tiền thuê trả trước, cọc, setup', true)}${kpi('Đã thu hồi', tr(rec), Math.round(rec / inv * 100) + '%')}${kpi('Chưa thu hồi', tr(inv - rec), '')}</div>
-  ${sec('Thu hồi vốn theo căn', 'Dòng tiền thu hồi = doanh thu − chi phí vận hành liên quan (không trừ tiền thuê đã trả trước, không dùng toàn bộ doanh thu). Ước tính theo trung bình 3 tháng gần nhất đã kết thúc.', table([{ h: 'Căn' }, { h: 'Vốn đầu tư', n: 1 }, { h: 'Đã thu hồi', n: 1 }, { h: 'Tiến độ' }, { h: 'Còn lại', n: 1 }, { h: 'Dòng tiền TB/tháng', n: 1 }, { h: 'Dự kiến hoàn vốn' }],
+  return `<div class="kpis">${kpi('Vốn đầu tư ban đầu', tr(inv), 'tổng ô “Vốn đầu tư ban đầu” ở hồ sơ căn', true)}${kpi('Đã thu hồi', tr(rec), Math.round(rec / inv * 100) + '%')}${kpi('Chưa thu hồi', tr(inv - rec), '')}</div>
+  ${sec('Thu hồi vốn theo căn', 'Dòng tiền thu hồi = doanh thu − chi phí vận hành liên quan (không trừ tiền thuê đã trả trước, không dùng toàn bộ doanh thu). Ước tính theo trung bình 3 tháng gần nhất đã kết thúc.', table([{ h: 'Căn' }, { h: 'Vốn đầu tư ban đầu', n: 1 }, { h: 'Đã thu hồi', n: 1 }, { h: 'Tiến độ' }, { h: 'Còn lại', n: 1 }, { h: 'Dòng tiền TB/tháng', n: 1 }, { h: 'Dự kiến hoàn vốn' }],
     rows.map(x => [esc(x.u.id) + ' <span class="mute">' + x.u.type + '</span>', money(x.u.invest), money(x.r.v), meter(x.r.v / x.u.invest, x.r.v >= x.u.invest), `<span class="${x.left > 0 ? '' : 'pos'}">${money(Math.max(0, x.left))}</span>`, money(x.avg), esc(x.eta)])))}`;
 };
 
@@ -5918,7 +5929,7 @@ const KDICT = {
   'Doanh thu thuộc công ty': 'Doanh thu ghi nhận của công ty trong kỳ theo ngày sử dụng dịch vụ; không gồm tiền phòng ủy thác thuộc chủ nhà, không gồm tiền cọc chưa sử dụng.',
   'Lợi nhuận quản trị': 'Doanh thu thuộc công ty trừ giá vốn, tiền thuê phân bổ theo ngày, lương, chi phí vận hành và bộ máy. Số quản trị nội bộ, khác lợi nhuận kế toán thuế.',
   'Doanh số bán': 'Tổng giá trị các booking hiệu lực trong kỳ, gồm phần thuộc chủ nhà. Dùng đo hiệu quả bán, không phải doanh thu công ty.',
-  'Vốn đầu tư': 'Tổng vốn đã đầu tư vào các căn (cọc, nội thất, sửa chữa…) và phần chưa thu hồi từ lợi nhuận các căn.',
+  'Vốn đầu tư': 'Tổng ô “Vốn đầu tư ban đầu” khai báo ở hồ sơ từng căn (khoản vốn bỏ vào căn, không phải tiền thuê tháng) và phần chưa thu hồi từ dòng tiền các căn. Tiền thuê tháng lấy từ hợp đồng thuê.',
   'Phải thu / phải trả': 'Phải thu: khách đã hoặc đang sử dụng dịch vụ nhưng chưa trả đủ. Phải trả: tiền thuê, chủ nhà, nhà cung cấp, đội thuê ngoài, lương, cam kết vé chưa thanh toán.',
   'Căn có khách / trống hôm nay': 'Đếm căn có booking hiệu lực bao trùm đêm hôm nay; căn khóa bán vẫn tính là trống.',
   'Tổng thu': 'Tổng phiếu thu trong tháng (gồm thu tiền khách từ booking), không gồm chuyển tiền nội bộ giữa các quỹ.',

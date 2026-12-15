@@ -831,3 +831,6 @@ details.lmore{margin-top:6px}details.lmore>summary{cursor:pointer;font-size:12.5
 .plck{width:26px;height:26px;border:1.5px solid #98A2B3;border-radius:6px;background:#fff;color:#fff;font-weight:800;cursor:pointer;line-height:1}
 .plck.on{background:#0D5969;border-color:#0D5969}
 .btn.neg{color:#B42318;border-color:#F3B8B0}
+/* Hồ sơ căn: phân biệt vốn đầu tư / setup / tiền thuê */
+.uhint{margin:6px 0 10px;padding:10px 12px 10px 28px;background:#F4F8F9;border:1px solid #D5E3E6;border-radius:10px;font-size:12.5px;color:#344054;display:flex;flex-direction:column;gap:4px}
+.ulease{margin:0 0 10px;padding:10px 12px;border:1px dashed #B9CDD2;border-radius:10px;font-size:13px}
