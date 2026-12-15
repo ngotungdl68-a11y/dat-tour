@@ -255,8 +255,9 @@
     const rt = unitRType(db, u), vw = unitPView(db, u);
     for (let i = 0; i < N.length - 1; i++) { const a = N[i], b = N[i + 1], wa = dow(a.d), wb = dow(b.d), pair = wa === 5 && wb === 6 ? 'T6-T7' : wa === 6 && wb === 0 ? 'T7-CN' : '';
       if (!pair || plHoliday(l, a.d) || plHoliday(l, b.d) || (l.to && b.d > l.to)) continue; const ss = plSeason(l, a.d); if (ss && plSeason(l, b.d) !== ss) continue;
-      const P = (l.packs || []).filter(x => x.pair === pair && (x.season || '') === (ss ? ss.name : '')); // gói để trống mùa chỉ áp ngày không thuộc mùa nào
-      const pk = plPick(P.map(x => ({ ...x, season: '' })), u, rt, vw, ''); if (!pk || !(+pk.price > 0)) continue;
+      // gói đúng mùa được ưu tiên; gói để trống mùa = mọi mùa (giống dòng giá theo đêm)
+      const PA = (l.packs || []).filter(x => x.pair === pair), sn = ss ? ss.name : '', pick = arr => plPick(arr.map(x => ({ ...x, season: '' })), u, rt, vw, '');
+      let pk = pick(PA.filter(x => (x.season || '') === sn)); if ((!pk || !(+pk.price > 0)) && sn) pk = pick(PA.filter(x => !(x.season || ''))); if (!pk || !(+pk.price > 0)) continue;
       const h = Math.round(+pk.price / 2 / 1000) * 1000; Object.assign(a, { p: h, pk: pair, missing: '', kind: 'Gói ' + pair }); Object.assign(b, { p: +pk.price - h, pk: pair, missing: '', kind: 'Gói ' + pair }); i++; }
     return N;
   }
