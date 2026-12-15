@@ -153,9 +153,10 @@ function project(db, u) {
     out.ledger = db.ledger.filter(l => String(l.ref || '').startsWith('div:') && String(l.ref).endsWith(':' + me)).map(l => ({ id: l.id, date: l.date, type: l.type, amount: l.amount, ref: l.ref, cat: l.cat, party: '', note: '' }));
     out.memberReports = db.memberReports.slice(-6);
   } else if (u.role === 'ctv') {
-    out.units = db.units.map(x => ({ id: x.id, building: x.building, type: x.type, guests: x.guests, mode: x.mode, status: x.status, locks: (x.locks || []).map(l => ({ id: l.id, from: l.from, to: l.to, status: l.status, reason: l.reason })) }));
+    out.units = db.units.map(x => ({ id: x.id, building: x.building, type: x.type, cat: x.cat, guests: x.guests, mode: x.mode, status: x.status, locks: (x.locks || []).map(l => ({ id: l.id, from: l.from, to: l.to, status: l.status, reason: l.reason })) }));
     out.ticketProducts = db.ticketProducts; out.ticketLots = db.ticketLots.map(l => ({ ...l, cost: 0 }));
     out.customers = db.customers.filter(c => c.id === u.link);
+    if ((out.customers[0] || {}).priceGroup === 'dt') out.priceLists = (db.priceLists || []).filter(l => l.status === 'Áp dụng' && ['le', 'dt', 'ny'].includes(l.group)); // CTV / đại lý được cấu hình dùng Giá Đối tác
     out.bookings = db.bookings.filter(b => N.isActive(b) || b.customer === u.link).map(b => b.customer === u.link ? b : maskB(b, () => true));
   }
   return out;
@@ -267,7 +268,7 @@ async function applyPatch(u, p) {
       const everApplied = l => !!(l && (l.status === 'Áp dụng' || l.appliedAt || (l.history || []).some(h => /→ Áp dụng|Áp dụng\)/.test(String(h.action || '')))));
       for (const up of colls.priceLists?.upsert || []) { const l = up.item, old = (db.priceLists || []).find(x => x.id === l.id);
         if (l.archived && l.status !== 'Ngừng') throw new HttpErr(400, 'Bảng giá ' + l.id + ' phải ở trạng thái Ngừng áp dụng trước khi lưu trữ.');
-        if (old && old.appliedAt && !l.appliedAt) l.appliedAt = old.appliedAt;
+        if (old && up.v != null && old.appliedAt && !l.appliedAt) l.appliedAt = old.appliedAt; // chỉ khi sửa chính bản ghi đó; bản ghi mới trùng mã sẽ được cấp mã khác, không thừa hưởng dấu “đã áp dụng”
         if (l.status === 'Áp dụng' && !l.appliedAt) l.appliedAt = new Date().toISOString(); }
       const delIds = (colls.priceLists?.del || []).map(d => d && typeof d === 'object' ? String(d.id) : String(d));
       for (const id of delIds) { const old = (db.priceLists || []).find(x => x.id === id); if (!old) continue;
@@ -446,10 +447,10 @@ async function applyPatch(u, p) {
       const newB = new Set();
       for (const up of P.colls.bookings?.upsert || []) {
         const b = up.item; if (b.customer !== u.link) throw new HttpErr(403, 'Booking phải thuộc tài khoản CTV này.');
-        b.status = 'Giữ chỗ'; b.source = 'Cổng CTV'; b.payments = []; b.group = (db.customers.find(x => x.id === u.link) || {}).group || 'ctv';
+        b.status = 'Giữ chỗ'; b.source = 'Cổng CTV'; b.payments = []; b.group = (db.customers.find(x => x.id === u.link) || {}).group || 'ctv'; const ctvPG = (db.customers.find(x => x.id === u.link) || {}).priceGroup === 'dt' ? 'dtp' : b.group;
         for (const i of b.items) {
-          if (i.kind === 'room') { const unit = db.units.find(x => x.id === i.unit); if (!unit) throw new HttpErr(400, 'Căn không tồn tại.'); const q = N.quoteStay(db, unit, i.from, i.to, b.group); if (q.missing || q.nights.some(n => !(n.p > 0))) throw new HttpErr(400, 'Căn ' + unit.id + ' thiếu giá: ' + (q.missing || 'chưa có bảng giá')); i.nights = plain(q.nights); i.amount = q.total; i.priceSrc = q.src || null; }
-          if (i.kind === 'ticket') { const tq = N.ticketLinePrice(db, i, b.group); if (tq.missing) throw new HttpErr(400, 'Vé ' + i.product + ': ' + tq.missing); i.price = tq.price; i.priceSrc = tq.src; i.amount = i.qty * i.price; }
+          if (i.kind === 'room') { const unit = db.units.find(x => x.id === i.unit); if (!unit) throw new HttpErr(400, 'Căn không tồn tại.'); const q = N.quoteStay(db, unit, i.from, i.to, ctvPG); if (q.missing || q.nights.some(n => !(n.p > 0))) throw new HttpErr(400, 'Căn ' + unit.id + ' thiếu giá: ' + (q.missing || 'chưa có bảng giá')); i.nights = plain(q.nights); i.amount = q.total; i.priceSrc = q.src || null; }
+          if (i.kind === 'ticket') { const tq = N.ticketLinePrice(db, i, ctvPG); if (tq.missing) throw new HttpErr(400, 'Vé ' + i.product + ': ' + tq.missing); i.price = tq.price; i.priceSrc = tq.src; i.amount = i.qty * i.price; }
           if (i.kind === 'service') { const s = N.svcById(db, i.product); if (!s || s.active === false) throw new HttpErr(400, 'Dịch vụ không tồn tại.'); const pr = N.svcPrice(s, i.type, b.group), lp = N.svcListPrice(db, s, i.type, b.group, i.date || i.from); if (lp && lp.missing) throw new HttpErr(400, 'Dịch vụ ' + s.id + ': ' + lp.missing); i.price = lp ? lp.price : pr.sale; if (lp) i.priceSrc = lp.src; i.cost = pr.cost; i.amount = Math.round(i.price * (+i.qty || 1) * (+i.rooms || 1)); i.costTotal = Math.round(pr.cost * (+i.qty || 1) * (+i.rooms || 1)); i.econ = N.econDefault(s); }
           i.discount = 0; i.status = 'Giữ chỗ'; if (i.pay) i.pay.approvedBy = ''; i.priceApproval = '';
         }
