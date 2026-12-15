@@ -1053,3 +1053,4 @@ details.plsec[open]>summary::before{transform:rotate(90deg)}
 .pl-unit .pll{display:block;white-space:nowrap}
 .pl-unit .plps input.plmoney,.pl-unit .plps [data-red=ps] td input.plmoney{font-size:16px;font-weight:600;height:28px}
 @media(max-width:900px){.pl-unit .plg{min-width:880px}.pl-unit .plg2{min-width:620px}.pl-unit .plps [data-red=ps]{overflow-x:auto}.pl-unit .plps [data-red=ps] .redt{min-width:820px}}
+.bgtop .bgnew{margin-left:auto;align-self:flex-end}
