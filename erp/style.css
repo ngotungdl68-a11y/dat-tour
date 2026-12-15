@@ -845,3 +845,6 @@ details.lmore{margin-top:6px}details.lmore>summary{cursor:pointer;font-size:12.5
 .ukv{width:100%;border-collapse:collapse;font-size:14px}
 .ukv th{text-align:left;font-weight:500;color:#475467;padding:6px 12px 6px 0;width:34%;vertical-align:top;border-bottom:1px solid #EEF2F4}
 .ukv td{padding:6px 0;vertical-align:top;border-bottom:1px solid #EEF2F4;word-break:break-word}
+.cmpt th,.cmpt td{white-space:nowrap;font-size:12.5px}
+.cmpt th.cg{text-align:center;border-bottom:1px solid #D0D5DD}
+.cmpt .new{background:#EEF6F2}

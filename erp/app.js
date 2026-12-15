@@ -591,10 +591,11 @@ function unitLeaseBox(u, setupNow) { if (!u || !u.id) return '';
     <div class="uinit"><b>Tiền cần chuẩn bị ban đầu</b>
       <table class="uinit-t"><tbody><tr><td>Tiền cọc</td><td>${money(L.deposit)}</td></tr>
       <tr><td>Tiền thuê trả trước kỳ đầu${L.prepay != null ? ' (' + fmtD(L.prepayFrom) + ' → ' + fmtD(L.prepayTo) + (longer ? ', kỳ dài hơn hợp đồng nên tính đến hết hợp đồng' : '') + ')' : ''}</td><td>${L.prepay != null ? money(L.prepay) : '<span class="neg">Chưa xác định — chọn kỳ trả trước ở hợp đồng</span>'}</td></tr>
+      <tr><td>Thiết bị, CCDC mua riêng gắn căn (mục Tài sản, CCDC)</td><td>${(() => { const tl = unitEquip(u.id); return tl.length ? money(tl.reduce((t, x) => t + (+x.value || 0), 0)) + ' <span class="mute">(' + tl.length + ' món)</span>' : '<span class="mute">chưa có thiết bị gắn căn</span>'; })()}</td></tr>
       <tr><td>Chi phí setup ban đầu (hồ sơ căn)</td><td>${L.setup != null ? money(L.setup) : '<span class="mute">chưa nhập</span>'}</td></tr>
       <tr><td>Khoản chi ban đầu khác${now.initOtherNote ? ' (' + esc(now.initOtherNote) + ')' : ''}</td><td>${money(L.other)}</td></tr>
-      <tr class="tot"><td>Tổng tiền cần chuẩn bị${L.missing.length ? ' <span class="mute" style="font-weight:400">(chưa đủ: ' + esc(L.missing.join(', ')) + ')</span>' : ''}</td><td>${money(L.total)}</td></tr></tbody></table>
-      <p class="mute" style="margin:6px 0 0;font-size:12px">Công thức: tiền cọc + tiền thuê trả trước kỳ đầu + chi phí setup ban đầu + khoản chi ban đầu khác. Tiền cọc tách riêng vì có thể được hoàn lại khi kết thúc hợp đồng. Tiền thuê trả trước được phân bổ dần theo số ngày vào giá vốn từng tháng thuê, không tính hết vào tháng trả. Số này chỉ để chuẩn bị tiền; không thay đổi ô “Vốn đầu tư ban đầu” và màn hình Thu hồi vốn.</p></div></div>`; }
+      <tr class="tot"><td>Tổng tiền cần chuẩn bị${L.missing.length ? ' <span class="mute" style="font-weight:400">(chưa đủ: ' + esc(L.missing.join(', ')) + ')</span>' : ''}</td><td>${money(L.total + unitEquip(u.id).reduce((t, x) => t + (+x.value || 0), 0))}</td></tr></tbody></table>
+      <p class="mute" style="margin:6px 0 0;font-size:12px">Công thức: tiền cọc + tiền thuê trả trước kỳ đầu + thiết bị + chi phí setup ban đầu + khoản chi ban đầu khác. Tiền cọc tách riêng vì có thể được hoàn lại khi kết thúc hợp đồng. Tiền thuê trả trước được phân bổ dần theo số ngày vào giá vốn từng tháng thuê, không tính hết vào tháng trả. Số này chỉ để chuẩn bị tiền; không thay đổi ô “Vốn đầu tư ban đầu” và màn hình Thu hồi vốn.</p></div></div>`; }
 function contractForm(eid, unitPre) { if (!['gd', 'kt'].includes(st.role)) return;
   const c0 = eid ? db.contracts.find(x => x.id === eid) : null; if (eid && !c0) return;
   const paid = c0 ? rentPaid(c0) : 0, locked = !!(c0 && (c0.start <= T || paid > 0)), dis = locked ? ' disabled' : '';
@@ -630,14 +631,15 @@ function contractForm(eid, unitPre) { if (!['gd', 'kt'].includes(st.role)) retur
   $('sheet').addEventListener('input', () => setTimeout(upd, 0)); $('sheet').addEventListener('change', () => setTimeout(upd, 0)); upd();
 }
 
-V['thu-hoi-von'] = () => {
+function thvOld() {
   const rows = db.units.filter(u => u.invest).map(u => { const r = recovered(u), last = r.monthly.slice(-4, -1), avg = last.reduce((s, x) => s + x, 0) / (last.length || 1), left = u.invest - r.v;
     return { u, r, left, avg, eta: left <= 0 ? 'Đã hoàn vốn' : avg > 0 ? Math.ceil(left / avg) + ' tháng' : 'Chưa xác định' }; });
   const inv = rows.reduce((s, x) => s + x.u.invest, 0), rec = rows.reduce((s, x) => s + Math.min(x.u.invest, x.r.v), 0);
   return `<div class="kpis">${kpi('Vốn đầu tư ban đầu', tr(inv), 'tổng ô “Vốn đầu tư ban đầu” ở hồ sơ căn', true)}${kpi('Đã thu hồi', tr(rec), Math.round(rec / inv * 100) + '%')}${kpi('Chưa thu hồi', tr(inv - rec), '')}</div>
   ${sec('Thu hồi vốn theo căn', 'Dòng tiền thu hồi = doanh thu − chi phí vận hành liên quan (không trừ tiền thuê đã trả trước, không dùng toàn bộ doanh thu). Ước tính theo trung bình 3 tháng gần nhất đã kết thúc.', table([{ h: 'Căn' }, { h: 'Vốn đầu tư ban đầu', n: 1 }, { h: 'Đã thu hồi', n: 1 }, { h: 'Tiến độ' }, { h: 'Còn lại', n: 1 }, { h: 'Dòng tiền TB/tháng', n: 1 }, { h: 'Dự kiến hoàn vốn' }],
     rows.map(x => [esc(x.u.id) + ' <span class="mute">' + x.u.type + '</span>', money(x.u.invest), money(x.r.v), meter(x.r.v / x.u.invest, x.r.v >= x.u.invest), `<span class="${x.left > 0 ? '' : 'pos'}">${money(Math.max(0, x.left))}</span>`, money(x.avg), esc(x.eta)])))}`;
-};
+}
+V['thu-hoi-von'] = () => { const t = tabOf('thv', 'old'); return tabsBar('thv', [['old', 'Thu hồi vốn (đang dùng)'], ['cmp', 'Đối chiếu cách tính mới — chưa áp dụng']], t) + (t === 'cmp' ? thvCompare() : thvOld()); };
 
 const ASSIGN = [['none', '— Chưa giao —'], ['internal:NV01,NV02', 'Nội bộ: NV01 + NV02'], ['internal:NV03,NV04', 'Nội bộ: NV03 + NV04'], ['internal:NV01', 'Nội bộ: NV01'], ['internal:NV04', 'Nội bộ: NV04'], ['internal:NV05', 'Nội bộ: NV05'], ['internal:NV06', 'Nội bộ: NV06'], ['team:A', 'Đội A (thuê ngoài)'], ['team:B', 'Đội B (thuê ngoài)'], ['team:C', 'Đội C (thuê ngoài)']];
 const asgKey = j => j.source === 'internal' ? 'internal:' + j.staff.join(',') : j.source === 'team' ? 'team:' + j.team : 'none';
@@ -1563,6 +1565,49 @@ function um(uid, m) { // chỉ tiêu một căn trong một tháng
 const monthsBack = (m, n) => { const o = []; let x = m; for (let i = 0; i < n; i++) { o.unshift(x); x = prevM(x); } return o; };
 function peers(u, m) { const g = db.units.filter(x => x.id !== u.id && x.type === u.type && x.mode === u.mode).map(x => um(x.id, m)).filter(x => x.sold); const av = f => g.length ? g.reduce((t, x) => t + f(x), 0) / g.length : null; return { n: g.length, adr: av(x => x.adr), cleanB: av(x => x.bookings ? (x.cost.clean + x.cost.check) / x.bookings : 0), lauB: av(x => x.bookings ? x.cost.laundry / x.bookings : 0), utilD: av(x => x.sellable ? x.cost.util / x.sellable : 0), occ: av(x => x.occ || 0), margin: av(x => x.margin || 0) }; }
 const payrollMissing = m => m < ym(T) && !N.payrollOf(db, m) && db.staff.some(s => s.baseSalary == null);
+// ===== Cách tính mới (CHƯA ÁP DỤNG vào báo cáo): chỉ để đối chiếu, chờ giám đốc duyệt =====
+// Thiết bị E = giá trị CCDC, thiết bị đang gắn căn (Tài sản, CCDC) · Setup S = ô chi phí setup của căn · Khoản đầu tư một lần O = “khoản chi ban đầu khác” trên hợp đồng thuê
+// Mốc thu hồi = E + S + O · Thu hồi lũy kế = Σ tháng [doanh thu − chi phí vận hành − tiền thuê phân bổ tháng đó] (không trừ phân bổ thiết bị vì E đã nằm trong mốc)
+// Cọc và tiền thuê trả trước chưa dùng theo dõi riêng · Tiền đang bị giữ trong căn = vốn chưa thu hồi + cọc đang giữ + tiền thuê trả trước chưa dùng
+const unitEquip = uid => (db.tools || []).filter(t => t.unit === uid);
+function capNew(uid) { const u = U(uid), cs = db.contracts.filter(c => c.unit === uid), tl = unitEquip(uid);
+  const E = tl.reduce((t, x) => t + (+x.value || 0), 0), S = +u.setupCost || 0, O = cs.reduce((t, c) => t + (+c.initOther || 0), 0), base = E + S + O;
+  const start = cs.length ? ym(cs.map(c => c.start).sort()[0]) : (db.seededAt ? ym(db.seededAt) : ym(T)), ms = monthRange(start, ym(T)); let rec = 0;
+  for (const m of ms) { const x = um(uid, m); rec += x.rev - (x.total - x.cost.tools - x.cost.equip); }
+  const dep = cs.filter(c => c.end >= T).reduce((t, c) => t + (+c.deposit || 0), 0), prepaid = cs.reduce((t, c) => t + Math.max(0, rentPaid(c) - N.allocUpTo(c, T).v), 0);
+  const unrec = Math.max(0, base - rec), cur = cs.find(c => c.start <= T && T <= c.end) || cs.filter(c => c.start > T).sort((a, b) => a.start.localeCompare(b.start))[0] || null, L = cur ? N.leaseInit(cur, u.setupCost) : null;
+  return { E, S, O, base, rec: Math.round(rec), unrec: Math.round(unrec), dep, prepaid: Math.round(prepaid), tied: Math.round(unrec + dep + prepaid), cur, init: L ? L.total + E : null, initL: L, start };
+}
+// Kiểm tra hợp đồng: kỳ trả trước khai báo có khớp phiếu chi tiền thuê đầu tiên không (chỉ báo, không sửa)
+function leaseChecks() { const out = [];
+  for (const c of db.contracts) { const pays = db.ledger.filter(l => l.ref === c.id && l.cat === 'Tiền thuê' && N.lOk(l)).sort((a, b) => String(a.date).localeCompare(String(b.date))), L = N.leaseInit(c, 0), u = U(c.unit);
+    const ch = (c.history || []).filter(h => /cycle:/.test(h.action || ''));
+    if (pays.length && L.prepay != null && Math.abs(pays[0].amount - L.prepay) > 1000) out.push({ c, msg: `Kỳ trả trước đang ghi “${N.leaseCycleLbl(c)}” = ${vnd(L.prepay)}, nhưng phiếu chi tiền thuê đầu tiên ${pays[0].id || ''} ngày ${fmtD(pays[0].date)} là ${vnd(pays[0].amount)}${pays[0].note ? ' (“' + pays[0].note + '”)' : ''}${ch.length ? '. Kỳ trả trước đã được sửa: ' + ch.map(h => h.action.replace('cycle: ', '') + ' lúc ' + new Date(h.at).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' }) + ' bởi ' + (h.user || '')).join('; ') : ''}. Cần đối chiếu hợp đồng giấy / chứng từ trước khi sửa.` });
+    if (!pays.length && c.start <= T) out.push({ c, msg: `Hợp đồng đã bắt đầu ${fmtD(c.start)} nhưng chưa có phiếu chi tiền thuê nào${u.archived ? ' (căn đang lưu trữ)' : ''}; kỳ trả trước đang ghi “${N.leaseCycleLbl(c)}” — chờ xác minh hợp đồng thật.` }); }
+  for (const u of db.units.filter(u => u.mode === 'Công ty thuê' && !u.archived)) { if (!unitEquip(u.id).length) out.push({ c: { id: '—', unit: u.id }, msg: 'Chưa có thiết bị, CCDC nào gắn căn ở mục Tài sản, CCDC → thiết bị E đang tính = 0.' }); if (u.setupCost == null || u.setupCost === '') out.push({ c: { id: '—', unit: u.id }, msg: 'Chưa nhập chi phí setup ban đầu → S đang tính = 0.' }); }
+  return out; }
+function thvCompare() { const us = db.units.filter(u => u.mode === 'Công ty thuê' || u.invest || db.contracts.some(c => c.unit === u.id));
+  const rows = us.map(u => { const A = u.invest ? recovered(u) : null, B = capital(u.id), Nw = capNew(u.id); return { u, A, B, Nw }; });
+  const S = f => rows.reduce((t, r) => t + (f(r) || 0), 0), chk = leaseChecks();
+  const exp = [['Căn', 'Trạng thái', 'A-Mốc nhập tay', 'A-Thu hồi đầu kỳ', 'A-Đã thu hồi', 'A-Còn lại', 'B-Tổng vốn báo cáo', 'B-Thu hồi', 'B-Chưa thu hồi', 'Mới-Thiết bị E', 'Mới-Setup S', 'Mới-Khoản một lần O', 'Mới-Mốc E+S+O', 'Mới-Thu hồi sau tiền thuê', 'Mới-Chưa thu hồi', 'Cọc đang giữ', 'Thuê trả trước chưa dùng', 'Tiền đang bị giữ trong căn', 'Tiền cần chuẩn bị ban đầu (HĐ hiện tại)'],
+    ...rows.map(r => [r.u.id, r.u.archived ? 'Lưu trữ' : r.u.status, r.u.invest || 0, r.u.recoveredOpening || 0, r.A ? Math.round(r.A.v) : 0, r.A ? Math.max(0, r.u.invest - r.A.v) : 0, r.B.cap, r.B.rec, r.B.unrec, r.Nw.E, r.Nw.S, r.Nw.O, r.Nw.base, r.Nw.rec, r.Nw.unrec, r.Nw.dep, r.Nw.prepaid, r.Nw.tied, r.Nw.init ?? ''])];
+  rx('Đối chiếu thu hồi vốn', exp);
+  const m = v => v == null ? '—' : money(v);
+  return `<div class="bgwarn" role="note" style="margin-bottom:12px"><b>Chỉ để đối chiếu — chưa áp dụng.</b> Báo cáo thu hồi vốn, Tổng quan, số liệu công bố thành viên vẫn dùng cách tính cũ. Không căn nào được chuyển sang cách tính mới cho tới khi giám đốc duyệt bảng này. Không sửa dữ liệu nào.</div>
+  <div class="kpis">${kpi('Mốc thu hồi mới (E+S+O)', tr(S(r => r.Nw.base)), 'thiết bị + setup + khoản một lần', true)}${kpi('Cọc đang giữ', tr(S(r => r.Nw.dep)), 'sẽ thu lại khi trả căn')}${kpi('Tiền thuê trả trước chưa dùng', tr(S(r => r.Nw.prepaid)), 'chưa thành chi phí')}${kpi('Tiền công ty đang bị giữ trong căn', tr(S(r => r.Nw.tied)), 'vốn chưa thu hồi + cọc + thuê trả trước')}</div>
+  ${sec('Công thức', '', `<table class="ukv"><tbody>
+    <tr><th>A — Màn “Thu hồi vốn” cũ, Tổng quan</th><td>Mốc = ô Vốn đầu tư ban đầu (nhập tay). Đã thu hồi = thu hồi đầu kỳ + Σ [doanh thu − chi phí vận hành, <b>không trừ tiền thuê</b>, có trừ phân bổ thiết bị].</td></tr>
+    <tr><th>B — Báo cáo “Thu hồi vốn”, vốn đã đầu tư công ty, công bố thành viên</th><td>Tổng vốn = cọc + tiền thuê <b>đã trả</b> + setup + CCDC, thiết bị. Thu hồi = thu hồi đầu kỳ + Σ [doanh thu − chi phí vận hành, không trừ tiền thuê, không trừ phân bổ thiết bị].</td></tr>
+    <tr><th>Mới (đề xuất)</th><td>Mốc thu hồi = <b>thiết bị E + setup S + khoản đầu tư một lần O</b>. Thu hồi lũy kế = Σ [doanh thu − chi phí vận hành − <b>tiền thuê phân bổ từng tháng</b>], không trừ phân bổ thiết bị (đã nằm trong mốc). Chưa gồm số “thu hồi đầu kỳ” cũ (chờ duyệt).<br>Cọc đang giữ và tiền thuê trả trước chưa dùng theo dõi riêng, không thành chi phí tháng.<br>Tiền đang bị giữ trong căn = vốn chưa thu hồi + cọc đang giữ + tiền thuê trả trước chưa dùng.<br>Tiền cần chuẩn bị ban đầu = cọc + tiền thuê trả trước kỳ đầu + thiết bị E + setup S + khoản chi ban đầu khác O.</td></tr></tbody></table>`)}
+  ${sec('Bảng đối chiếu từng căn', 'Số tính đến hôm nay ' + fmtD(T) + '. Xuất Excel bằng nút Xuất của màn hình.', `<div class="bgtw"><table class="bgt cmpt"><thead><tr><th rowspan="2">Căn</th><th colspan="3" class="cg">A · cũ (màn Thu hồi vốn)</th><th colspan="3" class="cg">B · cũ (báo cáo)</th><th colspan="6" class="cg new">Mới · chưa áp dụng</th><th colspan="4" class="cg">Theo dõi riêng</th></tr>
+    <tr><th>Mốc nhập tay</th><th>Đã thu hồi</th><th>Còn lại</th><th>Tổng vốn</th><th>Thu hồi</th><th>Chưa thu hồi</th><th>Thiết bị E</th><th>Setup S</th><th>Khoản một lần O</th><th>Mốc E+S+O</th><th>Thu hồi sau tiền thuê</th><th>Chưa thu hồi</th><th>Cọc đang giữ</th><th>Thuê trả trước chưa dùng</th><th>Tiền đang bị giữ</th><th>Tiền cần chuẩn bị ban đầu</th></tr></thead>
+    <tbody>${rows.map(r => `<tr><th scope="row">${esc(r.u.id)}${r.u.archived ? ' <span class="mute">(lưu trữ)</span>' : ''}<span class="bgsub">${esc(r.u.type || '')}</span></th>
+      <td>${r.u.invest ? money(r.u.invest) : '—'}${r.u.recoveredOpening ? '<span class="bgsub">đầu kỳ ' + money(r.u.recoveredOpening) + '</span>' : ''}</td><td>${r.A ? money(r.A.v) : '—'}</td><td>${r.A ? money(Math.max(0, r.u.invest - r.A.v)) : '—'}</td>
+      <td>${money(r.B.cap)}</td><td>${money(r.B.rec)}</td><td>${money(r.B.unrec)}</td>
+      <td class="new">${money(r.Nw.E)}</td><td class="new">${r.u.setupCost == null || r.u.setupCost === '' ? '<span class="mute">chưa nhập</span>' : money(r.Nw.S)}</td><td class="new">${money(r.Nw.O)}</td><td class="new"><b>${money(r.Nw.base)}</b></td><td class="new">${money(r.Nw.rec)}</td><td class="new"><b>${money(r.Nw.unrec)}</b></td>
+      <td>${money(r.Nw.dep)}</td><td>${money(r.Nw.prepaid)}</td><td><b>${money(r.Nw.tied)}</b></td><td>${r.Nw.init != null ? money(r.Nw.init) + (r.Nw.initL && r.Nw.initL.prepay == null ? '<span class="bgsub neg">thiếu kỳ trả trước</span>' : '') : '—'}</td></tr>`).join('')}</tbody></table></div>`)}
+  ${sec('Điểm cần xác minh trước khi duyệt (chưa sửa gì)', chk.length + ' điểm', chk.length ? `<ul class="bgul">${chk.map(x => `<li><b>${esc(x.c.unit)}${x.c.id !== '—' ? ' · ' + esc(x.c.id) : ''}</b>: ${esc(x.msg)}</li>`).join('')}</ul>` : '<p class="mute">Không có.</p>')}`; }
+
 function capital(uid) { // vốn đầu tư, thu hồi vốn của căn
   const u = U(uid), cs = db.contracts.filter(c => c.unit === uid), dep = cs.reduce((t, c) => t + (+c.deposit || 0), 0), rentP = cs.reduce((t, c) => t + rentPaid(c), 0), setup = +u.setupCost || 0, tools = (db.tools || []).filter(t => t.unit === uid).reduce((t, x) => t + (+x.value || 0), 0);
   const start = cs.length ? ym(cs.map(c => c.start).sort()[0]) : (db.seededAt ? ym(db.seededAt) : ym(T)), now = ym(T), ms = monthRange(start, now); let rec = +u.recoveredOpening || 0; const monthly = [];
